@@ -1,14 +1,27 @@
 {
-    "name": "Snake Classic",
+    "name": "Snake Arcade",
     "short_name": "Snake",
-    "description": "Classic Nokia-style snake game with family and global leaderboards",
+    "description": "Play ranked Classic Snake or relax with Zen mode at the Relatives arcade.",
+    "id": "/games/snake/",
     "start_url": "/games/snake/",
     "scope": "/games/snake/",
     "display": "standalone",
-    "orientation": "portrait",
-    "background_color": "#1a1a2e",
-    "theme_color": "#1a1a2e",
+    "background_color": "#0b1010",
+    "theme_color": "#0b1010",
     "categories": ["games", "entertainment"],
     "lang": "en",
-    "dir": "ltr"
+    "icons": [
+        {
+            "src": "assets/img/snake-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "assets/img/snake-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
 }

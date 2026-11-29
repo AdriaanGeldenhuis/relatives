@@ -1,186 +1,61 @@
-/**
- * Snake Classic - Service Worker
- * Provides offline support with cache-first for static assets
- * and network-first for API calls.
- */
+const GAME = '/games/snake/';
+const VERSION = '4.0';
+const CACHE = 'snake-arcade-' + VERSION;
+const OFFLINE_SHELL = GAME + '?offline=1';
+const ASSETS = [
+    'assets/css/snake.css?v=' + VERSION,
+    'assets/js/storage.js?v=' + VERSION,
+    'assets/js/api.js?v=' + VERSION,
+    'assets/js/engine.js?v=' + VERSION,
+    'assets/js/renderer.js?v=' + VERSION,
+    'assets/js/snake.js?v=' + VERSION,
+    'assets/fonts/barlow-condensed-900-italic.woff2',
+    'assets/fonts/space-grotesk.woff2',
+    'assets/img/snake-cabinet-v1.webp',
+    'assets/img/snake-192.png',
+    'assets/img/snake-512.png',
+    'manifest.json?v=' + VERSION
+].map(path => GAME + path);
 
-const CACHE_VERSION = 'snake-v1.2.3';
-const STATIC_CACHE = CACHE_VERSION + '-static';
-const DYNAMIC_CACHE = CACHE_VERSION + '-dynamic';
-
-// Static assets to cache on install
-const STATIC_ASSETS = [
-    '/games/snake/',
-    '/games/snake/index.php',
-    '/games/snake/assets/css/snake.css',
-    '/games/snake/assets/js/snake.js',
-    '/games/snake/assets/js/storage.js',
-    '/games/snake/assets/js/api.js',
-    '/games/snake/manifest.json'
-];
-
-// API paths (network-first)
-const API_PATHS = [
-    '/api/games/snake/',
-    '/api/me.php'
-];
-
-/**
- * Install event - cache static assets
- */
-self.addEventListener('install', (event) => {
-    console.log('[SW] Installing...');
-
-    event.waitUntil(
-        caches.open(STATIC_CACHE)
-            .then((cache) => {
-                console.log('[SW] Caching static assets');
-                return cache.addAll(STATIC_ASSETS.map(url => new Request(url, { cache: 'reload' })));
-            })
-            .then(() => {
-                console.log('[SW] Install complete');
-                return self.skipWaiting();
-            })
-            .catch((err) => {
-                console.error('[SW] Install failed:', err);
-            })
-    );
+self.addEventListener('install', event => {
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE);
+        const requests = [...ASSETS, OFFLINE_SHELL].map(path => new Request(path, {
+            cache: 'reload',
+            credentials: 'same-origin',
+            redirect: 'error'
+        }));
+        await cache.addAll(requests);
+        await self.skipWaiting();
+    })());
 });
 
-/**
- * Activate event - clean up old caches
- */
-self.addEventListener('activate', (event) => {
-    console.log('[SW] Activating...');
-
-    event.waitUntil(
-        caches.keys()
-            .then((cacheNames) => {
-                return Promise.all(
-                    cacheNames
-                        .filter((name) => {
-                            // Delete caches from old versions
-                            return name.startsWith('snake-') &&
-                                   name !== STATIC_CACHE &&
-                                   name !== DYNAMIC_CACHE;
-                        })
-                        .map((name) => {
-                            console.log('[SW] Deleting old cache:', name);
-                            return caches.delete(name);
-                        })
-                );
-            })
-            .then(() => {
-                console.log('[SW] Activate complete');
-                return self.clients.claim();
-            })
-    );
+self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+        for (const name of await caches.keys()) {
+            if (name.startsWith('snake-') && name !== CACHE) await caches.delete(name);
+        }
+        await self.clients.claim();
+    })());
 });
 
-/**
- * Fetch event - handle requests with appropriate strategy
- */
-self.addEventListener('fetch', (event) => {
-    const url = new URL(event.request.url);
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-    // Only handle same-origin requests
-    if (url.origin !== location.origin) {
+    if (request.mode === 'navigate' && [GAME, GAME + 'index.php'].includes(url.pathname)) {
+        event.respondWith(fetch(request).catch(async () => {
+            const cache = await caches.open(CACHE);
+            return (await cache.match(OFFLINE_SHELL)) || Response.error();
+        }));
         return;
     }
 
-    // Skip non-GET requests
-    if (event.request.method !== 'GET') {
-        return;
-    }
-
-    // Check if this is an API request
-    const isApiRequest = API_PATHS.some(path => url.pathname.startsWith(path));
-
-    if (isApiRequest) {
-        // Network-first for API calls
-        event.respondWith(networkFirst(event.request));
-    } else {
-        // Cache-first for static assets
-        event.respondWith(cacheFirst(event.request));
-    }
-});
-
-/**
- * Stale-while-revalidate strategy
- * Return cached immediately if available, fetch in background to update cache
- */
-async function cacheFirst(request) {
-    const cache = await caches.open(STATIC_CACHE);
-    const cached = await cache.match(request);
-
-    const fetchPromise = fetch(request).then((networkResponse) => {
-        if (networkResponse && networkResponse.ok) {
-            cache.put(request, networkResponse.clone());
-        }
-        return networkResponse;
-    }).catch(() => null);
-
-    // Return cached immediately if exists, otherwise wait for network
-    if (cached) {
-        return cached;
-    }
-
-    const networkResponse = await fetchPromise;
-    if (networkResponse) {
-        return networkResponse;
-    }
-
-    // The initial cache uses paths without the page's asset version query.
-    if (new URL(request.url).pathname.startsWith('/games/snake/assets/')) {
-        return (await cache.match(request, { ignoreSearch: true })) ?? Response.error();
-    }
-    if (request.mode === 'navigate') {
-        return (await cache.match('/games/snake/')) ?? Response.error();
-    }
-    return Response.error();
-}
-
-/**
- * Network-first strategy
- * Try network, fall back to cache
- */
-async function networkFirst(request) {
-    try {
-        const networkResponse = await fetch(request);
-
-        // Cache successful responses
-        if (networkResponse.ok) {
-            const cache = await caches.open(DYNAMIC_CACHE);
-            cache.put(request, networkResponse.clone());
-        }
-
-        return networkResponse;
-    } catch (error) {
-        console.log('[SW] Network failed, trying cache:', request.url);
-
-        // Try cache
-        const cachedResponse = await caches.match(request);
-        if (cachedResponse) {
-            return cachedResponse;
-        }
-
-        // Return error response for API
-        return new Response(
-            JSON.stringify({ error: 'Offline', offline: true }),
-            {
-                status: 503,
-                statusText: 'Service Unavailable',
-                headers: { 'Content-Type': 'application/json' }
-            }
-        );
-    }
-}
-
-/**
- * Handle messages from main thread
- */
-self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
-        self.skipWaiting();
+    if (ASSETS.includes(url.pathname + url.search)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE);
+            return (await cache.match(request)) || fetch(request);
+        })());
     }
 });

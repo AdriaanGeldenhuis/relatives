@@ -1,301 +1,135 @@
-/**
- * Snake Classic - Local Storage Manager
- * Handles offline-first storage, score queue, and device identification.
- */
+const SnakeStorage = (() => {
+    const inMemory = new Map();
+    const LAST_PLAYER = 'snake_last_player';
+    const LEGACY_OWNER = 'snake_legacy_owner';
+    let playerId = null;
 
-const SnakeStorage = (function() {
-    'use strict';
-
-    const STORAGE_KEYS = {
-        DEVICE_ID: 'snake_device_id',
-        BEST_SCORE: 'snake_best_score',
-        TODAY_BEST: 'snake_today_best',
-        TODAY_DATE: 'snake_today_date',
-        SCORE_QUEUE: 'snake_score_queue',
-        CACHED_LEADERBOARDS: 'snake_leaderboards',
-        LEADERBOARD_TIMESTAMP: 'snake_leaderboards_ts',
-        SNAKE_CUSTOM_COLORS: 'snake_custom_colors',
-        SNAKE_CUSTOM_FACE: 'snake_custom_face'
-    };
-
-    const LEADERBOARD_CACHE_TTL = 60000; // 1 minute cache
-
-    /**
-     * Generate a stable device ID
-     */
-    function generateDeviceId() {
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        let result = '';
-        const array = new Uint8Array(24);
-        crypto.getRandomValues(array);
-        for (let i = 0; i < 24; i++) {
-            result += chars[array[i] % chars.length];
-        }
-        return result;
-    }
-
-    /**
-     * Get or create device ID
-     */
-    function getDeviceId() {
-        let deviceId = localStorage.getItem(STORAGE_KEYS.DEVICE_ID);
-        if (!deviceId) {
-            deviceId = generateDeviceId();
-            localStorage.setItem(STORAGE_KEYS.DEVICE_ID, deviceId);
-        }
-        return deviceId;
-    }
-
-    /**
-     * Get today's date string (YYYY-MM-DD in local timezone)
-     */
-    function getTodayString() {
-        const now = new Date();
-        return now.getFullYear() + '-' +
-            String(now.getMonth() + 1).padStart(2, '0') + '-' +
-            String(now.getDate()).padStart(2, '0');
-    }
-
-    /**
-     * Get current week string (YYYY-Www)
-     */
-    function getWeekString() {
-        const now = new Date();
-        const startOfYear = new Date(now.getFullYear(), 0, 1);
-        const days = Math.floor((now - startOfYear) / (24 * 60 * 60 * 1000));
-        const weekNum = Math.ceil((days + startOfYear.getDay() + 1) / 7);
-        return now.getFullYear() + '-W' + String(weekNum).padStart(2, '0');
-    }
-
-    /**
-     * Check if stored today's date matches actual today
-     */
-    function isTodayValid() {
-        const storedDate = localStorage.getItem(STORAGE_KEYS.TODAY_DATE);
-        return storedDate === getTodayString();
-    }
-
-    /**
-     * Get personal best score (all-time)
-     */
-    function getBestScore() {
-        return parseInt(localStorage.getItem(STORAGE_KEYS.BEST_SCORE), 10) || 0;
-    }
-
-    /**
-     * Set personal best score
-     */
-    function setBestScore(score) {
-        const current = getBestScore();
-        if (score > current) {
-            localStorage.setItem(STORAGE_KEYS.BEST_SCORE, score.toString());
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Get today's best score
-     */
-    function getTodayBest() {
-        if (!isTodayValid()) {
-            // Reset for new day
-            localStorage.setItem(STORAGE_KEYS.TODAY_DATE, getTodayString());
-            localStorage.setItem(STORAGE_KEYS.TODAY_BEST, '0');
-            return 0;
-        }
-        return parseInt(localStorage.getItem(STORAGE_KEYS.TODAY_BEST), 10) || 0;
-    }
-
-    /**
-     * Set today's best score
-     */
-    function setTodayBest(score) {
-        if (!isTodayValid()) {
-            localStorage.setItem(STORAGE_KEYS.TODAY_DATE, getTodayString());
-        }
-        const current = getTodayBest();
-        if (score > current) {
-            localStorage.setItem(STORAGE_KEYS.TODAY_BEST, score.toString());
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Get score submission queue
-     */
-    function getScoreQueue() {
+    function read(key) {
         try {
-            const queue = localStorage.getItem(STORAGE_KEYS.SCORE_QUEUE);
-            return queue ? JSON.parse(queue) : [];
-        } catch (e) {
-            console.error('Error reading score queue:', e);
-            return [];
+            return localStorage.getItem(key) ?? inMemory.get(key) ?? null;
+        } catch {
+            return inMemory.get(key) ?? null;
         }
     }
 
-    /**
-     * Add score to submission queue
-     */
-    function addToQueue(scoreData) {
-        const queue = getScoreQueue();
-        queue.push({
-            ...scoreData,
-            queuedAt: new Date().toISOString()
-        });
-        localStorage.setItem(STORAGE_KEYS.SCORE_QUEUE, JSON.stringify(queue));
-    }
-
-    /**
-     * Remove item from queue by index
-     */
-    function removeFromQueue(index) {
-        const queue = getScoreQueue();
-        if (index >= 0 && index < queue.length) {
-            queue.splice(index, 1);
-            localStorage.setItem(STORAGE_KEYS.SCORE_QUEUE, JSON.stringify(queue));
-        }
-    }
-
-    /**
-     * Clear entire queue
-     */
-    function clearQueue() {
-        localStorage.setItem(STORAGE_KEYS.SCORE_QUEUE, '[]');
-    }
-
-    /**
-     * Get queue length
-     */
-    function getQueueLength() {
-        return getScoreQueue().length;
-    }
-
-    /**
-     * Cache leaderboards data
-     */
-    function cacheLeaderboards(data) {
+    function write(key, value) {
         try {
-            localStorage.setItem(STORAGE_KEYS.CACHED_LEADERBOARDS, JSON.stringify(data));
-            localStorage.setItem(STORAGE_KEYS.LEADERBOARD_TIMESTAMP, Date.now().toString());
-        } catch (e) {
-            console.error('Error caching leaderboards:', e);
+            localStorage.setItem(key, value);
+            inMemory.delete(key);
+        } catch {
+            inMemory.set(key, value);
         }
     }
 
-    /**
-     * Get cached leaderboards
-     */
-    function getCachedLeaderboards() {
+    function parse(key, fallback) {
         try {
-            const timestamp = parseInt(localStorage.getItem(STORAGE_KEYS.LEADERBOARD_TIMESTAMP), 10) || 0;
-            const data = localStorage.getItem(STORAGE_KEYS.CACHED_LEADERBOARDS);
+            return JSON.parse(read(key)) ?? fallback;
+        } catch {
+            return fallback;
+        }
+    }
 
-            if (data) {
-                const parsed = JSON.parse(data);
-                const isFresh = (Date.now() - timestamp) < LEADERBOARD_CACHE_TTL;
-                return {
-                    data: parsed,
-                    isFresh: isFresh,
-                    timestamp: timestamp
-                };
+    function profileKey(key) {
+        return 'snake_player_' + (playerId || 'offline') + '_' + key;
+    }
+
+    function init(userId) {
+        playerId = userId || read(LAST_PLAYER);
+        if (!userId) return playerId;
+
+        write(LAST_PLAYER, userId);
+        if (!read(LEGACY_OWNER)) {
+            // Older versions stored bests and pending runs without a player ID.
+            saveBestScore('classic', Number(read('snake_best_score')) || 0);
+            const legacyQueue = parse('snake_score_queue', []);
+            if (Array.isArray(legacyQueue)) {
+                legacyQueue.forEach(record => {
+                    if (record?.device_id && record.run_started_at && record.run_ended_at) enqueue(record);
+                });
             }
-        } catch (e) {
-            console.error('Error reading cached leaderboards:', e);
+            write(LEGACY_OWNER, userId);
         }
-        return null;
+        return playerId;
     }
 
-    /**
-     * Store a score run locally and update bests
-     */
-    function saveScoreRun(scoreData) {
-        // Update personal bests
-        setBestScore(scoreData.score);
-        setTodayBest(scoreData.score);
-
-        // Add to sync queue
-        addToQueue(scoreData);
-
-        return {
-            isNewBest: scoreData.score >= getBestScore(),
-            isNewTodayBest: scoreData.score >= getTodayBest(),
-            queueLength: getQueueLength()
-        };
+    function getBestScore(mode) {
+        return Number(read(profileKey('best_' + mode))) || 0;
     }
 
-    /**
-     * Create a score record object
-     */
+    function saveBestScore(mode, score) {
+        if (score <= getBestScore(mode)) return false;
+
+        write(profileKey('best_' + mode), String(score));
+        return true;
+    }
+
     function createScoreRecord(score, startTime, endTime) {
+        let deviceId = read('snake_device_id');
+        if (!deviceId) {
+            deviceId = Array.from(crypto.getRandomValues(new Uint8Array(12)), value => value.toString(16).padStart(2, '0')).join('');
+            write('snake_device_id', deviceId);
+        }
+
         return {
-            score: score,
+            score,
             mode: 'classic',
             run_started_at: startTime.toISOString(),
             run_ended_at: endTime.toISOString(),
-            device_id: getDeviceId(),
-            seed: getWeekString()
+            device_id: deviceId,
+            expected_user_id: playerId
         };
     }
 
-    /**
-     * Get saved snake custom colors
-     */
-    function getSnakeColors() {
+    function queuePrefix() {
+        return profileKey('queued_');
+    }
+
+    function enqueue(record) {
+        const key = queuePrefix() + [record.run_started_at, record.run_ended_at, record.device_id, record.score].join('_');
+        write(key, JSON.stringify({ ...record, expected_user_id: playerId }));
+        return key;
+    }
+
+    function queuedScores() {
+        const keys = new Set(inMemory.keys());
         try {
-            const v = localStorage.getItem(STORAGE_KEYS.SNAKE_CUSTOM_COLORS);
-            return v ? JSON.parse(v) : null;
-        } catch (e) { return null; }
+            for (let index = 0; index < localStorage.length; index++) {
+                keys.add(localStorage.key(index));
+            }
+        } catch {
+            // Runs queued during this visit can still sync.
+        }
+        return [...keys]
+            .filter(key => key?.startsWith(queuePrefix()))
+            .sort()
+            .map(key => ({ key, record: parse(key, null) }))
+            .filter(entry => entry.record);
     }
 
-    /**
-     * Save snake custom colors
-     */
-    function setSnakeColors(colors) {
-        localStorage.setItem(STORAGE_KEYS.SNAKE_CUSTOM_COLORS, JSON.stringify(colors));
+    function removeQueuedScore(key) {
+        inMemory.delete(key);
+        try {
+            localStorage.removeItem(key);
+        } catch {
+            // In-memory fallback has already been cleared.
+        }
     }
 
-    /**
-     * Get saved snake face emoji
-     */
-    function getSnakeFace() {
-        return localStorage.getItem(STORAGE_KEYS.SNAKE_CUSTOM_FACE) || '';
+    function cacheLeaderboards(range, data) {
+        write(profileKey('ranks_' + range), JSON.stringify({ data, time: Date.now() }));
     }
 
-    /**
-     * Save snake face emoji
-     */
-    function setSnakeFace(face) {
-        localStorage.setItem(STORAGE_KEYS.SNAKE_CUSTOM_FACE, face || '');
+    function getCachedLeaderboards(range) {
+        return parse(profileKey('ranks_' + range), null);
     }
 
-    // Public API
+    function getSnakeColors() {
+        const colors = parse('snake_custom_colors', []);
+        return Array.isArray(colors) ? colors.filter(color => /^#[0-9a-f]{6}$/i.test(color)).slice(0, 24) : [];
+    }
+
     return {
-        getDeviceId,
-        getTodayString,
-        getWeekString,
-        getBestScore,
-        setBestScore,
-        getTodayBest,
-        setTodayBest,
-        getScoreQueue,
-        addToQueue,
-        removeFromQueue,
-        clearQueue,
-        getQueueLength,
-        cacheLeaderboards,
-        getCachedLeaderboards,
-        saveScoreRun,
-        createScoreRecord,
-        getSnakeColors,
-        setSnakeColors,
-        getSnakeFace,
-        setSnakeFace
+        init, read, write, getBestScore, saveBestScore, createScoreRecord, enqueue, queuedScores, removeQueuedScore,
+        cacheLeaderboards, getCachedLeaderboards, getSnakeColors
     };
 })();
-
-// Export for module systems if available
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = SnakeStorage;
-}

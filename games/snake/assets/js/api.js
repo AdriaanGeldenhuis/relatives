@@ -1,289 +1,150 @@
-/**
- * Snake Classic - API Communication Layer
- * Handles server communication and background sync.
- */
+const SnakeAPI = (() => {
+    const BASE = '/api/games/snake';
+    const CACHE_TIME = 60_000;
+    let playerId = null;
+    let offlineShell = false;
+    let sessionMismatch = false;
+    let syncTask = null;
+    let reportStatus = () => {};
 
-const SnakeAPI = (function() {
-    'use strict';
-
-    const config = window.SNAKE_CONFIG || {
-        apiBase: '/api/games/snake'
-    };
-
-    let isSyncing = false;
-    let syncCallbacks = [];
-
-    /**
-     * Check if browser is online
-     */
     function isOnline() {
-        return navigator.onLine;
+        return navigator.onLine && !offlineShell;
     }
 
-    /**
-     * Make an API request with error handling
-     */
-    async function apiRequest(endpoint, options = {}) {
-        const url = endpoint.startsWith('/') ? endpoint : `${config.apiBase}/${endpoint}`;
-
-        const defaultOptions = {
-            credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
+    async function request(path, options = {}) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 7000);
+        try {
+            const response = await fetch(BASE + '/' + path, {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: controller.signal,
+                ...options
+            });
+            if (!response.ok) {
+                const error = new Error('Snake API returned ' + response.status);
+                error.status = response.status;
+                throw error;
             }
-        };
+            return await response.json();
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
 
-        const response = await fetch(url, { ...defaultOptions, ...options });
+    function updateStatus() {
+        if (!isOnline()) reportStatus('offline');
+        else if (sessionMismatch) reportStatus('session');
+        else if (!playerId) reportStatus('local');
+        else if (syncTask) reportStatus('syncing');
+        else if (SnakeStorage.queuedScores().length) reportStatus('pending');
+        else reportStatus('online');
+    }
 
-        if (!response.ok) {
-            const error = new Error(`API error: ${response.status}`);
-            error.status = response.status;
-            try {
-                error.data = await response.json();
-            } catch (e) {
-                error.data = null;
-            }
-            throw error;
+    async function getLeaderboards(range, refresh = false) {
+        if (!playerId) return null;
+
+        const cached = SnakeStorage.getCachedLeaderboards(range);
+        if (!refresh && isOnline() && !sessionMismatch && cached && Date.now() - cached.time < CACHE_TIME) {
+            return { data: cached.data, stale: false };
         }
 
-        return response.json();
-    }
-
-    /**
-     * Fetch current user info
-     */
-    async function fetchMe() {
-        return apiRequest('/api/me.php');
-    }
-
-    /**
-     * Submit a score to the server
-     */
-    async function submitScore(scoreData) {
-        return apiRequest('submit_score.php', {
-            method: 'POST',
-            body: JSON.stringify(scoreData)
-        });
-    }
-
-    /**
-     * Fetch leaderboards
-     * @param {string} range - 'today' or 'week'
-     */
-    async function fetchLeaderboards(range = 'today') {
-        return apiRequest(`leaderboard.php?range=${encodeURIComponent(range)}`);
-    }
-
-    /**
-     * Get leaderboards with cache fallback
-     */
-    async function getLeaderboards(range = 'today', forceRefresh = false) {
-        // Try cache first if not forcing refresh
-        if (!forceRefresh) {
-            const cached = SnakeStorage.getCachedLeaderboards();
-            if (cached && cached.isFresh && cached.data[range]) {
-                return {
-                    data: cached.data[range],
-                    fromCache: true,
-                    fresh: true
-                };
-            }
-        }
-
-        // Try network
         if (isOnline()) {
             try {
-                const data = await fetchLeaderboards(range);
-
-                // Cache the response (merge with existing cache for other ranges)
-                const existing = SnakeStorage.getCachedLeaderboards();
-                const cacheData = existing ? existing.data : {};
-                cacheData[range] = data;
-                SnakeStorage.cacheLeaderboards(cacheData);
-
-                return {
-                    data: data,
-                    fromCache: false,
-                    fresh: true
-                };
-            } catch (e) {
-                console.error('Error fetching leaderboards:', e);
-            }
-        }
-
-        // Fall back to stale cache
-        const cached = SnakeStorage.getCachedLeaderboards();
-        if (cached && cached.data[range]) {
-            return {
-                data: cached.data[range],
-                fromCache: true,
-                fresh: false
-            };
-        }
-
-        return null;
-    }
-
-    /**
-     * Submit score with offline fallback
-     * Returns sync status
-     */
-    async function submitScoreWithFallback(scoreData) {
-        // Always save locally first
-        SnakeStorage.saveScoreRun(scoreData);
-
-        if (!isOnline()) {
-            return {
-                synced: false,
-                savedLocally: true,
-                message: 'Saved locally (offline)'
-            };
-        }
-
-        try {
-            const result = await submitScore(scoreData);
-
-            // Remove from queue if successful
-            const queue = SnakeStorage.getScoreQueue();
-            if (queue.length > 0) {
-                // Find and remove this score from queue
-                const idx = queue.findIndex(q =>
-                    q.run_started_at === scoreData.run_started_at &&
-                    q.score === scoreData.score
-                );
-                if (idx !== -1) {
-                    SnakeStorage.removeFromQueue(idx);
+                const data = await request('leaderboard.php?range=' + range + '&v=4');
+                if (String(data.user_id) !== playerId) {
+                    sessionMismatch = true;
+                    updateStatus();
+                    return null;
+                }
+                sessionMismatch = false;
+                SnakeStorage.cacheLeaderboards(range, data);
+                updateStatus();
+                return { data, stale: false };
+            } catch (error) {
+                if (error.status === 401) {
+                    sessionMismatch = true;
+                    updateStatus();
+                    return null;
                 }
             }
-
-            return {
-                synced: true,
-                savedLocally: true,
-                message: 'Synced to server'
-            };
-        } catch (e) {
-            console.error('Error submitting score:', e);
-            return {
-                synced: false,
-                savedLocally: true,
-                message: e.status === 400 ? 'Invalid score' : 'Saved locally'
-            };
         }
+        if (!cached || offlineShell || sessionMismatch) return null;
+
+        return { data: cached.data, stale: true };
     }
 
-    /**
-     * Sync all queued scores
-     */
-    async function syncQueue() {
-        if (isSyncing || !isOnline()) {
-            return {
-                synced: 0,
-                failed: 0,
-                remaining: SnakeStorage.getQueueLength()
-            };
-        }
+    async function flushQueue() {
+        const outcomes = new Map();
+        for (const { key, record } of SnakeStorage.queuedScores()) {
+            if (!isOnline()) break;
 
-        isSyncing = true;
-        notifySyncStatus('syncing');
-
-        const queue = SnakeStorage.getScoreQueue();
-        let synced = 0;
-        let failed = 0;
-
-        for (let i = queue.length - 1; i >= 0; i--) {
-            const scoreData = queue[i];
             try {
-                await submitScore(scoreData);
-                SnakeStorage.removeFromQueue(i);
-                synced++;
-            } catch (e) {
-                console.error('Failed to sync score:', e);
-                // Remove invalid scores (400 errors)
-                if (e.status === 400) {
-                    SnakeStorage.removeFromQueue(i);
+                const response = await request('submit_score.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(record)
+                });
+                SnakeStorage.removeQueuedScore(key);
+                outcomes.set(key, response.flagged ? 'personal' : 'synced');
+            } catch (error) {
+                if (error.status === 400) {
+                    SnakeStorage.removeQueuedScore(key);
+                    outcomes.set(key, 'personal');
+                    continue;
                 }
-                failed++;
+                sessionMismatch = error.status === 401 || error.status === 409;
+                return { outcomes, completed: false };
             }
         }
-
-        isSyncing = false;
-
-        const remaining = SnakeStorage.getQueueLength();
-        notifySyncStatus(remaining > 0 ? 'pending' : 'synced');
-
-        return {
-            synced,
-            failed,
-            remaining
-        };
+        return { outcomes, completed: true };
     }
 
-    /**
-     * Register a sync status callback
-     */
-    function onSyncStatusChange(callback) {
-        syncCallbacks.push(callback);
-        return () => {
-            syncCallbacks = syncCallbacks.filter(cb => cb !== callback);
-        };
+    function syncQueue() {
+        if (syncTask) return syncTask;
+        if (!playerId || !isOnline() || sessionMismatch) return null;
+
+        // Coordinate with any other open Snake tab when Web Locks is available.
+        const task = navigator.locks
+            ? navigator.locks.request('snake-score-sync-' + playerId, flushQueue)
+            : flushQueue();
+        syncTask = task.finally(() => {
+            syncTask = null;
+            updateStatus();
+        });
+        updateStatus();
+        return syncTask;
     }
 
-    /**
-     * Notify all callbacks of sync status change
-     */
-    function notifySyncStatus(status) {
-        syncCallbacks.forEach(cb => cb(status));
+    async function submitScoreWithFallback(record) {
+        if (!playerId) return 'personal';
+
+        const key = SnakeStorage.enqueue(record);
+        const result = await syncQueue();
+        if (result?.outcomes.has(key)) return result.outcomes.get(key);
+        if (!SnakeStorage.queuedScores().some(entry => entry.key === key)) return 'synced';
+        if (!result?.completed || !isOnline()) return 'queued';
+
+        // A run can finish while a sync is already working through its snapshot.
+        const next = await syncQueue();
+        return next?.outcomes.get(key) ??
+            (SnakeStorage.queuedScores().some(entry => entry.key === key) ? 'queued' : 'synced');
     }
 
-    /**
-     * Get current sync status
-     */
-    function getSyncStatus() {
-        if (!isOnline()) return 'offline';
-        if (isSyncing) return 'syncing';
-        if (SnakeStorage.getQueueLength() > 0) return 'pending';
-        return 'synced';
-    }
-
-    /**
-     * Initialize online/offline listeners
-     */
-    function init() {
+    function init(account, fromOfflineShell, callback) {
+        playerId = account;
+        offlineShell = fromOfflineShell;
+        reportStatus = callback;
         window.addEventListener('online', () => {
-            console.log('Back online, syncing...');
-            syncQueue();
+            offlineShell = false;
+            sessionMismatch = false;
+            updateStatus();
+            if (SnakeStorage.queuedScores().length) syncQueue();
         });
-
-        window.addEventListener('offline', () => {
-            notifySyncStatus('offline');
-        });
-
-        // Initial sync if online and has queued items
-        if (isOnline() && SnakeStorage.getQueueLength() > 0) {
-            setTimeout(syncQueue, 1000);
-        }
-
-        // Initial status
-        notifySyncStatus(getSyncStatus());
+        window.addEventListener('offline', updateStatus);
+        updateStatus();
+        if (isOnline() && SnakeStorage.queuedScores().length) syncQueue();
     }
 
-    // Public API
-    return {
-        init,
-        isOnline,
-        fetchMe,
-        submitScore,
-        fetchLeaderboards,
-        getLeaderboards,
-        submitScoreWithFallback,
-        syncQueue,
-        getSyncStatus,
-        onSyncStatusChange
-    };
+    return { init, isOnline, getLeaderboards, submitScoreWithFallback };
 })();
-
-// Export for module systems if available
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = SnakeAPI;
-}

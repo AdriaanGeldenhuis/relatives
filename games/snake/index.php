@@ -1,264 +1,275 @@
 <?php
-/**
- * Snake Classic Game - Main Entry Point
- *
- * Nokia 3310 style snake game with offline-first architecture.
- * Supports Solo, Family, and Global leaderboards.
- * Multiple visual themes available.
- */
+declare(strict_types=1);
 
 require_once __DIR__ . '/../../core/session_boot.php';
 
-// Check authentication - redirect if not logged in
-if (!isset($_SESSION['user_id'])) {
+if (empty($_SESSION['user_id'])) {
     header('Location: /login.php?redirect=' . urlencode($_SERVER['REQUEST_URI']));
     exit;
 }
 
-$userId = $_SESSION['user_id'];
-$displayName = $_SESSION['display_name'] ?? 'Player';
-$familyId = $_SESSION['family_id'] ?? null;
+$offlineShell = ($_GET['offline'] ?? '') === '1';
+$userId = $offlineShell ? '' : (string) (int) $_SESSION['user_id'];
+session_write_close();
+
+header('Cache-Control: private, no-store');
+header('CDN-Cache-Control: no-store');
+
+$assets = '/games/snake/assets';
+$version = '4.0';
+
+function snakeIcon(string $name): string
+{
+    static $paths = [
+        'back' => '<path d="m12 6-6 6 6 6M6 12h13"/>',
+        'arcade' => '<path d="M7 3h10l4 4v10l-4 4H7l-4-4V7l4-4Z"/><path d="M8 8h8v4h-7v4h7"/><circle cx="17" cy="16" r=".7" fill="currentColor"/>',
+        'sound' => '<path d="M11 5 6 9H3v6h3l5 4V5ZM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
+        'mute' => '<path d="M11 5 6 9H3v6h3l5 4V5Zm5 5 5 5m0-5-5 5"/>',
+        'sliders' => '<path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
+        'arena' => '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><path d="m9 12 3-3 3 3-3 3-3-3Z"/>',
+        'play' => '<path d="m9 5 11 7-11 7V5Z" fill="currentColor" stroke-linejoin="round"/>',
+        'pause' => '<path d="M9 5v14m6-14v14" stroke-width="2.8"/>',
+        'up' => '<path d="m6 14 6-6 6 6"/>',
+        'down' => '<path d="m6 10 6 6 6-6"/>',
+        'left' => '<path d="m14 6-6 6 6 6"/>',
+        'right' => '<path d="m10 6 6 6-6 6"/>',
+        'score' => '<path d="M3 18h18M6 14v-3m6 3V6m6 8v-5"/>',
+        'speed' => '<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z"/>',
+        'length' => '<rect x="3" y="9" width="5" height="6" rx="1"/><rect x="8" y="9" width="5" height="6" rx="1"/><rect x="13" y="8" width="8" height="8" rx="2"/>',
+        'layers' => '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
+        'wrap' => '<path d="M20 11a8 8 0 1 0-4 8m4-13v5h-5"/>',
+        'trophy' => '<path d="M8 21h8m-4-4v4m-5-6a5 5 0 0 0 10 0V4H7v11Zm0-9H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4"/>',
+        'keyboard' => '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 14h.01M10 14h4m4 0h.01"/>',
+        'close' => '<path d="m6 6 12 12M6 18 18 6"/>',
+    ];
+
+    return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths[$name] . '</svg>';
+}
 ?>
-<!DOCTYPE html>
-<html lang="en" data-theme="neon">
+<!doctype html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#1a1a2e">
-    <title>Snake Classic</title>
-    <link rel="manifest" href="/games/snake/manifest.json">
-    <link rel="stylesheet" href="/games/snake/assets/css/snake.css?v=3.2">
-    <style><?php readfile(__DIR__ . '/../../shared/css/arcade-frame.css'); ?></style>
+    <meta name="theme-color" content="#0b1010">
+    <meta name="description" content="Play Snake at the Relatives arcade. Chase a personal best or climb the Family and Global rankings.">
+    <title>Snake Arcade · Relatives</title>
+    <link rel="icon" href="<?= $assets ?>/img/snake-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="<?= $assets ?>/img/snake-192.png">
+    <link rel="manifest" href="/games/snake/manifest.json?v=<?= $version ?>">
+    <link rel="stylesheet" href="<?= $assets ?>/css/snake.css?v=<?= $version ?>">
+    <script defer src="<?= $assets ?>/js/storage.js?v=<?= $version ?>"></script>
+    <script defer src="<?= $assets ?>/js/api.js?v=<?= $version ?>"></script>
+    <script defer src="<?= $assets ?>/js/engine.js?v=<?= $version ?>"></script>
+    <script defer src="<?= $assets ?>/js/renderer.js?v=<?= $version ?>"></script>
+    <script defer src="<?= $assets ?>/js/snake.js?v=<?= $version ?>"></script>
 </head>
-<body>
-    <div id="app">
-        <!-- Header -->
-        <header class="game-header">
-            <div class="header-left">
-                <a href="/games/" class="back-btn" aria-label="Back to games">&larr;</a>
+<body data-user-id="<?= $userId ?>" data-offline-shell="<?= $offlineShell ? 'true' : 'false' ?>">
+    <header class="site-header">
+        <div class="header-inner">
+            <div class="header-navigation">
+                <a class="back-link" href="/games/"><?= snakeIcon('back') ?><span>All games</span></a>
+                <div class="arcade-brand"><?= snakeIcon('arcade') ?><span>Relatives <strong>Arcade</strong></span></div>
             </div>
-            <h1>Snake Classic</h1>
-            <div class="header-right">
-                <div class="theme-btn-wrapper">
-                    <button id="theme-btn" class="theme-btn" aria-label="Change theme" title="Change Theme">
-                        <span class="theme-icon">🎨</span>
-                    </button>
-                    <!-- First-time tooltip -->
-                    <div id="theme-tooltip" class="tooltip-balloon hidden">
-                        <span class="tooltip-text">Change your look here!</span>
-                        <button class="tooltip-close" aria-label="Close">&times;</button>
-                        <div class="tooltip-arrow"></div>
-                    </div>
-                </div>
-                <span id="sync-indicator" class="sync-indicator" title="Sync status">
-                    <span class="sync-icon"></span>
+            <div class="header-actions">
+                <span id="sync-indicator" class="connection" data-status="local" role="status">
+                    <span class="connection-dot"></span><span id="sync-label">Loading</span>
                 </span>
-            </div>
-        </header>
-
-        <!-- Score Display -->
-        <div class="score-panel">
-            <div class="score-item">
-                <span class="score-label">Score</span>
-                <span id="current-score" class="score-value">0</span>
-            </div>
-            <div class="score-item">
-                <span class="score-label">Best</span>
-                <span id="best-score" class="score-value">0</span>
-            </div>
-            <div class="score-item">
-                <span class="score-label">Family</span>
-                <span id="family-best" class="score-value">-</span>
-            </div>
-            <div class="score-item">
-                <span class="score-label">Global</span>
-                <span id="global-best" class="score-value">-</span>
+                <button id="sound-btn" class="icon-button sound-button" type="button" aria-label="Sound" aria-pressed="true" title="Toggle sound">
+                    <span data-sound-on><?= snakeIcon('sound') ?></span>
+                    <span data-sound-off hidden><?= snakeIcon('mute') ?></span>
+                </button>
+                <button id="customize-btn" class="icon-button customize-button" type="button" aria-label="Customize" aria-haspopup="dialog">
+                    <?= snakeIcon('sliders') ?><span class="customize-label">Customize</span>
+                </button>
             </div>
         </div>
+    </header>
 
-        <!-- Game Canvas Container -->
-        <div class="canvas-container">
-            <canvas id="game-canvas"></canvas>
+    <main id="arcade" class="arcade-layout" data-state="idle">
+        <h1 class="sr-only">Snake Arcade</h1>
 
-            <!-- Overlay Screens -->
-            <div id="start-screen" class="overlay-screen">
-                <div class="overlay-content">
-                    <h2 id="start-screen-title">Neon Retro</h2>
-                    <p>Swipe or use D-pad to control</p>
-                    <button id="start-btn" class="game-btn primary">Start Game</button>
-                    <button id="customize-start-btn" class="game-btn secondary">Customization</button>
-                </div>
+        <section class="cabinet panel" aria-labelledby="arena-title">
+            <div class="cabinet-header">
+                <h2 id="arena-title" class="section-label"><?= snakeIcon('arena') ?> Arena</h2>
+                <span id="arena-status" class="arena-status"><span></span><span id="arena-label">Ready</span></span>
             </div>
 
-            <div id="pause-screen" class="overlay-screen hidden">
-                <div class="overlay-content">
-                    <h2>Paused</h2>
-                    <button id="resume-btn" class="game-btn primary">Resume</button>
-                    <button id="restart-btn" class="game-btn secondary">Restart</button>
-                </div>
-            </div>
+            <div class="playfield" id="playfield" data-theme="neon" data-mode="classic">
+                <canvas id="game-canvas" width="750" height="480" tabindex="-1" aria-label="Snake playfield" aria-describedby="game-controls">
+                    Use a browser with Canvas support to play Snake.
+                </canvas>
 
-            <div id="gameover-screen" class="overlay-screen hidden">
-                <div class="overlay-content">
-                    <h2>Game Over</h2>
-                    <p class="final-score">Score: <span id="final-score-value">0</span></p>
-                    <p id="score-status" class="score-status">Saving...</p>
-                    <button id="playagain-btn" class="game-btn primary">Play Again</button>
-                    <button id="customize-gameover-btn" class="game-btn secondary">Customization</button>
-                    <button id="leaderboard-btn" class="game-btn secondary">Leaderboards</button>
-                </div>
-            </div>
-
-            <div id="leaderboard-screen" class="overlay-screen hidden">
-                <div class="overlay-content leaderboard-content">
-                    <h2>Leaderboards</h2>
-                    <div class="leaderboard-tabs">
-                        <button class="tab-btn active" data-tab="today">Today</button>
-                        <button class="tab-btn" data-tab="week">This Week</button>
+                <div id="start-screen" class="start-screen">
+                    <img class="cover-art" src="<?= $assets ?>/img/snake-cabinet-v1.webp" width="1440" height="960" alt="" fetchpriority="high" draggable="false">
+                    <div class="start-copy">
+                        <p class="cover-kicker"><span></span> <span id="cover-mode">Classic mode</span></p>
+                        <p class="cover-title" aria-hidden="true">SNAKE<span>.</span></p>
+                        <p class="cover-description">Eat. Grow. Stay alive.</p>
+                        <button id="start-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play Snake</button>
+                        <p class="start-key keyboard-hint">Press <kbd>Space</kbd> to start</p>
                     </div>
-                    <div class="leaderboard-sections">
-                        <div class="leaderboard-section">
-                            <h3>Family</h3>
-                            <ol id="family-leaderboard" class="leaderboard-list">
-                                <li class="loading">Loading...</li>
-                            </ol>
-                        </div>
-                        <div class="leaderboard-section">
-                            <h3>Global</h3>
-                            <ol id="global-leaderboard" class="leaderboard-list">
-                                <li class="loading">Loading...</li>
-                            </ol>
+                </div>
+
+                <div id="ready-screen" class="ready-screen" aria-hidden="true" hidden>
+                    <span id="ready-label">Get ready</span>
+                </div>
+
+                <section id="pause-screen" class="arena-overlay" aria-labelledby="paused-title" hidden>
+                    <p class="overlay-icon"><?= snakeIcon('pause') ?></p>
+                    <h2 id="paused-title">Paused</h2>
+                    <button id="resume-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Resume</button>
+                    <div class="overlay-actions">
+                        <button id="restart-btn" type="button" class="text-button">Restart</button>
+                        <button id="quit-btn" type="button" class="text-button">Main menu</button>
+                    </div>
+                </section>
+
+                <section id="gameover-screen" class="arena-overlay" aria-labelledby="result-title" hidden>
+                    <p id="record-label" class="result-record" hidden><?= snakeIcon('trophy') ?> New personal best</p>
+                    <h2 id="result-title">Run complete</h2>
+                    <p id="result-detail" class="result-detail"></p>
+                    <p id="final-score" class="final-score" aria-label="Final score">000</p>
+                    <p id="score-status" class="score-status" role="status"></p>
+                    <button id="playagain-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play again</button>
+                </section>
+            </div>
+
+            <div class="cabinet-controls" id="game-controls">
+                <div class="steering-guide">
+                    <span class="guide-icon"><?= snakeIcon('keyboard') ?></span>
+                    <div class="keyboard-hint">
+                        <span class="control-caption">Move</span>
+                        <div class="keys" aria-label="Arrow keys or W A S D">
+                            <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>or</span><kbd>W A S D</kbd>
                         </div>
                     </div>
-                    <button id="close-leaderboard-btn" class="game-btn secondary">Close</button>
+                    <div class="touch-hint">
+                        <span class="control-caption">Move</span>
+                        <span>Swipe or use the pad</span>
+                    </div>
                 </div>
+                <div class="direction-pad" aria-label="Direction pad">
+                    <button class="direction up" type="button" data-direction="up" aria-label="Move up" disabled><?= snakeIcon('up') ?></button>
+                    <button class="direction left" type="button" data-direction="left" aria-label="Move left" disabled><?= snakeIcon('left') ?></button>
+                    <span class="pad-center" aria-hidden="true"></span>
+                    <button class="direction right" type="button" data-direction="right" aria-label="Move right" disabled><?= snakeIcon('right') ?></button>
+                    <button class="direction down" type="button" data-direction="down" aria-label="Move down" disabled><?= snakeIcon('down') ?></button>
+                </div>
+                <button id="pause-btn" class="pause-button" type="button" aria-label="Pause" disabled>
+                    <?= snakeIcon('pause') ?><span>Pause</span><kbd class="keyboard-hint">P</kbd>
+                </button>
             </div>
+        </section>
 
-            <!-- Customization Screen -->
-            <div id="customization-screen" class="overlay-screen hidden">
-                <div class="overlay-content customization-content">
-                    <h2>Snake Customization</h2>
-
-                    <div class="customization-section">
-                        <h3>Colors</h3>
-                        <div id="snake-color-grid" class="color-grid"></div>
-                        <div class="hint">Tap colors to build your snake pattern</div>
-                        <button id="clear-colors-btn" class="game-btn secondary">Clear</button>
-                    </div>
-
-                    <div class="customization-section">
-                        <h3>Face</h3>
-                        <div id="snake-face-grid" class="face-grid"></div>
-                        <div class="hint">Pick a face to equip</div>
-                    </div>
-
-                    <div class="customization-preview">
-                        <canvas id="snake-preview-canvas" width="320" height="120"></canvas>
-                    </div>
-
-                    <div class="customization-actions">
-                        <button id="custom-start-btn" class="game-btn primary">Start Game</button>
-                        <button id="close-customization-btn" class="game-btn secondary">Close</button>
-                    </div>
+        <section class="run-panel panel" aria-labelledby="run-title">
+            <h2 id="run-title" class="section-label"><?= snakeIcon('score') ?> Run stats</h2>
+            <dl class="scoreboard">
+                <div class="score-block current">
+                    <dt>Score</dt>
+                    <dd id="current-score">000</dd>
                 </div>
+                <div class="score-block">
+                    <dt>Personal best</dt>
+                    <dd id="best-score">000</dd>
+                </div>
+            </dl>
+            <dl class="run-metrics">
+                <div>
+                    <dt><?= snakeIcon('length') ?> Length</dt>
+                    <dd id="snake-length">03</dd>
+                </div>
+                <div>
+                    <dt><?= snakeIcon('speed') ?> Speed</dt>
+                    <dd id="snake-speed">1.00×</dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="mode-panel panel" aria-labelledby="mode-title">
+            <h2 id="mode-title" class="section-label"><?= snakeIcon('layers') ?> Game mode</h2>
+            <div class="mode-options" role="group" aria-labelledby="mode-title">
+                <button class="mode-button" type="button" data-mode="classic" aria-pressed="true">
+                    <span class="mode-icon"><?= snakeIcon('speed') ?></span>
+                    <span><strong>Classic</strong><small>Solid walls · Ranked</small></span>
+                </button>
+                <button class="mode-button" type="button" data-mode="zen" aria-pressed="false">
+                    <span class="mode-icon"><?= snakeIcon('wrap') ?></span>
+                    <span><strong>Zen</strong><small>Wrap edges · Practice</small></span>
+                </button>
             </div>
+        </section>
 
-            <!-- Theme Selector Modal -->
-            <div id="theme-screen" class="overlay-screen hidden">
-                <div class="overlay-content theme-content">
-                    <h2>Choose Theme</h2>
-                    <div class="theme-grid">
-                        <button class="theme-option" data-theme="neon">
-                            <div class="theme-preview neon-preview">
-                                <div class="preview-snake"></div>
-                                <div class="preview-food"></div>
-                            </div>
-                            <span class="theme-name">Neon Retro</span>
-                            <span class="theme-desc">Glowing cyberpunk vibes</span>
-                        </button>
-                        <button class="theme-option" data-theme="realistic">
-                            <div class="theme-preview realistic-preview">
-                                <div class="preview-snake"></div>
-                                <div class="preview-food"></div>
-                            </div>
-                            <span class="theme-name">Nature</span>
-                            <span class="theme-desc">3D snake on grass</span>
-                        </button>
-                        <button class="theme-option" data-theme="casual">
-                            <div class="theme-preview casual-preview">
-                                <div class="preview-snake"></div>
-                                <div class="preview-food"></div>
-                            </div>
-                            <span class="theme-name">Casual</span>
-                            <span class="theme-desc">Smooth & relaxed</span>
-                        </button>
-                        <button class="theme-option" data-theme="classic">
-                            <div class="theme-preview classic-preview">
-                                <div class="preview-snake"></div>
-                                <div class="preview-food"></div>
-                            </div>
-                            <span class="theme-name">Nokia Classic</span>
-                            <span class="theme-desc">Old school LCD</span>
-                        </button>
-                    </div>
-                    <button id="close-theme-btn" class="game-btn secondary">Close</button>
+        <section id="rankings" class="rank-panel panel" aria-labelledby="ranks-title">
+            <div class="rank-header">
+                <h2 id="ranks-title" class="section-label"><?= snakeIcon('trophy') ?> Leaderboard</h2>
+                <label class="range-select">
+                    <span class="sr-only">Score period</span>
+                    <select id="rank-range">
+                        <option value="week">This week</option>
+                        <option value="today">Today</option>
+                    </select>
+                </label>
+            </div>
+            <div class="rank-switch" role="group" aria-label="Leaderboard scope">
+                <button type="button" data-scope="family" aria-pressed="true">Family</button>
+                <button type="button" data-scope="global" aria-pressed="false">Global</button>
+            </div>
+            <p id="rank-message" class="rank-message" role="status">Loading scores…</p>
+            <ol id="rank-list" class="rank-list" aria-label="Top scores" hidden></ol>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>+10 points per fruit<span></span>Classic speeds up after every third fruit</p>
+    </footer>
+
+    <dialog id="customize-dialog" class="customize-dialog" aria-labelledby="customize-title">
+        <div class="dialog-header">
+            <h2 id="customize-title">Customize</h2>
+            <form method="dialog">
+                <button class="icon-button" value="close" aria-label="Close customization"><?= snakeIcon('close') ?></button>
+            </form>
+        </div>
+        <div class="dialog-content">
+            <fieldset>
+                <legend>Arena theme</legend>
+                <div id="theme-options" class="theme-options">
+                    <button type="button" data-theme="neon" aria-pressed="true"><span></span> Neon</button>
+                    <button type="button" data-theme="realistic" aria-pressed="false"><span></span> Nature</button>
+                    <button type="button" data-theme="casual" aria-pressed="false"><span></span> Casual</button>
+                    <button type="button" data-theme="classic" aria-pressed="false"><span></span> LCD</button>
                 </div>
+            </fieldset>
+            <fieldset>
+                <legend>Snake pattern</legend>
+                <p class="field-hint">Pick colors in the order you want them to repeat.</p>
+                <div id="color-options" class="color-options"></div>
+                <button id="reset-colors" type="button" class="text-button">Use theme colors</button>
+            </fieldset>
+            <fieldset>
+                <legend>Snake face</legend>
+                <label class="face-select">
+                    <span class="sr-only">Snake face</span>
+                    <select id="face-select">
+                        <option value="">Default eyes</option>
+                        <option>😀</option><option>😎</option><option>🥳</option><option>😍</option>
+                        <option>🤖</option><option>😈</option><option>👽</option><option>🐸</option>
+                        <option>🐵</option><option>🐱</option><option>🐶</option><option>🦊</option>
+                        <option>🐼</option><option>🐯</option><option>🐲</option><option>💀</option>
+                    </select>
+                </label>
+            </fieldset>
+            <div id="preview-wrap" class="skin-preview" data-theme="neon">
+                <canvas id="skin-preview" width="480" height="120" aria-label="Snake appearance preview"></canvas>
             </div>
         </div>
-
-        <!-- D-Pad Controls -->
-        <div class="controls-container">
-            <div class="dpad">
-                <button id="btn-up" class="dpad-btn up" aria-label="Move up">
-                    <span class="arrow">&#9650;</span>
-                </button>
-                <button id="btn-left" class="dpad-btn left" aria-label="Move left">
-                    <span class="arrow">&#9664;</span>
-                </button>
-                <button id="btn-right" class="dpad-btn right" aria-label="Move right">
-                    <span class="arrow">&#9654;</span>
-                </button>
-                <button id="btn-down" class="dpad-btn down" aria-label="Move down">
-                    <span class="arrow">&#9660;</span>
-                </button>
-                <div class="dpad-center"></div>
-            </div>
-            <button id="pause-btn" class="control-btn pause-btn" aria-label="Pause game">
-                <span class="pause-icon">&#10074;&#10074;</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- User data for JS -->
-    <script>
-        window.SNAKE_CONFIG = {
-            userId: <?php echo json_encode($userId); ?>,
-            displayName: <?php echo json_encode($displayName); ?>,
-            familyId: <?php echo json_encode($familyId); ?>,
-            apiBase: '/api/games/snake'
-        };
-    </script>
-
-    <!-- Scripts -->
-    <script src="/games/snake/assets/js/storage.js?v=3.0"></script>
-    <script src="/games/snake/assets/js/api.js?v=3.0"></script>
-    <script src="/games/snake/assets/js/snake.js?v=3.0"></script>
-
-    <!-- Register Service Worker -->
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function() {
-                navigator.serviceWorker.register('/games/snake/sw.js')
-                    .then(function(registration) {
-                        console.log('SW registered:', registration.scope);
-                    })
-                    .catch(function(error) {
-                        console.log('SW registration failed:', error);
-                    });
-            });
-        }
-    </script>
+        <form method="dialog" class="dialog-actions">
+            <button class="primary-button" value="done">Done</button>
+        </form>
+    </dialog>
+    <span id="game-announcement" class="sr-only" role="status"></span>
 </body>
 </html>

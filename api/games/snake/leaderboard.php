@@ -9,7 +9,8 @@ require_once __DIR__ . '/../../../core/session_boot.php';
 
 // Set JSON response headers
 header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+header('Cache-Control: private, no-store');
+header('CDN-Cache-Control: no-store');
 
 // Only allow GET requests
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -40,6 +41,7 @@ if (!$user) {
 
 $userId = (int) $user['id'];
 $familyId = isset($user['family_id']) ? (int) $user['family_id'] : null;
+session_write_close();
 
 // Get range parameter
 $range = $_GET['range'] ?? 'today';
@@ -67,6 +69,7 @@ try {
     }
 
     $result = [
+        'user_id' => $userId,
         'range' => $range,
         'generated_at' => date('c'),
         'solo_personal_best' => 0,
