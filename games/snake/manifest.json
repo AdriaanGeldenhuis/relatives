@@ -1,7 +1,7 @@
 {
     "name": "Snake Arcade",
     "short_name": "Snake",
-    "description": "Play ranked Classic Snake or relax with Zen mode at the Relatives arcade.",
+    "description": "Play ranked Classic, practise in Zen or race the 60-second Daily Sprint.",
     "id": "/games/snake/",
     "start_url": "/games/snake/",
     "scope": "/games/snake/",

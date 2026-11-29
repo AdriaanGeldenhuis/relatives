@@ -1,6 +1,6 @@
 # Snake Arcade
 
-Relatives' Snake game with ranked Classic, wraparound Zen practice, offline play, and Family and Global leaderboards. Each game mode keeps its own personal best.
+Relatives' Snake game with ranked Classic, wraparound Zen practice, a 60-second Daily Sprint, offline play, and Family and Global leaderboards. Each game mode keeps its own personal best. Sprint gets a seeded fruit route and a new local best at midnight in South Africa.
 
 ## Folder Structure
 
@@ -87,10 +87,11 @@ After the first signed-in online visit, the service worker caches the game and i
 - [ ] Game loads correctly on mobile browser
 - [ ] Game loads correctly in Android WebView
 - [ ] Canvas is responsive and fits screen
-- [ ] D-pad buttons are large enough to tap
+- [ ] Tap or drag between D-pad buttons to steer
 - [ ] Swipe controls work reliably
 - [ ] No layout issues in portrait orientation
 - [ ] No layout issues in landscape orientation
+- [ ] Focus view fits the arena, score, and controls
 
 ### Gameplay Testing
 
@@ -109,6 +110,7 @@ node --test tests/snake.test.cjs
 - [ ] Speed increases after eating multiple foods
 - [ ] Wall collision ends game
 - [ ] Zen wraps through the arena edges and keeps a local personal best
+- [ ] Daily Sprint counts 60 seconds of play and pauses its timer while paused
 - [ ] Self collision ends game
 - [ ] Pause/Resume works correctly
 - [ ] Restart works correctly
@@ -222,7 +224,7 @@ Get leaderboard data.
 
 ### Adjusting Game Speed
 
-The starting interval is defined in `engine.js`. Classic moves every 150 ms to start and gets 5 ms faster every three fruit, down to a 65 ms interval. Zen moves every 190 ms at a steady pace.
+The starting interval is defined in `engine.js`. Classic starts at 150 ms per move and Sprint starts at 130 ms. Both get 5 ms faster after every third fruit, down to a 65 ms interval. Zen keeps a steady 190 ms interval.
 
 ### Changing Grid Size
 

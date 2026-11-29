@@ -1,9 +1,14 @@
 (() => {
-    const { Run, MODES, CLASSIC_PACE } = SnakeEngine;
+    const { Run, MODES, CLASSIC_PACE, POINTS_PER_FRUIT, dailyDate, dailyRandom, swipeDirection } = SnakeEngine;
     const byId = id => document.getElementById(id);
     const arcade = byId('arcade');
     const canvas = byId('game-canvas');
     const playfield = byId('playfield');
+    const focusButton = byId('focus-btn');
+    const pad = byId('direction-pad');
+    const sprintClock = byId('sprint-clock');
+    const sprintTime = byId('sprint-time');
+    const sprintMeter = byId('sprint-meter');
     const board = new SnakeRenderer.Board(canvas);
     const preview = new SnakeRenderer.Board(byId('skin-preview'), 12, 3);
     const dialog = byId('customize-dialog');
@@ -19,9 +24,18 @@
         arrowup: 'up', w: 'up', arrowright: 'right', d: 'right',
         arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left'
     };
+    const physicalDirections = { KeyW: 'up', KeyD: 'right', KeyS: 'down', KeyA: 'left' };
     const screens = { idle: 'start-screen', ready: 'ready-screen', paused: 'pause-screen', over: 'gameover-screen' };
     const arenaLabels = { idle: 'Ready', ready: 'Get ready', playing: 'In play', paused: 'Paused', over: 'Run ended' };
-    const resultDetails = { wall: 'You hit a wall.', body: 'You ran into your tail.', win: 'You filled every tile.' };
+    const resultDetails = {
+        wall: 'You hit a wall.', body: 'You ran into your tail.', win: 'You filled every tile.', time: 'You survived the full minute.'
+    };
+    const resultTitles = { win: 'Arena cleared', time: 'Sprint complete' };
+    const modeDescriptions = {
+        classic: 'Eat. Grow. Stay alive.',
+        zen: 'Wrap the edges. Find your rhythm.',
+        sprint: 'Chase a new daily best in 60 seconds.'
+    };
     const syncLabels = {
         online: 'Online', offline: 'Offline', syncing: 'Syncing', pending: 'Sync pending',
         local: 'Local play', session: 'Sign in to sync'
@@ -51,11 +65,15 @@
     let readyUntil = 0;
     let lastFrame = 0;
     let moveElapsed = 0;
+    let remaining = 0;
+    let sprintDate = '';
     let progress = 1;
     let startedAt = null;
     let eaten = null;
+    let pickup = null;
     let impact = null;
     let gesture = null;
+    let padGesture = null;
     let scope = 'family';
     let rankData = null;
     let rankLoad = 0;
@@ -76,14 +94,31 @@
     }
 
     function draw(time = performance.now()) {
-        board.render(run, progress, time, { eaten, hit: impact, reduced: motion.matches });
+        board.render(run, progress, time, { eaten, hit: impact, fruit: pickup ?? run.fruit, reduced: motion.matches });
+    }
+
+    function bestKey() {
+        return mode === 'sprint' ? 'sprint_' + sprintDate : mode;
     }
 
     function updateStats() {
-        byId('current-score').textContent = scoreText(run.score);
-        byId('best-score').textContent = scoreText(SnakeStorage.getBestScore(mode));
-        byId('snake-length').textContent = String(run.segments.length).padStart(2, '0');
+        const displayedScore = scoreText(run.score - (pickup ? POINTS_PER_FRUIT : 0));
+        byId('current-score').textContent = displayedScore;
+        byId('focus-score').textContent = displayedScore;
+        byId('best-score').textContent = scoreText(SnakeStorage.getBestScore(bestKey()));
+        byId('snake-length').textContent = String(run.segments.length - Number(Boolean(pickup))).padStart(2, '0');
         byId('snake-speed').textContent = (CLASSIC_PACE / run.delay).toFixed(2) + '×';
+    }
+
+    function updateClock() {
+        if (mode !== 'sprint') return;
+
+        const seconds = Math.ceil(remaining / 1000);
+        const text = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        if (sprintTime.textContent !== text) sprintTime.textContent = text;
+        sprintClock.classList.toggle('is-low', seconds <= 10);
+        sprintMeter.style.setProperty('--time-left', String(remaining / MODES.sprint.duration));
+        sprintMeter.classList.toggle('is-low', seconds <= 10);
     }
 
     function setState(next) {
@@ -94,28 +129,48 @@
 
         const steering = next === 'playing' || next === 'ready';
         byId('pause-btn').disabled = !steering;
+        sprintMeter.hidden = mode !== 'sprint' || next === 'idle';
         directionButtons.forEach(button => { button.disabled = !steering; });
         modeButtons.forEach(button => { button.disabled = next !== 'idle' && next !== 'over'; });
     }
 
     function resetRun() {
-        run = new Run(mode);
+        sprintDate = mode === 'sprint' ? dailyDate() : '';
+        run = new Run(mode, sprintDate ? dailyRandom(sprintDate) : Math.random);
         moveElapsed = 0;
+        remaining = MODES[mode].duration ?? 0;
         progress = 1;
-        eaten = impact = null;
+        eaten = pickup = impact = null;
         draw();
         updateStats();
+        updateClock();
     }
 
     function chooseMode(next) {
         if (mode === next) return;
 
         mode = next;
+        arcade.dataset.mode = mode;
         playfield.dataset.mode = mode;
-        byId('cover-mode').textContent = MODES[mode].title + ' mode';
+        byId('cover-mode').textContent = mode === 'sprint' ? MODES[mode].title : MODES[mode].title + ' mode';
+        byId('cover-description').textContent = modeDescriptions[mode];
+        byId('best-label').textContent = mode === 'sprint' ? 'Daily best' : 'Personal best';
+        sprintClock.hidden = mode !== 'sprint';
         modeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
         resetRun();
         setState('idle');
+    }
+
+    function toggleFocus(active = arcade.dataset.focus !== 'true') {
+        arcade.dataset.focus = String(active);
+        document.body.classList.toggle('focus-play', active);
+        focusButton.setAttribute('aria-pressed', String(active));
+        focusButton.querySelector('[data-enter-focus]').hidden = active;
+        focusButton.querySelector('[data-exit-focus]').hidden = !active;
+        focusButton.querySelector('.focus-label').textContent = active ? 'Exit focus' : 'Focus';
+        focusButton.title = active ? 'Exit focus (F)' : 'Focus view (F)';
+        if (state === 'playing' || state === 'ready') canvas.focus({ preventScroll: true });
+        else focusButton.focus({ preventScroll: true });
     }
 
     function enableAudio() {
@@ -159,7 +214,7 @@
     function stopLoop() {
         cancelAnimationFrame(animationFrame);
         animationFrame = 0;
-        gesture = null;
+        gesture = padGesture = null;
         directionButtons.forEach(button => button.classList.remove('pressed'));
     }
 
@@ -208,17 +263,17 @@
         draw();
         setState('over');
 
-        const newBest = SnakeStorage.saveBestScore(mode, run.score);
+        const newBest = SnakeStorage.saveBestScore(bestKey(), run.score);
         byId('record-label').hidden = !newBest;
-        byId('result-title').textContent = outcome === 'win' ? 'Arena cleared' : 'Run complete';
+        byId('result-title').textContent = resultTitles[outcome] ?? 'Run complete';
         byId('result-detail').textContent = resultDetails[outcome];
         byId('final-score').textContent = scoreText(run.score);
         byId('final-score').setAttribute('aria-label', 'Final score ' + run.score);
-        byId('score-status').textContent = wasRanked ? 'Saving score…' : 'Zen personal score saved.';
+        byId('score-status').textContent = wasRanked ? 'Saving score…' : resultMessages.personal;
         updateStats();
         announce(resultDetails[outcome] + ' Final score ' + run.score + (newBest ? '. New personal best.' : '.'));
         byId('playagain-btn').focus({ preventScroll: true });
-        playSound(outcome === 'win' ? 'win' : 'over');
+        playSound(outcome === 'win' || outcome === 'time' ? 'win' : 'over');
 
         if (wasRanked) {
             const record = SnakeStorage.createScoreRecord(run.score, startedAt, endTime);
@@ -230,34 +285,51 @@
         }
     }
 
+    function showPickup(time) {
+        if (!pickup) return;
+        eaten = { ...pickup, time };
+        pickup = null;
+        updateStats();
+        playSound('fruit');
+    }
+
     function loop(time) {
-        const elapsed = Math.min(100, Math.max(0, time - lastFrame));
+        let elapsed = Math.max(0, time - lastFrame);
         lastFrame = time;
 
-        if (state === 'ready') {
-            if (time >= readyUntil) {
-                setState('playing');
-                announce('Go.');
-                playSound('go');
+        if (state === 'ready' && time >= readyUntil) {
+            elapsed = Math.min(elapsed, time - readyUntil);
+            setState('playing');
+            announce('Go.');
+            playSound('go');
+        }
+        if (state === 'playing') {
+            if (mode === 'sprint') {
+                elapsed = Math.min(remaining, elapsed);
+                remaining -= elapsed;
+                updateClock();
             }
-        } else if (state === 'playing') {
-            moveElapsed += elapsed;
-            const delay = run.delay;
-            if (moveElapsed >= delay) {
-                moveElapsed -= delay;
+
+            moveElapsed += Math.min(100, elapsed);
+            while (moveElapsed >= run.delay) {
+                showPickup(time);
+                moveElapsed -= run.delay;
                 const fruit = run.fruit;
                 const outcome = run.step();
                 if (outcome === 'wall' || outcome === 'body' || outcome === 'win') {
                     finish(outcome);
                     return;
                 }
-                if (outcome === 'fruit') {
-                    eaten = { ...fruit, time };
-                    updateStats();
-                    playSound('fruit');
-                }
+                if (outcome === 'fruit') pickup = fruit;
+            }
+            if (mode === 'sprint' && remaining === 0) {
+                showPickup(time);
+                finish('time');
+                return;
             }
             progress = Math.min(1, moveElapsed / run.delay);
+            // Keep the fruit visible until the head reaches it on the animated step.
+            if (motion.matches || theme === 'classic' || progress >= .62) showPickup(time);
         }
 
         draw(time);
@@ -277,7 +349,7 @@
         if (event.target.closest?.('select, input, textarea, [contenteditable]')) return;
         const key = event.key.toLowerCase();
         const interactive = event.target.closest?.('button, a');
-        const direction = Object.hasOwn(keyDirections, key) ? keyDirections[key] : null;
+        const direction = Object.hasOwn(keyDirections, key) ? keyDirections[key] : physicalDirections[event.code];
 
         if (direction && (state === 'playing' || state === 'ready')) {
             event.preventDefault();
@@ -286,7 +358,13 @@
         }
         if (event.repeat || (interactive && (key === ' ' || key === 'enter'))) return;
 
-        if ((key === ' ' || key === 'enter') && (state === 'idle' || state === 'over')) {
+        if (key === 'f') {
+            event.preventDefault();
+            toggleFocus();
+        } else if (key === 'escape' && arcade.dataset.focus === 'true' && state !== 'ready' && state !== 'playing') {
+            event.preventDefault();
+            toggleFocus(false);
+        } else if ((key === ' ' || key === 'enter') && (state === 'idle' || state === 'over')) {
             event.preventDefault();
             start();
         } else if (key === 'p' || key === 'escape' || key === ' ') {
@@ -306,10 +384,28 @@
         window.addEventListener('keydown', handleKey);
         for (const button of directionButtons) {
             button.addEventListener('pointerdown', event => {
-                if (event.button === 0) turn(button.dataset.direction);
+                if (event.button !== 0) return;
+                turn(button.dataset.direction);
+                if (event.pointerType === 'touch' && event.isPrimary) {
+                    padGesture = { id: event.pointerId, button };
+                    pad.setPointerCapture?.(event.pointerId);
+                }
             });
             button.addEventListener('click', event => {
                 if (event.detail === 0) turn(button.dataset.direction);
+            });
+        }
+        pad.addEventListener('pointermove', event => {
+            if (padGesture?.id !== event.pointerId) return;
+            const button = document.elementFromPoint(event.clientX, event.clientY)?.closest('.direction');
+            if (!button || !pad.contains(button) || button === padGesture.button) return;
+
+            turn(button.dataset.direction);
+            padGesture.button = button;
+        });
+        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            pad.addEventListener(name, event => {
+                if (padGesture?.id === event.pointerId) padGesture = null;
             });
         }
         canvas.addEventListener('pointerdown', event => {
@@ -322,12 +418,10 @@
 
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
-            const threshold = Math.max(12, Math.min(23, canvas.clientWidth * .035));
-            if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) return;
+            const threshold = Math.max(10, Math.min(19, canvas.clientWidth * .032));
+            const direction = swipeDirection(dx, dy, threshold);
+            if (!direction) return;
 
-            const direction = Math.abs(dx) >= Math.abs(dy)
-                ? (dx > 0 ? 'right' : 'left')
-                : (dy > 0 ? 'down' : 'up');
             turn(direction);
             gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
         });
@@ -504,11 +598,15 @@
     byId('restart-btn').addEventListener('click', start);
     byId('pause-btn').addEventListener('click', () => pause());
     byId('resume-btn').addEventListener('click', resume);
-    byId('quit-btn').addEventListener('click', () => {
+    focusButton.addEventListener('click', () => toggleFocus());
+    function returnToMenu() {
+        if (arcade.dataset.focus === 'true') toggleFocus(false);
         resetRun();
         setState('idle');
         byId('start-btn').focus({ preventScroll: true });
-    });
+    }
+    byId('quit-btn').addEventListener('click', returnToMenu);
+    byId('result-menu-btn').addEventListener('click', returnToMenu);
     byId('sound-btn').addEventListener('click', () => {
         soundEnabled = !soundEnabled;
         SnakeStorage.write('snake_sound', soundEnabled ? 'on' : 'off');
