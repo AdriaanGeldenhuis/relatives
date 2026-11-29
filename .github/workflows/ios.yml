@@ -1,0 +1,71 @@
+name: iOS build and tests
+
+# Compiles the iPhone app and runs its unit tests on an iOS simulator. Signing is not needed
+# for the simulator, so no secrets are used. Uploading to TestFlight stays a manual step in Xcode.
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'App Files/app/src/main/assets/tracking-bridge.js'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check the embedded bridge script
+        run: python3 ios/tools/check-bridge-script.py
+
+      - name: Pick an iPhone simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          best = None
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if ".iOS-" not in runtime:
+                  continue
+              version = tuple(int(part) for part in runtime.rsplit(".iOS-", 1)[1].split("-"))
+              for device in devices:
+                  if device.get("isAvailable") and device["name"].startswith("iPhone"):
+                      if best is None or version > best[0]:
+                          best = (version, device["udid"], device["name"])
+          if best is None:
+              sys.exit("No available iPhone simulator")
+          print(f"Using {best[2]} on iOS {best[0]}", file=sys.stderr)
+          print(best[1])
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Build and run the unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project ios/Relatives.xcodeproj \
+            -scheme Relatives \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+
+      - name: Summarise compiler errors and failed tests
+        if: failure()
+        shell: bash
+        run: |
+          grep -E "error:|warning: .*(nearly matches|never be executed)|failed \(|Test Case .* failed" build.log | sort -u | head -80 || true
