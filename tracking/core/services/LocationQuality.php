@@ -73,7 +73,15 @@ final class LocationQuality
         if (!$sameSource) {
             $lease = self::moving($current) ? 75000 : min(900, max(180, 2 * $policy['idle_interval'])) * 1000;
             $upgrade = $fix['platform'] === 'android' && $current['platform'] !== 'android' && $reliable;
-            if (!$upgrade && $captured - $lastObservation < $lease) {
+            // A member's other phone that is clearly on the move takes over from a pin that is standing
+            // still, so a phone left at home cannot hide the one being carried.
+            $carried = $fix['platform'] === 'android' && $reliable && !self::moving($current)
+                && (float) ($fix['speed_mps'] ?? 0) >= 1.0
+                && geo_haversineDistance((float) $current['lat'], (float) $current['lng'], $fix['lat'], $fix['lng'])
+                    > max(50.0, (float) ($current['accuracy_m'] ?? 0) + (float) $fix['accuracy_m']);
+            // A check-in from the owning phone keeps its claim even when it has no new position.
+            $contact = max($lastObservation, (int) ($current['seen_ms'] ?? 0));
+            if (!$upgrade && !$carried && $captured - $contact < $lease) {
                 return 'secondary_device';
             }
         }

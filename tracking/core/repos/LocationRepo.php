@@ -54,7 +54,7 @@ class LocationRepo
     public function currentForWrite(int $userId, int $familyId, bool $preciseTime, bool $quality = false): ?array
     {
         $captureColumn = $preciseTime ? ', recorded_ms' : '';
-        $pendingColumn = $quality ? ', pending_fix_json, consent_scope' : '';
+        $pendingColumn = $quality ? ', pending_fix_json, consent_scope, UNIX_TIMESTAMP(updated_at) * 1000 AS seen_ms' : '';
         $stmt = $this->db->prepare("SELECT lat, lng, accuracy_m, speed_mps, motion_state, device_id, platform,
             recorded_at$captureColumn$pendingColumn
             FROM tracking_current WHERE user_id = ? AND family_id = ? FOR UPDATE");
@@ -72,6 +72,31 @@ class LocationRepo
         $this->db->prepare('UPDATE tracking_current SET pending_fix_json = ?, updated_at = updated_at
             WHERE user_id = ? AND family_id = ?')->execute([$json, $userId, $familyId]);
         return $json;
+    }
+
+    /**
+     * A check-in from the installation that owns the current pin records contact without moving it.
+     * The caller holds the member's write lock.
+     */
+    public function touchCurrent(int $userId, int $familyId, string $deviceId): bool
+    {
+        $owner = $this->db->prepare('SELECT 1 FROM tracking_current WHERE user_id = ? AND family_id = ? AND device_id = ? FOR UPDATE');
+        $owner->execute([$userId, $familyId, $deviceId]);
+        if (!$owner->fetchColumn()) {
+            return false;
+        }
+        $this->db->prepare('UPDATE tracking_current SET updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND family_id = ?')
+            ->execute([$userId, $familyId]);
+        return true;
+    }
+
+    /** The newest history point captured at or before the given time. */
+    public function lastHistory(int $userId, int $familyId, string $recordedAt): ?array
+    {
+        $stmt = $this->db->prepare('SELECT lat, lng, recorded_at FROM tracking_locations
+            WHERE user_id = ? AND family_id = ? AND recorded_at <= ? ORDER BY recorded_at DESC, id DESC LIMIT 1');
+        $stmt->execute([$userId, $familyId, $recordedAt]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     /**
@@ -109,6 +134,7 @@ class LocationRepo
                    tc.bearing_deg, tc.altitude_m, tc.motion_state,
                    tc.recorded_at, tc.updated_at, tc.device_id, tc.platform,
                    $captureColumn AS recorded_ms, UNIX_TIMESTAMP(tc.updated_at) AS received_at_unix$pendingColumn,
+                   tc.app_version, UNIX_TIMESTAMP(tc.updated_at) AS seen_unix,
                    u.location_sharing
             FROM users u
             LEFT JOIN tracking_current tc ON tc.user_id = u.id AND tc.family_id = u.family_id AND u.location_sharing = 1
@@ -117,14 +143,18 @@ class LocationRepo
         ");
         $stmt->execute([$familyId]);
         $members = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        if ($quality) {
-            $now = Time::nowMs();
-            foreach ($members as &$member) {
+        $now = Time::nowMs();
+        foreach ($members as &$member) {
+            // Latest contact: a stored fix, a check-in, or a held lower-accuracy fix.
+            $seen = (int) ($member['seen_unix'] ?? 0);
+            if ($quality) {
+                $seen = max($seen, (int) (LocationQuality::pending($member)['received_at_unix'] ?? 0));
                 $member = LocationQuality::visible($member, $now);
                 unset($member['pending_fix_json']);
             }
-            unset($member);
+            $member['seen_unix'] = $seen ?: null;
         }
+        unset($member);
         return $members;
     }
 

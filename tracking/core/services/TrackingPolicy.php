@@ -77,6 +77,8 @@ final class TrackingPolicy
             'idle_interval' => $adaptive ? $idle : 600,
             'min_accuracy_m' => min(500, max(10, (int) $settings['min_accuracy_m'])),
             'driving_accuracy' => ($_ENV['TRACKING_DRIVING_ACCURACY'] ?? '1') === '1',
+            // Read by app 1.9.6 and newer: fix interval while driving.
+            'driving_interval' => min(30, max(3, (int) ($_ENV['TRACKING_DRIVING_INTERVAL'] ?? 5) ?: 5)),
             'server_time_ms' => Time::nowMs(),
         ];
     }

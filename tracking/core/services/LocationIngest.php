@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 final class LocationIngest
 {
+    /** A still phone leaves one history point per five minutes. */
+    private const HEARTBEAT_MS = 300000;
+
     public function __construct(private PDO $db, private TrackingCache $cache) {}
 
-    public function process(SiteContext $ctx, array $inputs, ?array $livePulse = null): array
+    public function process(SiteContext $ctx, array $inputs, ?array $livePulse = null, ?array $checkIn = null): array
     {
         $db = $this->db;
         $settingsRepo = new SettingsRepo($db, $this->cache);
@@ -54,6 +57,7 @@ final class LocationIngest
             $policy = TrackingPolicy::native($settings, true);
             $liveSession = $livePulse !== null && FamilyLive::available($db)
                 ? (new FamilyLive($db))->pulse($ctx, $livePulse['session_id'], $livePulse['device_id']) : null;
+            $checkedIn = $checkIn !== null && $repo->touchCurrent($ctx->userId, $ctx->familyId, $checkIn['device_id']);
             $cutoff = TrackingPolicy::cutoff($db, $ctx->familyId, $ctx->userId);
             $current = $pending ? $repo->currentForWrite($ctx->userId, $ctx->familyId, $preciseTime, $quality) : null;
             $motion = new MotionGate((float) $settings['speed_threshold_mps'], (float) $settings['distance_threshold_m']);
@@ -91,9 +95,9 @@ final class LocationIngest
                     $baseline = $newer ? $current : $previous;
                     $evaluation = $motion->evaluate($fix, $baseline);
                     $fix['motion_state'] = $evaluation['motion_state'];
-                    $history = $evaluation['store_history'] && !$this->nearDuplicate($fix, $baseline ?? $current, $settings)
-                        && (!$quality || ($sameSource && $sameConsent && $reliable
-                            && in_array($selection, ['advance', 'out_of_order'], true)));
+                    $history = (!$quality || ($sameSource && $sameConsent && $reliable
+                            && in_array($selection, ['advance', 'out_of_order'], true)))
+                        && $this->historyDue($repo, $ctx, $fix, $settings);
                     if ($history) {
                         $repo->insertHistory($ctx->familyId, $ctx->userId, $fix, $evaluation['motion_state']);
                     }
@@ -147,6 +151,9 @@ final class LocationIngest
             'pending_wake' => $wakeDevice && !$wakeFixes ? $wake?->pending($ctx, $wakeDevice) : null,
             'live_session' => $liveSession,
         ];
+        if ($checkIn !== null) {
+            $reply['checked_in'] = $checkedIn;
+        }
         // Every upload tells a sharing phone whether the family session is running, so a phone that
         // missed its start push joins from its own traffic. The key is omitted, never null, when off.
         if (($_ENV['TRACKING_FAMILY_LIVE_REPLY'] ?? '1') !== '0' && FamilyLive::available($db)) {
@@ -164,13 +171,24 @@ final class LocationIngest
         return $json ? json_decode($json, true, 512, JSON_THROW_ON_ERROR) : null;
     }
 
-    private function nearDuplicate(array $fix, ?array $previous, array $settings): bool
+    /**
+     * History is thinned against the last stored point at or before the fix, not against the previous
+     * fix, so a phone reporting every few seconds still leaves a trail and a still phone a heartbeat.
+     * Rows written earlier in this transaction are visible to the lookup.
+     */
+    private function historyDue(LocationRepo $repo, SiteContext $ctx, array $fix, array $settings): bool
     {
-        return $previous !== null
-            && abs($fix['recorded_ms'] - (int) ($previous['recorded_ms'] ?? Time::captureMs($previous['recorded_at'])))
-                < 1000 * (int) $settings['dedupe_time_seconds']
-            && geo_haversineDistance((float) $previous['lat'], (float) $previous['lng'], $fix['lat'], $fix['lng'])
-                < (int) $settings['dedupe_radius_m'];
+        $reference = $repo->lastHistory($ctx->userId, $ctx->familyId, $fix['recorded_at']);
+        if ($reference === null) {
+            return true;
+        }
+        $distance = geo_haversineDistance((float) $reference['lat'], (float) $reference['lng'], $fix['lat'], $fix['lng']);
+        $elapsed = $fix['recorded_ms'] - (int) Time::captureMs((string) $reference['recorded_at']);
+        if ($fix['motion_state'] === 'moving' || $distance >= (float) $settings['distance_threshold_m']) {
+            return abs($elapsed) >= 1000 * (int) $settings['dedupe_time_seconds']
+                || $distance >= (float) $settings['dedupe_radius_m'];
+        }
+        return $elapsed >= self::HEARTBEAT_MS;
     }
 
     public static function respond(array $batch, bool $single): void

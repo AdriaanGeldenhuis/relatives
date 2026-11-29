@@ -63,7 +63,6 @@ class Cache {
     private function connectMemcached(): void {
         // Check if Memcached extension is loaded
         if (!class_exists('Memcached')) {
-            error_log('Cache: Memcached extension not installed');
             return;
         }
 
@@ -85,7 +84,6 @@ class Cache {
 
             if ($result === 'pong') {
                 $this->memcachedAvailable = true;
-                error_log("Cache: Memcached connected to {$host}:{$port}");
             } else {
                 error_log("Cache: Memcached connection test failed");
                 $this->memcached = null;

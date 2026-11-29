@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../../core/NotificationManager.php';
 final class AlertsEngine
 {
     private const PUSH_WINDOW_SECONDS = 180;
+    /** A crossing that reaches the server late still notifies; the text carries its real time. */
+    private const LATE_CROSSING_MS = 600000;
 
     public function __construct(
         private PDO $db,
@@ -16,7 +18,7 @@ final class AlertsEngine
     public function record(
         int $family, int $user, string $member, string $type, string $place, int $eventId, int $capture,
     ): void {
-        if (($_ENV['TRACKING_GEOFENCE_DELIVERY'] ?? '1') !== '1' || $capture < Time::nowMs() - 120000) {
+        if (($_ENV['TRACKING_GEOFENCE_DELIVERY'] ?? '1') !== '1' || $capture < Time::nowMs() - self::LATE_CROSSING_MS) {
             return;
         }
         $rule = match ($type) {
@@ -48,7 +50,7 @@ final class AlertsEngine
             'action_url' => '/tracking/app/events.php?event=' . $eventId,
             'data' => $data,
             'send_push' => !$this->isQuiet($rules, $timezone),
-            'push_expires_unix' => intdiv($capture, 1000) + self::PUSH_WINDOW_SECONDS,
+            'push_expires_unix' => time() + self::PUSH_WINDOW_SECONDS,
         ], $user);
     }
 

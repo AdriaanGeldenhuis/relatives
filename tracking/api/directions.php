@@ -8,6 +8,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 $ctx = SiteContext::require($db);
+// The routing request can take seconds; do not hold this phone's session lock meanwhile.
+session_write_close();
 
 $fromLat = $_GET['from_lat'] ?? null;
 $fromLng = $_GET['from_lng'] ?? null;

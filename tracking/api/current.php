@@ -42,6 +42,8 @@ foreach ($locations as $row) {
         'updated_at' => $hasLocation ? $row['updated_at'] : null,
         'recorded_at_ms' => $hasLocation ? (int) ($row['recorded_ms'] ?? Time::captureMs($row['recorded_at'])) : null,
         'received_at_ms' => isset($row['received_at_unix']) && $hasLocation ? (int) $row['received_at_unix'] * 1000 : null,
+        'seen_at_ms' => isset($row['seen_unix']) && $hasLocation ? (int) $row['seen_unix'] * 1000 : null,
+        'app_version' => $hasLocation ? ($row['app_version'] ?? null) : null,
         'location_sharing' => (bool) $row['location_sharing'],
         'live_phone' => $presence[(int) $row['user_id']] ?? null,
         'approximate' => $hasLocation && ($quality ? !LocationQuality::reliable($row, $policy)

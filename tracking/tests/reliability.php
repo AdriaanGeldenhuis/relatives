@@ -82,6 +82,7 @@ $settings = new SettingsRepo($db, $cache);
 $defaults = $settings->get(1);
 check(TrackingPolicy::native($defaults, true)['idle_interval'] === 300, 'Normal idle interval');
 check(TrackingPolicy::native(['mode' => 2] + $defaults, true)['moving_interval'] === 15, 'Active moving interval');
+check(TrackingPolicy::native($defaults, true)['driving_interval'] === 5, 'Updated apps sample every 5 seconds while driving');
 check(Time::captureMs('2026-11-25T08:00:00.555+02:00') === Time::captureMs('2026-11-25 06:00:00.555'), 'UTC conversion');
 
 $wake = new TrackingWake($db);
@@ -326,3 +327,56 @@ check(NotificationManager::getInstance($db)->getUnreadCount(1, 'tracking') === 0
 check((int) $db->query("SELECT COUNT(*) FROM push_deliveries WHERE state = 'skipped' AND reason = 'location_unavailable'")->fetchColumn() === 4,
     'The outbox suppresses queued crossing details after sharing is revoked');
 echo "Location quality, silent Wake and geofence delivery checks passed.\n";
+
+$db->exec('UPDATE users SET location_sharing = 1 WHERE id = 2');
+$androidFix = ['platform' => 'android'] + $base;
+usleep(10000);
+$ingest->process($recipient, [['client_event_id' => 'owner-still', 'recorded_at_ms' => Time::nowMs(), 'speed_mps' => 0] + $androidFix]);
+usleep(10000);
+$carried = $ingest->process($otherSession, [['client_event_id' => 'carried', 'recorded_at_ms' => Time::nowMs(),
+    'device_id' => $secondDevice, 'lat' => -26.199, 'speed_mps' => 1.4] + $androidFix]);
+check($carried['results'][0]['selection'] === 'advance', "A member's other phone on the move takes over from a pin that stands still");
+usleep(10000);
+$left = $ingest->process($recipient, [['client_event_id' => 'left-behind', 'recorded_at_ms' => Time::nowMs(), 'speed_mps' => 0] + $androidFix]);
+check($left['results'][0]['selection'] === 'secondary_device', 'The phone left behind cannot take the pin back while the carried phone reports');
+
+$db->exec('UPDATE tracking_current SET updated_at = NOW() - INTERVAL 10 MINUTE WHERE user_id = 2');
+$pinned = (int) $db->query('SELECT recorded_ms FROM tracking_current WHERE user_id = 2')->fetchColumn();
+$checked = $ingest->process($otherSession, [], null, ['device_id' => $secondDevice]);
+$seen = array_column($repo->getFamilyCurrentLocations(1, true, $policy), null, 'user_id')[2];
+check($checked['checked_in'] === true && (int) $seen['recorded_ms'] === $pinned && (int) $seen['seen_unix'] >= time() - 5,
+    'A check-in records contact without moving the pin');
+check($ingest->process($recipient, [], null, ['device_id' => $deviceId])['checked_in'] === false,
+    'Only the phone that owns the pin can check in for it');
+
+$walker = TrackingWake::newId();
+$t0 = Time::nowMs() - 600000;
+$walk = [];
+for ($step = 0; $step < 12; $step++) {
+    $walk[] = ['client_event_id' => "walk-$step", 'recorded_at_ms' => $t0 + 5000 * $step, 'lat' => -33.9 + $step * 7 / 111195,
+        'lng' => 18.4, 'accuracy_m' => 10, 'speed_mps' => 1.4, 'device_id' => $walker, 'platform' => 'android'];
+}
+$result = $ingest->process($sender, $walk);
+check(count(array_filter(array_column($result['results'], 'stored_history'))) === 6,
+    'A walker reporting every 5 seconds leaves a history point about every 10 metres');
+$still = [];
+foreach ([120000, 200000, 351000] as $offset) {
+    $still[] = ['client_event_id' => "still-$offset", 'recorded_at_ms' => $t0 + $offset, 'speed_mps' => 0] + $walk[11];
+}
+$result = $ingest->process($sender, $still);
+check(array_column($result['results'], 'stored_history') === [false, false, true],
+    'A still phone reporting often leaves one history point per five minutes');
+$late = $ingest->process($sender, [['client_event_id' => 'backlog', 'recorded_at_ms' => $t0 + 340000] + $still[0]]);
+check($late['results'][0]['selection'] === 'out_of_order' && $late['results'][0]['stored_history'] === false,
+    'A lone backlog fix from a still phone adds no history point');
+
+$alerts = new AlertsEngine($db, new AlertsRepo($db, $cache));
+$trackingNotices = static fn(): int => (int) $db->query("SELECT COUNT(*) FROM notifications WHERE type = 'tracking'")->fetchColumn();
+$noticesBefore = $trackingNotices();
+$alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 300000);
+$pushExpiry = (int) $db->query('SELECT UNIX_TIMESTAMP(expires_at) FROM push_deliveries ORDER BY id DESC LIMIT 1')->fetchColumn();
+check($trackingNotices() === $noticesBefore + 1 && $pushExpiry >= time() + 150,
+    'A crossing that reaches the server 5 minutes late still notifies, with a full push lifetime');
+$alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 660000);
+check($trackingNotices() === $noticesBefore + 1, 'A crossing more than 10 minutes old is recorded without a notification');
+echo "Real-time history, check-in, carried phone and late alert checks passed.\n";

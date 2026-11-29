@@ -17,13 +17,22 @@ if ($live !== null && (!is_array($live) || !TrackingWake::isId($live['session_id
         || !TrackingWake::isId($live['device_id'] ?? null))) {
     Response::error('invalid_live_pulse', 422);
 }
-if ($live !== null && strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') {
+// A still phone with no useful new position can still report that it is reachable.
+$checkIn = $body['check_in'] ?? null;
+if ($checkIn !== null && (!is_array($checkIn) || !TrackingWake::isId($checkIn['device_id'] ?? null))) {
+    Response::error('invalid_check_in', 422);
+}
+if ($checkIn !== null && !array_key_exists('locations', $body)) {
+    $points = [];
+}
+if (($live !== null || $checkIn !== null)
+        && strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') {
     Response::error('json_required', 415);
 }
-if (!is_array($points) || ($points === [] && $live === null)) {
+if (!is_array($points) || ($points === [] && $live === null && $checkIn === null)) {
     Response::error('locations array is required', 422);
 }
 $trackingCache = new TrackingCache($cache);
 LocationIngest::respond((new LocationIngest($db, $trackingCache))->process(
-    $ctx, array_values(array_slice($points, 0, 100)), $live
+    $ctx, array_values(array_slice($points, 0, 100)), $live, $checkIn
 ), false);
