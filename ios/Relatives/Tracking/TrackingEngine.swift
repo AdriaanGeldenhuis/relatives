@@ -749,7 +749,7 @@ final class TrackingEngine {
         guard let consent, reachability.isOnline, let uploader = uploader() else { return }
         queue.deleteOlderThan(clock.now() - LocationQueue.maxAgeMs)
         for _ in 0..<3 {
-            switch await uploader.upload(consent) {
+            switch await uploader.upload(consent).result {
             case .empty, .blocked:
                 retryAttempt = 0
                 return
