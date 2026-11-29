@@ -152,6 +152,8 @@ Send up to 100 fixes in `POST /tracking/api/batch.php`. Assign an installation `
 
 The signed-in viewer sends `client_request_id`, `mode` (`manual` or `automatic`), and the page's CSRF token. A family refresh is coalesced for up to 60 seconds. Android uploads or reconnects can pick up a pending request if the data message was delayed. The installation acknowledges with `request_id`, `device_id`, and its state. After `acquire`, attach `wake_request_id` to the fresh fix. Dispatch and receipts are internal. Only a committed observation selected as the current map position confirms a refresh.
 
+Silent pushes (`wake_tracking`, `family_live_start`) carry an APNs background block for iPhone tokens. iOS allows an app only a few background pushes an hour, so the server sends at most one silent push per iPhone installation every `TRACKING_IOS_SILENT_GAP` seconds (default 1200, range 300-3600). A Wake a person tapped (`mode: "manual"`) is always sent. A held iPhone stays a target and picks the request up from `pending_wake` or `family_live` in its next upload reply. Android is not rationed.
+
 Migration 004 adds evidence timestamps and boundary versions. An upload near an uncertain edge holds the last confirmed side, and the repair job only seeds unknown state. An ordered delayed crossing may appear in Events after the push delivery window has elapsed. Confirmed live alerts persist their event and outbox entries in the location transaction.
 
 ### Verification

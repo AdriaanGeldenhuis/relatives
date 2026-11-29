@@ -50,6 +50,16 @@ final class TrackingPolicy
             && self::hasInstallationRegistry($db);
     }
 
+    /**
+     * Least time in seconds between two silent pushes to one iPhone. Apple advises at most two or
+     * three background pushes an hour; more are delayed or dropped. TRACKING_IOS_SILENT_GAP, 300-3600.
+     */
+    public static function iosSilentGap(): int
+    {
+        $value = (int) ($_ENV['TRACKING_IOS_SILENT_GAP'] ?? 1200);
+        return min(3600, max(300, $value ?: 1200));
+    }
+
     public static function locationQuality(PDO $db): bool
     {
         return ($_ENV['TRACKING_LOCATION_QUALITY'] ?? '1') === '1'

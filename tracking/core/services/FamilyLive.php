@@ -48,7 +48,8 @@ final class FamilyLive
 
     private function eligiblePhones(SiteContext $ctx): array
     {
-        $stmt = $this->db->prepare("SELECT f.id AS token_id, f.token, f.installation_id, f.user_id, f.wake_session_hash
+        $stmt = $this->db->prepare("SELECT f.id AS token_id, f.token, f.device_type, f.installation_id, f.user_id,
+                f.wake_session_hash
             FROM fcm_tokens f JOIN users u ON u.id = f.user_id
             JOIN sessions s ON s.user_id = u.id AND s.session_token = f.wake_session_hash AND s.expires_at > NOW()
             WHERE u.family_id = ? AND u.status = 'active' AND u.location_sharing = 1

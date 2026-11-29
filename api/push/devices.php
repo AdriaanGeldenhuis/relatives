@@ -76,7 +76,7 @@ try {
     $stmt = $channel === 'web'
         ? $db->prepare('SELECT id FROM web_push_subscriptions WHERE user_id = ? AND session_hash = ? AND endpoint_hash = ?')
         : $db->prepare("SELECT id FROM fcm_tokens WHERE user_id = ? AND wake_session_hash = ?
-            AND device_type = 'android' ORDER BY updated_at DESC, id DESC LIMIT 1");
+            AND device_type IN ('android', 'ios') ORDER BY updated_at DESC, id DESC LIMIT 1");
     $stmt->execute($channel === 'web' ? [$userId, $session, $hash] : [$userId, $session]);
     $id = $stmt->fetchColumn();
 

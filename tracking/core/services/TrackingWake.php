@@ -129,7 +129,7 @@ final class TrackingWake
 
     public function pendingDispatch(SiteContext $ctx, string $id): array
     {
-        $stmt = $this->db->prepare("SELECT t.token_id, t.user_id, ft.token, t.installation_id, r.expires_ms
+        $stmt = $this->db->prepare("SELECT t.token_id, t.user_id, ft.token, ft.device_type, t.installation_id, r.expires_ms
             FROM tracking_wake_requests r JOIN tracking_wake_targets t ON t.request_id = r.request_id
             JOIN users sender ON sender.id = r.requester_id AND sender.family_id = r.family_id AND sender.status = 'active'
             JOIN fcm_tokens ft ON ft.id = t.token_id AND ft.user_id = t.user_id AND ft.installation_id = t.installation_id
