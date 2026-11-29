@@ -503,6 +503,8 @@ class TrackingService : Service() {
     private var liveWakeLock: PowerManager.WakeLock? = null
     private var platformLiveRegistered = false
     private val uploadSignals = Channel<Unit>(Channel.CONFLATED)
+    /** A signal the routine consumer has not yet picked up; the upload lock stays while one waits. */
+    private var uploadPending = false
     /** Held from a trigger or a queued fix until its upload is done (45 s at most); not while live. */
     private var uploadWakeLock: PowerManager.WakeLock? = null
     /** Jobs started under the upload lock and still running; the consumer releases the lock at zero. */
@@ -837,6 +839,7 @@ class TrackingService : Service() {
         }
         serviceScope.launch {
             for (signal in uploadSignals) {
+                uploadPending = false
                 delay(2000)
                 if (lease.active) continue
                 val activeConsent = prefs.trackingConsent()
@@ -965,9 +968,14 @@ class TrackingService : Service() {
         uploadWakeLock?.takeIf { it.isHeld }?.release()
     }
 
-    /** Released only when no job started under the lock is still running. */
+    /** Released only when no job started under the lock is still running and no signal waits. */
     private fun releaseUploadLockIfIdle() {
-        if (lockedJobs <= 0) releaseUploadLock()
+        if (lockedJobs <= 0 && !uploadPending) releaseUploadLock()
+    }
+
+    private fun signalUpload() {
+        uploadPending = true
+        uploadSignals.trySend(Unit)
     }
 
     /**
@@ -982,7 +990,7 @@ class TrackingService : Service() {
                 block()
             } finally {
                 lockedJobs--
-                uploadSignals.trySend(Unit)
+                signalUpload()
             }
         }
     }
@@ -996,7 +1004,7 @@ class TrackingService : Service() {
         val consent = PreferencesManager(this).trackingConsent()
         if (!sampling || consent == null || !canCapture(consent)) {
             // The consumer releases the lock unless other work still needs it.
-            uploadSignals.trySend(Unit)
+            signalUpload()
             return
         }
         val now = SystemClock.elapsedRealtime()
@@ -1008,7 +1016,7 @@ class TrackingService : Service() {
         serviceScope.launch { boundaries.refresh(consent) { lastLocation } }
         val nowNanos = SystemClock.elapsedRealtimeNanos()
         if (lease.active || !TrackingMotion.intervalGate(lastReportedNanos(), nowNanos, policy.idleSeconds * 1000L)) {
-            uploadSignals.trySend(Unit)
+            signalUpload()
             return
         }
         launchLocked {
@@ -1028,6 +1036,7 @@ class TrackingService : Service() {
             when (LocationUploader.checkIn(this, consent, timeout)) {
                 CheckInResult.DONE -> {
                     lastCheckInNanos = SystemClock.elapsedRealtimeNanos()
+                    lastQueuedMs = SystemClock.elapsedRealtime()
                     return true
                 }
                 CheckInResult.UNSUPPORTED -> {
@@ -1083,7 +1092,9 @@ class TrackingService : Service() {
     /** Keeps [location] as the last good position when it is accurate enough and newer. */
     private fun noteGood(location: Location, scope: String) {
         if (!location.hasAccuracy() || location.accuracy > goodAccuracyM()) return
-        if (TrackingClock.capture(location) <= (lastGood?.capturedAtMs ?: Long.MIN_VALUE)) return
+        val previous = lastGood?.capturedAtMs
+        // A saved time ahead of the clock (taken before the clock was synced) does not block newer fixes.
+        if (previous != null && previous <= TrackingClock.now() && TrackingClock.capture(location) <= previous) return
         rememberGood(location, scope)
     }
 
@@ -1210,11 +1221,13 @@ class TrackingService : Service() {
         val loop = liveLoop
         liveLoop = null
         loop?.cancel()
+        // Jobs started while live ran under the live lock; they keep the phone awake until they finish.
+        if (lockedJobs > 0) holdUploadLock()
         releaseLiveWakeLock()
         if (!wasLive) return
         updateTrackingNotification()
         if (sampling) applyMode(currentMode, force = true)
-        uploadSignals.trySend(Unit)
+        signalUpload()
     }
 
     /**
@@ -1314,7 +1327,7 @@ class TrackingService : Service() {
                             requireFirstFix = true
                             applyMode(currentMode, force = true)
                         } else {
-                            uploadSignals.trySend(Unit)
+                            signalUpload()
                         }
                         LocationUploadWorker.enqueue(this@TrackingService)
                     }
@@ -1904,7 +1917,7 @@ class TrackingService : Service() {
                         }
                     }
                 }
-                urgent -> uploadSignals.trySend(Unit)
+                urgent -> signalUpload()
             }
             return
         }
@@ -1938,7 +1951,7 @@ class TrackingService : Service() {
                 LocationUploader.upload(this, consent, UploadMode.ById(id), timeoutSeconds = 15)
             }
         }
-        uploadSignals.trySend(Unit)
+        signalUpload()
     }
 
     // ────────────────────────────────────────────────────────────────────

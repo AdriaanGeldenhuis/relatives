@@ -74,7 +74,7 @@ require_once __DIR__ . '/../../shared/components/header.php';
         var status = event.detail;
         var locationLabels = {
             enabled: 'Active with Precise location',
-            battery_saver: 'Active with Battery Saver',
+            battery_saver: 'Active · saving battery (battery below 20%)',
             approximate: 'Active with Approximate location',
             providers_disabled: 'Location is turned off on this phone',
             no_permission: 'Location permission is required',
