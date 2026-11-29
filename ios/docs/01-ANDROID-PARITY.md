@@ -25,7 +25,7 @@ How to read the "iOS" column:
 | 1.5 | Any `/upgrade` or `/upgrade/...` URL opens the native purchase screen instead of the page. | **Same.** Opens the StoreKit screen. Also handle the `relatives://subscription` link that `admin/plans-public.php` already emits. |
 | 1.6 | Navigating to `/logout.php` clears the native session (stops sharing, clears the cookie copy, chat alerts, family cache, push registration state). | **Same.** |
 | 1.7 | After every page load, and on resume, the `RELATIVES_SESSION` cookie is copied from the WebView into native storage, accepted only if it matches `[A-Za-z0-9,-]{16,256}`. A changed cookie clears the old native session first. | **Same**, read from `WKHTTPCookieStore`. Stored in the Keychain instead of preferences (section 3). |
-| 1.8 | Home page fails to load with a network error → native offline screen with date, clock, message and **Try again**. | **Same**, as a small native view. |
+| 1.8 | Home page fails to load with a network error → native offline screen with date, clock, message and **Try again**. | **Same**, as a small native view, and for any page: the iOS web view has no error page of its own, so a failed page would stay blank. **Try again** retries the page that failed, and the app retries by itself when the network returns. |
 | 1.9 | WebView renderer crash → rebuild the WebView and reload. Three crashes inside 60 seconds → go to Home instead of the crashing page. A crash while in the background is repaired on the next resume. | **Same**, from `webViewWebContentProcessDidTerminate`. |
 | 1.10 | The area behind the status and navigation bars takes the colour of the page footer (a small script composites `#globalFooter` over `#f3f2e9`). Icons switch between light and dark by luminance. | **Same** script; set the root view background and status bar style. |
 | 1.11 | The WebView is laid out inside the system bars and above the keyboard. | **Different.** Pin the `WKWebView` to the safe area. iOS moves the visual viewport for the keyboard; the chat page already listens to `visualViewport`. Test on a device (see test checklist). |
@@ -41,6 +41,8 @@ How to read the "iOS" column:
 | 1.21 | While the map holds a live session it can ask the screen to stay on (`keep_screen_on`). Cleared on every page change and on pause. | **Same**, with `isIdleTimerDisabled`. |
 | 1.22 | Third-party cookies off, mixed content blocked, file access off, no pop-up windows, media can play without a tap. | **Same** intent. iOS blocks mixed content by default; `window.open` is ignored unless handled. |
 | 1.23 | Service workers run in the Android WebView (`/sw.js`, `/home/sw.js`, the map and five games register one), which gives the offline Home page and offline games. | **Different.** Service workers are off in an app's web view unless the app declares App-Bound Domains. Every page already checks before registering, so nothing breaks without them. Turning them on is a Phase 8 step. |
+| 1.24 | Page dialogs (`alert`, `confirm`, `prompt`) are shown by the WebView. 24 site files use them, for example "Delete this item?" in Shopping. | **Different.** The iOS web view shows none of them unless the app does, and `confirm()` would always answer no. The app shows them as system alerts, for site pages only. |
+| 1.25 | Print buttons (`window.open('')` then `print()`) and in-page exports (`<a download>` of a generated file) are not handled; only chat attachments download. | **Same**: refused. A native print and export bridge could come later. |
 
 ---
 

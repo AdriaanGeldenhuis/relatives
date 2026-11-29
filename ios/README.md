@@ -1,9 +1,7 @@
 # Relatives for iPhone
 
-This folder holds the iOS app. Today it holds only the plan; the Xcode project is created in
-Phase 1.
-
-Start with [PLAN.md](PLAN.md).
+This folder holds the iOS app and its plan. Phase 1 (the web shell) is in place; see
+[PLAN.md](PLAN.md) for the phases still to come.
 
 | File | What it is |
 |---|---|
@@ -14,14 +12,55 @@ Start with [PLAN.md](PLAN.md).
 | [docs/04-APP-STORE.md](docs/04-APP-STORE.md) | Apple accounts, keys, listing, privacy answers and review |
 | [docs/05-TEST-CHECKLIST.md](docs/05-TEST-CHECKLIST.md) | What to test in each phase |
 
+## Open and run
+
+You need a Mac with the current Xcode (see the App Store file, section 1).
+
+1. Pull the branch and open `ios/Relatives.xcodeproj`.
+2. Select the **Relatives** project in the navigator. For the **Relatives** target, then for the
+   **RelativesTests** target: Signing & Capabilities → Team → your team. The simulator runs
+   without a team; a real iPhone needs one. Xcode writes your Team ID into
+   `project.pbxproj`. It is not a secret; commit it.
+3. Choose an iPhone simulator (or your iPhone) in the toolbar and press **Run** (⌘R). The app
+   opens the Relatives login page.
+4. **Product → Test** (⌘U) runs the unit tests in `RelativesTests`.
+5. If the build fails, copy the error from the Issue navigator (⌘5) exactly as Xcode shows it.
+
+On a real iPhone, the first run asks you to trust the developer: Settings → General → VPN &
+Device Management → your Apple ID → Trust.
+
+To inspect the pages inside the app (debug builds only): on the Mac, Safari → Settings →
+Advanced → "Show features for web developers"; then Safari → Develop → your iPhone or simulator →
+the Relatives page.
+
+## What is here
+
+```
+ios/
+├── Relatives.xcodeproj/        project, shared scheme
+├── Relatives/
+│   ├── App/                    AppDelegate, SceneDelegate, AppEnvironment, AppServices
+│   ├── Web/                    the web view screen, navigation rules, cookie sync, downloads,
+│   │                           status bar colour, offline screen
+│   ├── Storage/                Keychain (session, installation id), preferences, fingerprint
+│   ├── Network/                API client without cookie jar or redirects, network monitor
+│   ├── Resources/              assets (icon, colours), strings, privacy manifest
+│   └── Info.plist
+└── RelativesTests/             unit tests for the URL, policy, cookie and file-name rules
+```
+
+The project uses Xcode's synchronized folders: a Swift file added inside `Relatives/` or
+`RelativesTests/` becomes part of its target without editing the project file.
+
 ## Where the facts come from
 
 - The Android app and the server were read at commit `54ba652` on `main` (Android 1.9.6). File and
   line references point there.
 - Apple's and Firebase's rules were checked against their own documentation on 29 November 2026.
   They change; re-check anything that matters before you rely on it.
-- Nothing here has been compiled or run on an iPhone yet. Points that need a device to settle are
-  marked "to confirm" or "measure", and each has a line in the test checklist.
+- The Swift code was written and reviewed without a Mac. The first build in Xcode is its first
+  compile. Points that need a device to settle are marked "to confirm" or "measure", and each has a
+  line in the test checklist.
 
 `App Files/APP_ANALYSIS_AND_IOS_GUIDE.md` is an older iOS note. It describes an earlier Android app
 (notification polling, a different service and user agent) and is replaced by this folder.
@@ -34,7 +73,7 @@ Start with [PLAN.md](PLAN.md).
    `.github/workflows/main.yml`.
 2. **No keys in Git.** `.p8` files, certificates and provisioning profiles are ignored by
    `ios/.gitignore`. The server-side Apple key lives above `public_html`.
-3. **`Relatives/Resources/tracking-bridge.js` is a copy** of
+3. **`Relatives/Resources/tracking-bridge.js` (from Phase 2) is a copy** of
    `App Files/app/src/main/assets/tracking-bridge.js`. Change both together or neither.
 4. **Scripts here are checked by the deploy workflow.** It runs `node --check` on every tracked
    `.js` file, so the bundled scripts must be plain valid JavaScript.

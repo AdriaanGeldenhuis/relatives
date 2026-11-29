@@ -41,7 +41,11 @@ Useful tools:
 - [ ] A link to another site opens in Safari, not in the app
 - [ ] A link to another site that was not tapped (script redirect, iframe) does nothing
 - [ ] `tel:` and `mailto:` links open Phone and Mail
-- [ ] Aeroplane mode, then launch: the offline screen appears with date and clock; **Try again** recovers when the network is back
+- [ ] Shopping → delete an item: the "Delete …?" question appears; Cancel keeps the item, OK deletes it
+- [ ] Shopping → share to WhatsApp: WhatsApp (or Safari) opens; the app stays on its page
+- [ ] A link that opens in a new tab on the site (a linked note in Calendar) opens in the app
+- [ ] Aeroplane mode, then launch: the offline screen appears with date and clock; **Try again** recovers when the network is back, and so does switching aeroplane mode off without tapping
+- [ ] Aeroplane mode, then tap a link to another page: the offline screen appears (not a blank page); **Try again** opens that page
 - [ ] Status bar area takes the page's footer colour on Home, on the map and on a dark page; status bar text stays readable
 - [ ] No content hides under the notch, Dynamic Island or home indicator
 - [ ] Chat: tapping the message box brings up the keyboard and the input stays visible; sending keeps the newest message in view

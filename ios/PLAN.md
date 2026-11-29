@@ -141,18 +141,19 @@ offline and crashes the way Android does. No bridge yet.
 
 Server first: Group A1–A4 (recognise `RelativesIOS/`), so `/upgrade/` redirects from the start.
 
-Create the project
-1. Xcode → File → New → Project → iOS → **App**.
-2. Product Name `Relatives`. Team: yours. Organization Identifier `za.co.relatives`. Interface **Storyboard**. Language **Swift**. Testing System **XCTest**. Storage **None**.
-3. Save into the repository's `ios` folder. Untick "Create Git repository".
-4. Target → General: set Bundle Identifier to `za.co.relatives.app`; Minimum Deployments iOS 17.0; Supported Destinations iPhone only; Device Orientation Portrait only.
-5. Keep `AppDelegate` and `SceneDelegate`. Apps built with the iOS 27 SDK must use scenes or they do not launch.
-6. Build the window in code: delete `Main.storyboard`; in the target's Info tab remove "Main storyboard file base name" and, under Application Scene Manifest → Scene Configuration, the "Storyboard Name" row. Keep `LaunchScreen.storyboard`.
-7. Signing & Capabilities: Automatically manage signing, your team.
-8. Add the `Info.plist` keys marked Phase 1 in the architecture file.
-9. Build and run on the simulator: a blank window. Commit.
+The project is in the repository (`ios/Relatives.xcodeproj`), generated with the settings from
+the architecture file: bundle id `za.co.relatives.app`, iOS 17.0, iPhone only, portrait, scenes,
+no storyboard (the launch screen is a plain `#F3F2E9` colour set in `Info.plist`), Swift 5 language
+mode, and a shared scheme. Its folders are kept in step with the disk, so files added later by a
+pull appear without editing the project.
 
-Add the code (files from the tree in the architecture file)
+Open and run (see `ios/README.md` for the details)
+1. Pull, then open `ios/Relatives.xcodeproj` in Xcode.
+2. Target **Relatives** → Signing & Capabilities → Team: yours (do the same for **RelativesTests**). Xcode writes your Team ID into the project; commit that change.
+3. Pick an iPhone simulator and press Run. Then Product → Test.
+4. Report any build error exactly as Xcode prints it.
+
+The code (files from the tree in the architecture file)
 - `App/`: `AppDelegate`, `SceneDelegate`, `AppEnvironment`, `AppServices`
 - `Web/`: all eight files
 - `Storage/`: `SessionStore`, `Preferences`, `Fingerprint`
@@ -160,7 +161,10 @@ Add the code (files from the tree in the architecture file)
 - `Resources/`: app icon (from `App Files/app/src/main/ic_launcher-playstore.png`), launch screen with background `#F3F2E9`, `Localizable.xcstrings`
 - `RelativesTests/NavigationPolicyTests`
 
-Behaviour to port: rows 1.1–1.16 and 1.20–1.22 of the parity file.
+Behaviour to port: rows 1.1–1.16, 1.20–1.22 and 1.24 of the parity file.
+
+Also in Phase 1, because the first upload in Phase 3 needs them: `Resources/PrivacyInfo.xcprivacy`
+and `ITSAppUsesNonExemptEncryption` in `Info.plist`.
 
 Done when: every box under "Phase 1 — Shell" in the test checklist is ticked on a real iPhone.
 
@@ -193,9 +197,8 @@ the wrong page does nothing, and granting location for directions leaves family 
 Goal: prove the signing, upload and install path early, with a build that is only a shell.
 
 1. Target → General: Version 1.0.0, Build 1.
-2. `Info.plist`: `ITSAppUsesNonExemptEncryption` = `NO`.
-3. Product → Archive → Distribute App → App Store Connect.
-4. App Store Connect → TestFlight → add yourself as an internal tester; install with the TestFlight app.
+2. Product → Archive → Distribute App → App Store Connect. (`ITSAppUsesNonExemptEncryption` = `NO` is already in `Info.plist`, so no export compliance question.)
+3. App Store Connect → TestFlight → add yourself as an internal tester; install with the TestFlight app.
 
 Done when: the build installs from TestFlight and signs in. Raise the build number for every later upload.
 

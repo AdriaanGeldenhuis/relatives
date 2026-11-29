@@ -3,7 +3,7 @@
     if (!panel) return;
     const status = panel.querySelector('[role="status"]');
     const buttons = [...panel.querySelectorAll('button')];
-    const native = /RelativesAndroid/.test(navigator.userAgent);
+    const native = /Relatives(?:Android|IOS)\//.test(navigator.userAgent);
     const channel = native ? 'fcm' : 'web';
     const url = '/api/push/devices.php';
     let registration;

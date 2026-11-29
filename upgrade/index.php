@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
 
-if (str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'RelativesAndroid/')) {
+require_once __DIR__ . '/../core/native_app.php';
+
+// Subscriptions bought inside the apps go through Google Play or the App Store.
+if (relatives_native_app() !== null) {
     header('Location: /profile/subscription.php', true, 303);
     exit;
 }

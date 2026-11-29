@@ -20,9 +20,9 @@ Points that could not be confirmed there are marked "to confirm" and have a test
 | Minimum iOS | 17.0 | Gives `CLMonitor`, the StoreKit views and the current web view APIs. Only iPhone 8, 8 Plus and X stop at iOS 16 |
 | Devices | iPhone only | Matches the phone-only Android app. iPad would need its own screenshots and layout checks |
 | Orientation | Portrait | Same as Android |
-| Language | Swift | |
+| Language | Swift, Swift 5 language mode | Swift 6 mode turns many concurrency warnings into errors; move once the app is stable |
 | App lifecycle | UIKit with scenes (`AppDelegate` + `SceneDelegate`) | Apps built with the iOS 27 SDK must use the scene-based life cycle or they do not launch. iOS also relaunches the app in the background for location and push; that work starts in `AppDelegate` |
-| UI | Code only (no storyboard except the launch screen); SwiftUI for the purchase screen | One web view, one offline view, one purchase screen |
+| UI | Code only, no storyboards; SwiftUI for the purchase screen | One web view, one offline view, one purchase screen |
 | Dependencies | Swift Package Manager: Firebase 13 (`FirebaseMessaging`; it brings `FirebaseCore`). Nothing else | Firebase 13 needs iOS 15 and Xcode 26.2 or later and is no longer published for CocoaPods. Analytics is not required for messaging |
 | Signing | Automatic, one team | |
 
@@ -53,9 +53,9 @@ by default there. Background Modes only writes `UIBackgroundModes` into `Info.pl
 | `CFBundleURLTypes` | scheme `relatives` | 7 |
 | `FirebaseAppDelegateProxyEnabled` | `NO` | 4 |
 | `WKAppBoundDomains` | `www.relatives.co.za`, `relatives.co.za` | 8 |
-| `ITSAppUsesNonExemptEncryption` | `NO` (HTTPS only) | 3 |
+| `ITSAppUsesNonExemptEncryption` | `NO` (HTTPS only) | 1 |
 | `UISupportedInterfaceOrientations` | Portrait | 1 |
-| `UILaunchStoryboardName` | `LaunchScreen` | 1 |
+| `UILaunchScreen` | colour `LaunchBackground` (`#F3F2E9`); no storyboard | 1 |
 
 A missing purpose string crashes the app the moment the matching API is touched (camera, motion,
 microphone). Apple's licence asks for a clear reason and user benefit shown at the time of the
@@ -136,8 +136,7 @@ ios/
 │   │   ├── native-port.js                 window.RelativesNative for iOS
 │   │   ├── tracking-bridge.js             copy of the Android asset, unchanged
 │   │   ├── geolocation-shim.js            navigator.geolocation → app (iOS 17–26 only)
-│   │   ├── Assets.xcassets                app icon, colours
-│   │   ├── LaunchScreen.storyboard
+│   │   ├── Assets.xcassets                app icon, AccentColor, LaunchBackground
 │   │   ├── Localizable.xcstrings          the strings from res/values/strings.xml
 │   │   └── PrivacyInfo.xcprivacy
 │   ├── Info.plist

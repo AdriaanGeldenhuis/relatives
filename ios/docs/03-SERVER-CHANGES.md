@@ -4,7 +4,8 @@ The iOS app uses the same PHP server as Android. Today the server assumes the on
 Android in a number of places. This file lists every one of them, with the file and line, what to
 change and why.
 
-**Nothing in this file has been changed yet.** Line numbers refer to commit `54ba652` on `main`.
+**A1–A4 are done (Phase 1). Nothing else in this file has been changed yet.** Line numbers refer to
+commit `54ba652` on `main`.
 Every change is additive: Android and browser behaviour stay as they are.
 
 Apple and Firebase facts were checked against their documentation on 29 November 2026.
@@ -13,7 +14,7 @@ Apple and Firebase facts were checked against their documentation on 29 November
 
 | Group | What | Needed before |
 |---|---|---|
-| A | Recognise the iOS app, platform-neutral wording | First TestFlight build (A1–A4); App Review (wording) |
+| A | Recognise the iOS app, platform-neutral wording | First TestFlight build (A1–A4, **done in Phase 1**); App Review (wording) |
 | B | Push: register iPhones, send APNs-shaped payloads | Phase 4 (push) |
 | C | Tracking: treat `ios` like `android` | Phase 5–6 (sharing, Wake, live) |
 | D | Subscriptions: verify App Store purchases | Phase 7 (subscriptions) |
@@ -84,7 +85,8 @@ below 1.9.6 "Update the app for real-time". The iOS app starts at 1.0.0.
 
 - `tracking/api/current.php` line 46: also return `'platform' => $hasLocation ? ($row['platform'] ?? null) : null`
   (the column is already selected in `LocationRepo::getFamilyCurrentLocations`).
-- `tracking/app/index.php` line 730: return `false` unless `member.platform === 'android'`.
+- `tracking/app/index.php` line 730: return `false` when `member.platform === 'ios'`. (Not "unless
+  android": very old Android builds sent no platform and must still be told to update.)
 
 ### A5. Wording shown inside the iOS app
 

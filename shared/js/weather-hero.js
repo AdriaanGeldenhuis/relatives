@@ -7,7 +7,7 @@
     const clockFormat = new Intl.DateTimeFormat('en-ZA', {
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC'
     });
-    const androidApp = Boolean(window.TrackingBridge) || /\bRelativesAndroid(?:\/|App\b)/.test(navigator.userAgent);
+    const androidApp = Boolean(window.TrackingBridge) || /\bRelatives(?:Android|IOS)(?:\/|App\b)/.test(navigator.userAgent);
 
     async function getDeviceLocation() {
         if (!window.isSecureContext) throw new Error('Device location requires an HTTPS connection.');

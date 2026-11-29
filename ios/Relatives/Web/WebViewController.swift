@@ -1,0 +1,460 @@
+import UIKit
+import WebKit
+
+/// The app's one screen: the site in a web view, and the native offline screen.
+/// Port of the web view parts of the Android `MainActivity`. Later phases add the page bridge,
+/// push and location sharing.
+final class WebViewController: UIViewController {
+    private let services: AppServices
+    private var webView: WKWebView!
+    private let offlineView = OfflineHomeView()
+    private var sessionSync: SessionCookieSync!
+    private lazy var downloads = DownloadCoordinator(sessionStore: services.sessionStore)
+
+    /// Counts page loads. Work started for one page checks it before it acts, so it never lands
+    /// on the next page.
+    private(set) var pageLoad = 0
+    private var statusBarStyle: UIStatusBarStyle = SystemBarColor.statusBarStyle(for: SystemBarColor.pageBackground)
+    /// The page to retry from the offline screen.
+    private var failedURL: URL?
+    /// Set when the web content process ended while the app was in the background.
+    private var pendingRecoveryURL: URL?
+    private var lastCrashAt: Date?
+    private var crashCount = 0
+    /// A notification link that arrived before the screen was built.
+    private var pendingActionURL: String?
+
+    /// Network failures that show the offline screen.
+    private static let networkErrors: Set<Int> = [
+        NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost,
+        NSURLErrorCannotConnectToHost, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed,
+        NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff,
+    ]
+
+    init(services: AppServices) {
+        self.services = services
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        offlineView.isHidden ? statusBarStyle : .lightContent
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+
+    // MARK: Lifecycle
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(rgb: SystemBarColor.pageBackground)
+
+        webView = WebViewFactory.makeWebView()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(webView)
+
+        offlineView.translatesAutoresizingMaskIntoConstraints = false
+        offlineView.isHidden = true
+        offlineView.onRetry = { [weak self] in self?.retryAfterOffline() }
+        view.addSubview(offlineView)
+
+        // The page sits between the status bar and the home indicator. The colour behind both
+        // follows the page footer (see `applyBarColor`), as on Android.
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            offlineView.topAnchor.constraint(equalTo: view.topAnchor),
+            offlineView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            offlineView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            offlineView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+
+        sessionSync = SessionCookieSync(cookieStore: webView.configuration.websiteDataStore.httpCookieStore,
+                                        sessionStore: services.sessionStore,
+                                        preferences: services.preferences)
+        sessionSync.currentPage = { [weak self] in self?.currentTrustedPage }
+        sessionSync.onSessionCleared = { [weak self] hadSession in self?.nativeSessionCleared(hadSession: hadSession) }
+
+        downloads.presenter = self
+        downloads.onResult = { [weak self] saved in
+            self?.showToast(saved ? String(localized: "Attachment saved") : String(localized: "Could not save the attachment"))
+        }
+
+        services.reachability.onChange = { [weak self] status in
+            guard let self, status == .online, !self.offlineView.isHidden else { return }
+            self.retryAfterOffline()
+        }
+
+        if let action = pendingActionURL {
+            pendingActionURL = nil
+            open(actionURL: action)
+        } else {
+            loadHome()
+        }
+    }
+
+    /// The app came to the foreground (Android `onResume`).
+    func sceneDidBecomeActive() {
+        guard isViewLoaded else { return }
+        if let url = pendingRecoveryURL {
+            pendingRecoveryURL = nil
+            recoverFromCrash(lastURL: url)
+            return
+        }
+        guard let page = currentTrustedPage else { return }
+        sessionSync.sync(pageURL: page)
+        dispatchEvent("relativesappresume")
+        if WebRoutes.isTrackingMap(page) { dispatchEvent("relativestrackingresume") }
+    }
+
+    /// The app is leaving the foreground (Android `onPause`).
+    func sceneWillResignActive() {
+        guard isViewLoaded else { return }
+        setKeepScreenOn(false)
+    }
+
+    // MARK: Loading
+
+    /// The page on screen, when it is a trusted site page and the offline screen is not showing.
+    private var currentTrustedPage: URL? {
+        guard isViewLoaded, offlineView.isHidden, let url = webView.url, WebRoutes.isTrusted(url) else { return nil }
+        return url
+    }
+
+    private func load(_ url: URL) {
+        webView.load(URLRequest(url: url))
+    }
+
+    private func loadHome() {
+        if services.reachability.status == .offline {
+            showOffline(retrying: AppEnvironment.home)
+        } else {
+            load(AppEnvironment.home)
+        }
+    }
+
+    /// Opens a notification's `action_url` (Android `loadDeepLink`). A chat link to a message on
+    /// the chat page already open scrolls to it without reloading the page.
+    func open(actionURL: String) {
+        guard isViewLoaded else {
+            pendingActionURL = actionURL
+            return
+        }
+        let target = WebRoutes.resolveActionURL(actionURL)
+        if WebRoutes.isWebCheckout(target) {
+            presentSubscription()
+            return
+        }
+        if pendingRecoveryURL != nil {
+            pendingRecoveryURL = target
+            return
+        }
+        let current = currentTrustedPage
+        guard WebRoutes.isMessagesPage(target), WebRoutes.isMessagesPage(current),
+              target.host() == current?.host() else {
+            load(target)
+            return
+        }
+        guard let message = WebRoutes.chatMessageId(in: target) else {
+            load(target)
+            return
+        }
+        let page = pageLoad
+        // `message` is digits only (checked by `chatMessageId`).
+        webView.evaluateJavaScript("window.openChatAlert?.('\(message)') === true") { [weak self] result, _ in
+            guard let self, page == self.pageLoad else { return }
+            if (result as? Bool) != true { self.load(target) }
+        }
+    }
+
+    // MARK: Offline screen
+
+    private func showOffline(retrying url: URL) {
+        failedURL = url
+        setKeepScreenOn(false)
+        offlineView.isHidden = false
+        webView.isHidden = true
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    private func hideOffline() {
+        guard !offlineView.isHidden else { return }
+        offlineView.isHidden = true
+        webView.isHidden = false
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    private func retryAfterOffline() {
+        load(failedURL ?? AppEnvironment.home)
+    }
+
+    private func handleLoadFailure(_ error: Error) {
+        let nsError = error as NSError
+        guard nsError.domain == NSURLErrorDomain, nsError.code != NSURLErrorCancelled,
+              Self.networkErrors.contains(nsError.code) || services.reachability.status == .offline else { return }
+        // WebKit on iOS has no error page of its own; the failed page would stay blank.
+        let failed = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+        showOffline(retrying: failed.flatMap { WebRoutes.isTrusted($0) ? $0 : nil } ?? AppEnvironment.home)
+    }
+
+    // MARK: Web content crashes
+
+    /// Reloads after the web content process ended. The same page crashing three times within a
+    /// minute goes to Home instead (Android `recreateWebView`).
+    private func recoverFromCrash(lastURL: URL?) {
+        let now = Date()
+        if let lastCrashAt, now.timeIntervalSince(lastCrashAt) < AppEnvironment.crashLoopWindow {
+            crashCount += 1
+        } else {
+            crashCount = 1
+        }
+        lastCrashAt = now
+        if let lastURL, crashCount < AppEnvironment.crashLoopLimit,
+           WebRoutes.isTrusted(lastURL), !WebRoutes.isHome(lastURL) {
+            load(lastURL)
+        } else {
+            loadHome()
+        }
+    }
+
+    // MARK: Session
+
+    /// Android `clearNativeSession`: the map forgets the family it showed.
+    private func nativeSessionCleared(hadSession: Bool) {
+        if hadSession && WebRoutes.isTrackingMap(webView.url) {
+            dispatchEvent("relativesfamilyclear")
+        }
+    }
+
+    // MARK: Helpers
+
+    /// Keeps the screen on while the family map holds a live session. Phase 2 lets the map ask
+    /// for it; every page change and leaving the app turn it off.
+    func setKeepScreenOn(_ on: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = on && WebRoutes.isTrackingMap(currentTrustedPage)
+    }
+
+    private func dispatchEvent(_ name: String) {
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('\(name)'))", completionHandler: nil)
+    }
+
+    private func applyBarColor(_ rgb: Int) {
+        view.backgroundColor = UIColor(rgb: rgb)
+        statusBarStyle = SystemBarColor.statusBarStyle(for: rgb)
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// Phase 7 replaces this with the App Store purchase screen.
+    private func presentSubscription() {
+        guard let presenter = alertPresenter else { return }
+        let alert = UIAlertController(title: String(localized: "Subscriptions"),
+                                      message: String(localized: "Subscriptions are not available in this test version yet."),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+        presenter.present(alert, animated: true)
+    }
+
+    /// This screen, when it is on screen and nothing else is presented over it.
+    private var alertPresenter: UIViewController? {
+        guard viewIfLoaded?.window != nil, presentedViewController == nil else { return nil }
+        return self
+    }
+
+    /// A short message near the bottom of the screen, like an Android toast.
+    private func showToast(_ text: String) {
+        let label = UILabel()
+        label.text = text
+        label.textColor = .white
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        let toast = UIView()
+        toast.backgroundColor = UIColor.black.withAlphaComponent(0.82)
+        toast.layer.cornerRadius = 18
+        toast.isUserInteractionEnabled = false
+        toast.translatesAutoresizingMaskIntoConstraints = false
+        toast.addSubview(label)
+        view.addSubview(toast)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: toast.topAnchor, constant: 10),
+            label.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -10),
+            label.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -16),
+            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            toast.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -96),
+            toast.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
+        ])
+        UIAccessibility.post(notification: .announcement, argument: text)
+        toast.alpha = 0
+        UIView.animate(withDuration: 0.2, animations: { toast.alpha = 1 }, completion: { _ in
+            UIView.animate(withDuration: 0.3, delay: 2.2, options: [], animations: { toast.alpha = 0 },
+                           completion: { _ in toast.removeFromSuperview() })
+        })
+    }
+
+    /// Carries out a navigation decision. A link meant for a new window opens in this one, as
+    /// on Android.
+    private func carryOut(_ decision: NavigationDecision, request: URLRequest, newWindow: Bool) -> WKNavigationActionPolicy {
+        switch decision {
+        case .allow, .allowAndClearSession:
+            if decision == .allowAndClearSession { sessionSync.clearNativeSession() }
+            guard newWindow else { return .allow }
+            DispatchQueue.main.async { [weak self] in _ = self?.webView.load(request) }
+            return .cancel
+        case .cancel:
+            return .cancel
+        case .openExternally(let url):
+            UIApplication.shared.open(url)
+            return .cancel
+        case .openSubscription:
+            presentSubscription()
+            return .cancel
+        }
+    }
+
+    /// The frame belongs to the site and the page on screen is still that site.
+    private func isTrusted(_ origin: WKSecurityOrigin) -> Bool {
+        guard origin.protocol == "https", AppEnvironment.trustedHosts.contains(origin.host.lowercased()),
+              origin.port == 0 || origin.port == 443,
+              let page = currentTrustedPage else { return false }
+        return page.host()?.lowercased() == origin.host.lowercased()
+    }
+}
+
+// MARK: - Navigation
+
+extension WebViewController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(downloads.mayDownload(navigationAction.request.url, from: webView.url) ? .download : .cancel)
+            return
+        }
+        let request = NavigationRequest(url: navigationAction.request.url,
+                                        isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
+                                        isUserAction: navigationAction.navigationType == .linkActivated)
+        decisionHandler(carryOut(NavigationPolicy.decide(request), request: navigationAction.request,
+                                 newWindow: navigationAction.targetFrame == nil))
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let response = navigationResponse.response
+        if !navigationResponse.canShowMIMEType || DownloadCoordinator.isAttachment(response) {
+            decisionHandler(downloads.mayDownload(response.url, from: webView.url) ? .download : .cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        downloads.begin(download)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        downloads.begin(download)
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        pageLoad += 1
+        setKeepScreenOn(false)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        failedURL = nil
+        hideOffline()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let page = currentTrustedPage else { return }
+        let sampledPage = pageLoad
+        SystemBarColor.sample(in: webView) { [weak self] rgb in
+            guard let self, sampledPage == self.pageLoad, self.offlineView.isHidden else { return }
+            self.applyBarColor(rgb)
+        }
+        sessionSync.sync(pageURL: page)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        handleLoadFailure(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let lastURL = webView.url
+        if UIApplication.shared.applicationState == .active {
+            recoverFromCrash(lastURL: lastURL)
+        } else {
+            // Reloading in the background would only be ended again; rebuild on return.
+            pendingRecoveryURL = lastURL ?? AppEnvironment.site
+        }
+    }
+}
+
+// MARK: - Page dialogs and permissions
+
+extension WebViewController: WKUIDelegate {
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // Pages cannot open windows on their own, so WebKit asks only after a tap.
+        let request = NavigationRequest(url: navigationAction.request.url, isMainFrame: true, isUserAction: true)
+        _ = carryOut(NavigationPolicy.decide(request), request: navigationAction.request, newWindow: true)
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        guard isTrusted(frame.securityOrigin), let presenter = alertPresenter else {
+            completionHandler()
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in completionHandler() })
+        presenter.present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard isTrusted(frame.securityOrigin), let presenter = alertPresenter else {
+            completionHandler(false)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in completionHandler(true) })
+        presenter.present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        guard isTrusted(frame.securityOrigin), let presenter = alertPresenter else {
+            completionHandler(nil)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { field in field.text = defaultText }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak alert] _ in
+            completionHandler(alert?.textFields?.first?.text ?? "")
+        })
+        presenter.present(alert, animated: true)
+    }
+
+    /// Microphone only, for the site page on screen (voice notes, voice input, games). iOS asks
+    /// for the microphone permission itself the first time. Camera capture through the page is
+    /// refused, as on Android; photo inputs use the system picker instead.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(type == .microphone && isTrusted(origin) ? .grant : .deny)
+    }
+}

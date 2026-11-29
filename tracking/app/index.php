@@ -726,8 +726,9 @@ require_once __DIR__ . '/../../shared/components/footer.php';
     }
 
     // Android versions before 1.9.6 check in every 30 seconds and cannot report in real time.
+    // The iOS app has its own version numbers.
     function needsAppUpdate(member) {
-        if (typeof member.app_version !== 'string') return false;
+        if (member.platform === 'ios' || typeof member.app_version !== 'string') return false;
         var parts = member.app_version.split('.').map(function(part) { return parseInt(part, 10) || 0; });
         var wanted = [1, 9, 6];
         for (var i = 0; i < wanted.length; i++) {
@@ -1449,7 +1450,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
 
     // ── TRACKING INTEGRATION ─────────────────────────────────────
     var nativeBridge = window.TrackingBridge;
-    var isNativeApp = !!nativeBridge || /\bRelativesAndroid(?:\/|App\b)/.test(navigator.userAgent);
+    var isNativeApp = !!nativeBridge || /\bRelatives(?:Android|IOS)(?:\/|App\b)/.test(navigator.userAgent);
     var setupDialog = document.getElementById('trackingSetupDialog');
     var activeNativeModes = ['enabled', 'battery_saver', 'approximate'];
 

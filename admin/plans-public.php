@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../core/bootstrap.php';
 require_once __DIR__ . '/ui.php';
+require_once __DIR__ . '/../core/native_app.php';
 
 $user = (new Auth($db))->getCurrentUser();
 if (!$user || !in_array($user['role'], ['owner', 'admin'], true)) {
@@ -21,8 +22,8 @@ $plans = $db->query("
     SELECT name, code, billing_period, price_cents, currency, max_members
     FROM plans WHERE is_active = 1 ORDER BY FIELD(billing_period, 'monthly', 'yearly'), price_cents, id")->fetchAll();
 
-$isAndroidApp = str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'RelativesAndroid/');
-$subscribeLink = $isAndroidApp ? '/upgrade/' : 'relatives://subscription';
+// Both apps open their own store purchase screen for /upgrade/.
+$subscribeLink = relatives_native_app() !== null ? '/upgrade/' : 'relatives://subscription';
 $manageLink = match ($status['provider'] ?? '') {
     'google_play' => 'https://play.google.com/store/account/subscriptions',
     'apple_app_store' => 'https://apps.apple.com/account/subscriptions',

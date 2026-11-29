@@ -1,0 +1,15 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Attachment saved": {},
+    "Cancel": {},
+    "Could not save the attachment": {},
+    "OK": {},
+    "Relatives Home": {},
+    "Subscriptions": {},
+    "Subscriptions are not available in this test version yet.": {},
+    "Try again": {},
+    "You’re offline. Reconnect to see family activity and open apps.": {}
+  },
+  "version": "1.0"
+}

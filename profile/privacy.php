@@ -519,7 +519,7 @@ async function checkLocationPermission() {
 }
 
 async function requestLocationPermission() {
-    if (window.TrackingBridge || /\bRelativesAndroid\//.test(navigator.userAgent)) {
+    if (window.TrackingBridge || /\bRelatives(?:Android|IOS)\//.test(navigator.userAgent)) {
         window.location.href = '/tracking/app/?setup=1';
         return;
     }

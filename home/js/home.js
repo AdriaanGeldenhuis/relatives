@@ -2,7 +2,7 @@
 
 (() => {
     const setup = document.getElementById('homeTrackingSetup');
-    const installedApp = window.TrackingBridge || /\bRelativesAndroid(?:\/|App\b)/.test(navigator.userAgent) ||
+    const installedApp = window.TrackingBridge || /\bRelatives(?:Android|IOS)(?:\/|App\b)/.test(navigator.userAgent) ||
         window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     if (!setup || !installedApp) return;
 
