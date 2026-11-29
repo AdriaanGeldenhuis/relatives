@@ -31,7 +31,9 @@ class GeofenceReceiver : BroadcastReceiver() {
         if (geofencingEvent == null || geofencingEvent.hasError()) {
             val errorCode = geofencingEvent?.errorCode ?: "unknown"
             Log.e(TAG, "Geofence error: $errorCode")
+            // Play services dropped the fences (for example Location was switched off): add them again.
             if (intent.action == FamilyBoundaryMonitor.ACTION) TrackingService.boundaryUnavailable()
+            else TrackingService.idleFenceUnavailable()
             return
         }
 

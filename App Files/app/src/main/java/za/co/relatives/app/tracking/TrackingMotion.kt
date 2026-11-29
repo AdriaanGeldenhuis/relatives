@@ -11,6 +11,20 @@ internal object TrackingMotion {
     fun liveGate(lastQueuedNanos: Long, fixNanos: Long, sampleMs: Long): Boolean =
         lastQueuedNanos == Long.MIN_VALUE || (fixNanos - lastQueuedNanos) / 1_000_000 >= sampleMs / 2
 
+    /**
+     * Outside live, report a fix once 90% of the interval has passed since the last report, measured
+     * on capture times, so a fix delivered a little early or processed late is not thrown away.
+     */
+    fun intervalGate(lastReportedNanos: Long, fixNanos: Long, intervalMs: Long): Boolean =
+        lastReportedNanos == Long.MIN_VALUE || (fixNanos - lastReportedNanos) / 1_000_000 >= intervalMs * 9 / 10
+
+    /** A coarse fix whose uncertainty circle overlaps the last good position adds nothing to it. */
+    fun coarseAgrees(distanceM: Float, goodAccuracyM: Float, fixAccuracyM: Float): Boolean =
+        distanceM <= goodAccuracyM + fixAccuracyM
+
+    /** The last fix accurate enough to show as a position, kept across service restarts. */
+    data class GoodFix(val lat: Double, val lng: Double, val accuracyM: Float, val capturedAtMs: Long)
+
     fun isDriving(speedMps: Float?, speedAccuracyMps: Float?, accuracyM: Float?): Boolean =
         speedMps != null && accuracyM != null && accuracyM in 0f..60f &&
             speedMps - (speedAccuracyMps ?: 1f) >= 4f

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.CurrentLocationRequest
@@ -163,15 +164,41 @@ internal object TrackingClock {
      * at the receive time, which can lag the server by one round trip but never runs ahead of it
      * (the server rejects capture times in the future).
      */
-    fun observe(serverMs: Long, sentElapsed: Long, receivedElapsed: Long) {
+    /** Returns true when the anchor moved (and is worth saving). */
+    fun observe(serverMs: Long, sentElapsed: Long, receivedElapsed: Long): Boolean {
         val current = anchor
         if (current != null && sentElapsed in 1..receivedElapsed) {
             val earliest = current.epoch + sentElapsed - current.elapsed
             val latest = current.epoch + receivedElapsed - current.elapsed
-            if (serverMs in earliest..latest) return
+            if (serverMs in earliest..latest) return false
         }
         anchor = Anchor(serverMs, receivedElapsed)
+        return true
     }
+
+    /**
+     * Elapsed realtime survives a process restart but not a reboot, so the anchor is saved with the
+     * boot count. Fixes taken after a restart, before the first server reply, then still use server time.
+     */
+    fun save(context: Context) {
+        val current = anchor ?: return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("epoch", current.epoch).putLong("elapsed", current.elapsed).putInt("boot", bootCount(context))
+            .apply()
+    }
+
+    fun restore(context: Context) {
+        if (anchor != null) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val boot = bootCount(context)
+        if (boot < 0 || prefs.getInt("boot", -1) != boot || !prefs.contains("epoch")) return
+        anchor = Anchor(prefs.getLong("epoch", 0L), prefs.getLong("elapsed", 0L))
+    }
+
+    private const val PREFS = "relatives_tracking_clock"
+
+    private fun bootCount(context: Context): Int =
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
     internal fun epochAt(elapsedMs: Long): Long? = anchor?.let { it.epoch + elapsedMs - it.elapsed }
 

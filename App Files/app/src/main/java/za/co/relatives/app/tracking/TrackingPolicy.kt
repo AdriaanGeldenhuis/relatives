@@ -9,6 +9,8 @@ internal data class TrackingPolicy(
     val idleSeconds: Int = 600,
     val targetAccuracyM: Int = 100,
     val drivingAccuracy: Boolean = false,
+    /** Seconds between fixes while driving, from the server; null keeps the built-in 8 s. */
+    val drivingSeconds: Int? = null,
 ) {
     val canCollect: Boolean get() = mode != 0 && accountAllowsSharing
 
@@ -18,7 +20,7 @@ internal data class TrackingPolicy(
         return 1000L * maxOf(base, floor)
     }
 
-    fun drivingIntervalMs(lowPower: Boolean): Long = if (lowPower) 15_000 else 8_000
+    fun drivingIntervalMs(lowPower: Boolean): Long = if (lowPower) 15_000 else 1000L * (drivingSeconds ?: 8)
 
     companion object {
         fun from(json: JsonObject): TrackingPolicy = TrackingPolicy(
@@ -28,6 +30,7 @@ internal data class TrackingPolicy(
             idleSeconds = json.number("idle_interval")?.toInt()?.coerceIn(300, 3600) ?: 600,
             targetAccuracyM = json.number("min_accuracy_m")?.toInt()?.coerceIn(10, 500) ?: 100,
             drivingAccuracy = json.flag("driving_accuracy") == true,
+            drivingSeconds = json.number("driving_interval")?.toInt()?.coerceIn(3, 30),
         )
     }
 }

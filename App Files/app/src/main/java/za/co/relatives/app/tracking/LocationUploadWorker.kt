@@ -30,13 +30,16 @@ class LocationUploadWorker(context: Context, params: WorkerParameters) : Corouti
     companion object {
         const val WORK_NAME = "location_upload"
 
-        fun enqueue(context: Context, delaySeconds: Long = 0) {
+        /** [replace] lets an urgent follow-up replace a job that is waiting in back-off. */
+        fun enqueue(context: Context, delaySeconds: Long = 0, replace: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<LocationUploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                WORK_NAME, if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request,
+            )
         }
     }
 
@@ -72,6 +75,18 @@ internal sealed class UploadMode {
 
 /** [live] is present only when the server answered successfully. */
 internal data class UploadOutcome(val result: UploadResult, val live: LiveReply? = null)
+
+/** Outcome of a position-less check-in. */
+internal enum class CheckInResult {
+    /** The server recorded contact for this phone. */
+    DONE,
+    /** Another installation of this member holds the pin; upload the fix instead. */
+    NOT_OWNER,
+    /** An older server without check-ins (HTTP 422). */
+    UNSUPPORTED,
+    BLOCKED,
+    FAILED,
+}
 
 /** One sender for the foreground fast path and WorkManager's durable drain. */
 internal object LocationUploader {
@@ -153,6 +168,58 @@ internal object LocationUploader {
             } catch (_: Exception) {
                 Log.w("TrackingUpload", "Location transport unavailable")
                 UploadOutcome(UploadResult.RETRY)
+            }
+        }
+
+    /**
+     * A still phone with no useful new position reports that it is reachable. The server stamps contact
+     * only for the installation that owns the member's pin.
+     */
+    suspend fun checkIn(context: Context, consent: PreferencesManager.TrackingConsent, timeoutSeconds: Long = 8): CheckInResult =
+        gate.withLock {
+            val prefs = PreferencesManager(context)
+            if (prefs.trackingConsent()?.scope != consent.scope || !prefs.trackingPolicy().canCollect ||
+                !TrackingService.hasLocationPermission(context) || !TrackingService.canShowTrackingNotification(context)
+            ) return@withLock CheckInResult.BLOCKED
+            try {
+                val body = JsonObject().apply {
+                    add("locations", JsonArray())
+                    add("check_in", JsonObject().apply { addProperty("device_id", prefs.deviceUuid) })
+                }
+                val reply = TrackingTransport(context, timeoutSeconds).call("batch.php", consent.sessionCookie, body)
+                if (prefs.trackingConsent()?.scope != consent.scope) return@withLock CheckInResult.BLOCKED
+                when {
+                    reply.code == 401 -> {
+                        TrackingService.signInRequired(context)
+                        CheckInResult.BLOCKED
+                    }
+                    reply.code == 403 && reply.error == "location_sharing_disabled" -> {
+                        TrackingService.accountSharingDisabled(context, consent.sessionCookie)
+                        CheckInResult.BLOCKED
+                    }
+                    reply.code == 422 -> CheckInResult.UNSUPPORTED
+                    reply.success && reply.body?.text("message") == "tracking_disabled" -> {
+                        TrackingService.applyServerPolicy(context, consent.sessionCookie, JsonObject().apply {
+                            addProperty("mode", 0)
+                        })
+                        CheckInResult.BLOCKED
+                    }
+                    reply.success -> {
+                        val settings = reply.data?.getAsJsonObject("server_settings")
+                        if (settings != null) TrackingService.applyServerPolicy(context, consent.sessionCookie, settings, reply)
+                        TrackingService.onUploadReply(context, consent.sessionCookie, liveReply(reply, null))
+                        when (reply.data?.flag("checked_in")) {
+                            true -> CheckInResult.DONE
+                            false -> CheckInResult.NOT_OWNER
+                            null -> CheckInResult.UNSUPPORTED
+                        }
+                    }
+                    else -> CheckInResult.FAILED
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                CheckInResult.FAILED
             }
         }
 

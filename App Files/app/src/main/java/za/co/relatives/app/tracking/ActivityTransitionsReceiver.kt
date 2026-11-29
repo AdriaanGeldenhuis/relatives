@@ -26,7 +26,7 @@ class ActivityTransitionsReceiver : BroadcastReceiver() {
             DetectedActivity.STILL -> TrackingService.motionStopped(context)
             DetectedActivity.IN_VEHICLE -> TrackingService.motionStarted(context, driving = true)
             DetectedActivity.ON_BICYCLE, DetectedActivity.ON_FOOT,
-            DetectedActivity.RUNNING, DetectedActivity.WALKING -> TrackingService.motionStarted(context)
+            DetectedActivity.RUNNING, DetectedActivity.WALKING -> TrackingService.motionStarted(context, onFoot = true)
         }
     }
 }

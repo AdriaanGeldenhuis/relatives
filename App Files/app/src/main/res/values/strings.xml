@@ -46,6 +46,8 @@
     <string name="channel_tracking_desc">Keeps location tracking running in the background</string>
     <string name="tracking_live_notification">Family tracking is live</string>
     <string name="tracking_live_join">Open Relatives to join.</string>
+    <string name="tracking_paused_title">Location sharing paused</string>
+    <string name="tracking_paused_body">Tap to resume sharing with your family.</string>
     <string name="channel_alerts_name">Alerts &amp; Messages</string>
     <string name="channel_alerts_sound">Alerts with sound</string>
     <string name="channel_alerts_vibration">Alerts with vibration</string>

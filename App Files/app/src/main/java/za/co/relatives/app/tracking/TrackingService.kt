@@ -34,6 +34,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.work.WorkManager
 import com.google.android.gms.location.ActivityRecognition
@@ -60,6 +61,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 import com.google.gson.JsonObject
 import kotlinx.coroutines.launch
+import za.co.relatives.app.MainActivity
 import za.co.relatives.app.R
 import za.co.relatives.app.data.TrackingStore
 import za.co.relatives.app.network.NetworkClient
@@ -108,6 +110,7 @@ class TrackingService : Service() {
         private const val CHANNEL_ID = "tracking_channel"
         private const val NOTIFICATION_ID = 9001
         internal const val LIVE_JOIN_NOTIFICATION_ID = 9002
+        private const val PAUSED_NOTIFICATION_ID = 9003
 
         private const val GEOFENCE_RADIUS_M = 200f
         private const val GEOFENCE_ID = "idle_geofence"
@@ -120,6 +123,15 @@ class TrackingService : Service() {
         /** A live phone with nothing new to send still checks in this often. */
         private const val LIVE_EMPTY_PULSE_MS = 15_000L
         private const val LIVE_BACKLOG_EVERY_MS = 10_000L
+        private const val EXTRA_BOUNDARY_LOCATION = "boundary_location"
+        private const val EXTRA_ON_FOOT = "on_foot"
+        private const val STATE_PREFS = "relatives_tracking_state"
+        /** Movement starting inside or this close to a saved zone opens a short GPS window. */
+        private const val NEAR_ZONE_M = 300f
+        private const val ZONE_PROBE_SPACING_MS = 5 * 60_000L
+        private const val COARSE_PROBE_SPACING_MS = 2 * 60_000L
+        /** Without a network, routine fixes are queued at most this often. */
+        private const val OFFLINE_SPACING_MS = 30_000L
         @Volatile
         private var activeService: TrackingService? = null
 
@@ -226,11 +238,12 @@ class TrackingService : Service() {
             val prefs = PreferencesManager(context)
             if (prefs.sessionToken != cookie) return
             json.number("server_time_ms")?.let { serverMs ->
-                if (reply != null && reply.receivedAt > 0) TrackingClock.observe(serverMs, reply.sentAt, reply.receivedAt)
-                else TrackingClock.sync(serverMs)
+                val moved = if (reply != null && reply.receivedAt > 0) TrackingClock.observe(serverMs, reply.sentAt, reply.receivedAt)
+                else true.also { TrackingClock.sync(serverMs) }
+                if (moved) TrackingClock.save(context)
             }
             val previous = prefs.trackingPolicy()
-            prefs.saveTrackingPolicy(cookie, json)
+            if (TrackingPolicy.from(json) != previous) prefs.saveTrackingPolicy(cookie, json)
             val current = prefs.trackingPolicy()
             if (!current.accountAllowsSharing) {
                 accountSharingDisabled(context, cookie)
@@ -313,6 +326,7 @@ class TrackingService : Service() {
             val prefs = PreferencesManager(context)
             val previous = prefs.trackingConsent()
             prefs.disableTracking()
+            context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
             if (previous != null) TrackingRestartWorker.discard(context, previous.scope)
             TrackingRestartWorker.cancel(context)
             WatchdogAlarmReceiver.cancel(context)
@@ -322,20 +336,61 @@ class TrackingService : Service() {
             WorkManager.getInstance(context).cancelUniqueWork(LocationUploadWorker.WORK_NAME)
         }
 
-        fun motionStarted(context: Context, driving: Boolean = false) {
-            safeStart(context, if (driving) ACTION_DRIVING else ACTION_MOTION_STARTED)
+        /** [onFoot] comes from activity recognition (walking, running, cycling) and ends a drive. */
+        fun motionStarted(context: Context, driving: Boolean = false, onFoot: Boolean = false) {
+            safeStart(context, if (driving) ACTION_DRIVING else ACTION_MOTION_STARTED, onFoot = onFoot)
         }
 
         internal fun boundaryTriggered(context: Context, location: Location?) {
-            if (isRunning) {
-                activeService?.let { service -> service.handler.post { service.captureBoundary(location) } }
+            val service = activeService
+            if (isRunning && service != null && service.started) {
+                // Receivers run on the main thread, like all service state.
+                service.holdUploadLock()
+                service.handler.post { if (service === activeService) service.trigger(PendingTrigger(boundary = true), location) }
             } else if (hasBackgroundLocation(context)) {
-                safeStart(context, ACTION_BOUNDARY)
+                safeStart(context, ACTION_BOUNDARY, boundaryLocation = location)
             }
         }
 
         internal fun boundaryUnavailable() {
             activeService?.let { service -> service.handler.post { service.boundaries.invalidate() } }
+        }
+
+        internal fun idleFenceUnavailable() {
+            activeService?.let { service -> service.handler.post { service.geofencePi = null } }
+        }
+
+        /**
+         * The check-in alarm fired. A running service checks in; otherwise it tries a revive, which
+         * Android allows from an alarm only when the app's battery use is unrestricted.
+         */
+        internal fun checkInAlarm(context: Context): Boolean {
+            val service = activeService
+            if (isRunning && service != null && service.started) {
+                service.holdUploadLock()
+                service.handler.post { if (service === activeService) service.onCheckInAlarm() }
+                return true
+            }
+            return hasBackgroundLocation(context) && safeStart(context, ACTION_REVIVE)
+        }
+
+        /** Shown when Android stopped sharing and would not let it restart by itself. */
+        internal fun showSharingPaused(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+            val open = PendingIntent.getActivity(context, PAUSED_NOTIFICATION_ID,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val notification = NotificationCompat.Builder(context, ensureTrackingChannel(context))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.tracking_paused_title))
+                .setContentText(context.getString(R.string.tracking_paused_body))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            runCatching { NotificationManagerCompat.from(context).notify(PAUSED_NOTIFICATION_ID, notification) }
         }
 
         fun motionStopped(context: Context) {
@@ -353,6 +408,7 @@ class TrackingService : Service() {
          */
         private fun safeStart(
             context: Context, action: String, wake: FamilyWake? = null, liveSessionId: String? = null,
+            boundaryLocation: Location? = null, onFoot: Boolean = false,
         ): Boolean {
             if (!isTrackingEnabled(context) || !hasLocationPermission(context) ||
                 !canShowTrackingNotification(context)
@@ -360,6 +416,8 @@ class TrackingService : Service() {
             val intent = Intent(context, TrackingService::class.java).apply { this.action = action }
             if (wake != null) wake.putInto(intent)
             if (liveSessionId != null) intent.putExtra(EXTRA_LIVE_SESSION, liveSessionId)
+            if (boundaryLocation != null) intent.putExtra(EXTRA_BOUNDARY_LOCATION, boundaryLocation)
+            if (onFoot) intent.putExtra(EXTRA_ON_FOOT, true)
             return try {
                 context.startForegroundService(intent)
                 true
@@ -443,6 +501,19 @@ class TrackingService : Service() {
     private var liveWakeLock: PowerManager.WakeLock? = null
     private var platformLiveRegistered = false
     private val uploadSignals = Channel<Unit>(Channel.CONFLATED)
+    /** Held from a trigger or a queued fix until its upload is done (45 s at most); not while live. */
+    private var uploadWakeLock: PowerManager.WakeLock? = null
+    private var insertsInFlight = 0
+    private var pendingTrigger = PendingTrigger.NONE
+    private var pendingHint: Location? = null
+    private var lastGood: TrackingMotion.GoodFix? = null
+    private var lastCheckInNanos = Long.MIN_VALUE
+    private var lastQueuedEventId: String? = null
+    private var lastInsertJob: Job? = null
+    /** Set once a reply shows the server reports family_live, which also means it accepts check-ins. */
+    private var serverAcceptsCheckIn = false
+    private var lastZoneProbe = Long.MIN_VALUE / 2
+    private var lastCoarseProbe = Long.MIN_VALUE / 2
     private var policy = TrackingPolicy()
     private var captureSequence = 0
     private var isForeground = false
@@ -473,7 +544,10 @@ class TrackingService : Service() {
         override fun onTrigger(event: TriggerEvent) {
             handler.post {
                 platformMotionArmed = false
-                if (sampling && isTrackingEnabled(this@TrackingService)) recordMovement(SystemClock.elapsedRealtime())
+                if (sampling && isTrackingEnabled(this@TrackingService)) {
+                    holdUploadLock()
+                    movementStarted(SystemClock.elapsedRealtime(), driving = false)
+                }
             }
         }
     }
@@ -483,7 +557,7 @@ class TrackingService : Service() {
     private var lastBatteryBucket: BatteryBucket? = null
     private var batteryReceiverRegistered = false
     private var activityTransitionPi: PendingIntent? = null
-    private var geofencePi: PendingIntent? = null
+    internal var geofencePi: PendingIntent? = null
 
     // Continuous platform updates while live on phones without Google Play services.
     private val platformLiveListener = object : LocationListener {
@@ -536,8 +610,10 @@ class TrackingService : Service() {
                 geofencingClient = LocationServices.getGeofencingClient(this)
             }
             platformLocationManager = getSystemService(LOCATION_SERVICE) as? LocationManager
-            if (!hasGms) platformMotionSensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+            platformMotionSensor = getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
             store = TrackingStore(this)
+            TrackingClock.restore(this)
+            lastGood = loadGoodFix()
         } catch (e: Exception) {
             // Play Services / Room can fail on broken devices — shut down
             // cleanly on the next command instead of crashing the app.
@@ -577,6 +653,7 @@ class TrackingService : Service() {
             return START_NOT_STICKY
         }
         isRunning = true
+        getSystemService(NotificationManager::class.java)?.cancel(PAUSED_NOTIFICATION_ID)
         val wake = FamilyWake.from(intent)
         if (intent?.action == ACTION_FAMILY_WAKE && wake != null) {
             captureFamilyWake(wake)
@@ -593,9 +670,17 @@ class TrackingService : Service() {
                 val sessionId = intent.getStringExtra(EXTRA_LIVE_SESSION)?.takeIf(LIVE_SESSION_ID::matches)
                 if (sessionId != null) liveFromPush(sessionId) else if (alreadyStarted) joinFamilyLive(this)
             }
-            ACTION_MOTION_STARTED -> recordMovement(SystemClock.elapsedRealtime())
-            ACTION_DRIVING -> recordDriving(SystemClock.elapsedRealtime())
-            ACTION_BOUNDARY -> captureBoundary(null)
+            ACTION_MOTION_STARTED -> {
+                if (intent.getBooleanExtra(EXTRA_ON_FOOT, false) && driving) {
+                    // Activity recognition says walking, running or cycling: the drive is over.
+                    driving = false
+                    applyMode(currentMode, force = true)
+                }
+                trigger(PendingTrigger(movement = true), null)
+            }
+            ACTION_DRIVING -> trigger(PendingTrigger(driving = true), null)
+            ACTION_BOUNDARY -> trigger(PendingTrigger(boundary = true),
+                IntentCompat.getParcelableExtra(intent, EXTRA_BOUNDARY_LOCATION, Location::class.java))
             ACTION_MOTION_STOPPED -> {
                 if (SystemClock.elapsedRealtime() - lastMovementMs >= TrackingMotion.STILL_DEBOUNCE_MS) {
                     switchToIdle()
@@ -617,6 +702,7 @@ class TrackingService : Service() {
         lease.clear()
         liveActive = false
         releaseLiveWakeLock()
+        releaseUploadLock()
         stopLocationUpdates()
         unregisterBatteryReceiver()
         unregisterProvidersChangedReceiver()
@@ -682,6 +768,9 @@ class TrackingService : Service() {
         lease.clear()
         liveActive = false
         releaseLiveWakeLock()
+        releaseUploadLock()
+        pendingTrigger = PendingTrigger.NONE
+        pendingHint = null
         boundaryProbe?.cancel()
         monitoredRegions?.cancel()
         stopLocationUpdates()
@@ -715,8 +804,9 @@ class TrackingService : Service() {
         registerConnectivity()
         TrackingRestartWorker.enqueuePeriodic(this)
         WatchdogAlarmReceiver.cancel(this)
-        TrackingHeartbeatReceiver.cancel(this)
 
+        // Start sampling at once from the saved policy; the server's answer can still stop it.
+        if (policy.canCollect) beginSampling()
         serviceScope.launch {
             if (connected()) {
                 refreshServerPolicy(this@TrackingService, consent.sessionCookie)
@@ -727,12 +817,9 @@ class TrackingService : Service() {
                 shutdown()
                 return@launch
             }
-            sampling = true
-            requireFirstFix = true
-            applyMode(currentMode, force = true)
-            registerActivityTransitions()
+            beginSampling()
             checkPendingWake(consent)
-            if (connected()) boundaries.refresh(consent) { lastLocation }
+            boundaries.refresh(consent) { lastLocation }
         }
         monitoredRegions = serviceScope.launch {
             while (isActive && started && prefs.trackingConsent()?.scope == consent.scope) {
@@ -743,14 +830,185 @@ class TrackingService : Service() {
         serviceScope.launch {
             for (signal in uploadSignals) {
                 delay(2000)
-                if (!connected() || lease.active) continue
-                val activeConsent = prefs.trackingConsent() ?: continue
+                if (lease.active) continue
+                val activeConsent = prefs.trackingConsent()
+                if (activeConsent == null) {
+                    releaseUploadLock()
+                    continue
+                }
+                if (!connected()) {
+                    // Handed to WorkManager, which runs when a network returns.
+                    LocationUploadWorker.enqueue(this@TrackingService)
+                    if (insertsInFlight == 0) releaseUploadLock()
+                    continue
+                }
                 when (LocationUploader.send(this@TrackingService, activeConsent)) {
-                    UploadResult.RETRY, UploadResult.SENT -> LocationUploadWorker.enqueue(this@TrackingService)
-                    else -> Unit
+                    UploadResult.RETRY -> {
+                        LocationUploadWorker.enqueue(this@TrackingService)
+                        if (insertsInFlight == 0) releaseUploadLock()
+                    }
+                    UploadResult.SENT -> {
+                        if (store.unsentCount(activeConsent.scope) > 0) LocationUploadWorker.enqueue(this@TrackingService)
+                        else if (insertsInFlight == 0) releaseUploadLock()
+                    }
+                    else -> if (insertsInFlight == 0) releaseUploadLock()
                 }
             }
         }
+    }
+
+    /** Sampling, activity recognition, the check-in alarm, and any trigger that arrived first. */
+    private fun beginSampling() {
+        if (sampling || !started) return
+        sampling = true
+        requireFirstFix = true
+        applyMode(currentMode, force = true)
+        registerActivityTransitions()
+        TrackingHeartbeatReceiver.schedule(this, policy.idleSeconds * 1000L)
+        val pending = pendingTrigger
+        val hint = pendingHint
+        pendingTrigger = PendingTrigger.NONE
+        pendingHint = null
+        runTrigger(pending, hint)
+    }
+
+    /** A geofence, driving or movement trigger: run now, or merge until sampling begins. */
+    private fun trigger(event: PendingTrigger, hint: Location?) {
+        holdUploadLock()
+        if (sampling) {
+            runTrigger(event, hint)
+            return
+        }
+        pendingTrigger = pendingTrigger.merge(event)
+        if (hint != null && hint.elapsedRealtimeNanos > (pendingHint?.elapsedRealtimeNanos ?: Long.MIN_VALUE)) pendingHint = hint
+    }
+
+    private fun runTrigger(event: PendingTrigger, hint: Location?) {
+        val now = SystemClock.elapsedRealtime()
+        for (action in event.actions()) when (action) {
+            PendingTrigger.Action.BOUNDARY -> captureBoundary(hint)
+            PendingTrigger.Action.DRIVING -> movementStarted(now, driving = true)
+            PendingTrigger.Action.MOVEMENT -> movementStarted(now, driving = false)
+        }
+    }
+
+    /** A discrete start of movement (sensor, activity event, idle-fence exit), not a moved fix. */
+    private fun movementStarted(now: Long, driving: Boolean) {
+        val wasIdle = currentMode == Mode.IDLE
+        if (driving) recordDriving(now) else recordMovement(now)
+        if (wasIdle) probeNearZone(now, coarse = false)
+    }
+
+    /**
+     * Leaving or arriving near a saved zone: open the 40 s GPS boundary window when the last good
+     * position is inside or within 300 m of a zone, so the crossing is seen without waiting for Play services.
+     */
+    private fun probeNearZone(now: Long, coarse: Boolean) {
+        if (!sampling || getBatteryBucket() == BatteryBucket.CRITICAL) return
+        if (coarse && now - lastCoarseProbe < COARSE_PROBE_SPACING_MS) return
+        if (!coarse && now - lastZoneProbe < ZONE_PROBE_SPACING_MS) return
+        val good = lastGood ?: return
+        val at = Location("last_good").apply {
+            latitude = good.lat
+            longitude = good.lng
+            accuracy = good.accuracyM
+        }
+        if (!boundaries.within(at, NEAR_ZONE_M + good.accuracyM)) return
+        if (coarse) lastCoarseProbe = now else lastZoneProbe = now
+        captureBoundary(null)
+    }
+
+    internal fun holdUploadLock() {
+        if (lease.active) return
+        val lock = uploadWakeLock ?: getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Relatives:Upload")
+            ?.apply { setReferenceCounted(false) }
+            ?.also { uploadWakeLock = it }
+        lock?.acquire(45_000)
+    }
+
+    private fun releaseUploadLock() {
+        uploadWakeLock?.takeIf { it.isHeld }?.release()
+    }
+
+    /**
+     * The check-in alarm: one bounded balanced fix, uploaded when it is good or disagrees with the last
+     * good position; otherwise a position-less check-in. Also housekeeping a sleeping phone may have missed.
+     */
+    private fun onCheckInAlarm() {
+        TrackingHeartbeatReceiver.schedule(this, policy.idleSeconds * 1000L)
+        val consent = PreferencesManager(this).trackingConsent()
+        if (!sampling || consent == null || !canCapture(consent)) {
+            releaseUploadLock()
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (boundaryUntil != 0L && now >= boundaryUntil) {
+            boundaryUntil = 0
+            applyMode(currentMode, force = true)
+        }
+        if (currentMode == Mode.MOVING && now - lastMovementMs >= idleDelayMs()) switchToIdle()
+        serviceScope.launch { boundaries.refresh(consent) { lastLocation } }
+        val nowNanos = SystemClock.elapsedRealtimeNanos()
+        if (lease.active || !TrackingMotion.intervalGate(lastReportedNanos(), nowNanos, policy.idleSeconds * 1000L)) {
+            releaseUploadLock()
+            return
+        }
+        serviceScope.launch {
+            val fix = TrackingFix.current(this@TrackingService, highAccuracy = false, timeoutMs = 15_000,
+                captureAfterMs = now, allowGps = getBatteryBucket() != BatteryBucket.CRITICAL)
+            if (fix != null && canCapture(consent)) onLocationReceived(fix)
+            else if (canCapture(consent) && !sendCheckIn(consent)) Log.d(TAG, "Check-in without a position was not recorded")
+            uploadSignals.trySend(Unit)
+        }
+    }
+
+    private fun lastReportedNanos(): Long = maxOf(lastQueuedFixNanos, lastCheckInNanos)
+
+    /** Position-less check-in, one retry; false when the server cannot record it. */
+    private suspend fun sendCheckIn(consent: PreferencesManager.TrackingConsent): Boolean {
+        if (!serverAcceptsCheckIn || !connected()) return false
+        for (timeout in longArrayOf(8, 15)) {
+            when (LocationUploader.checkIn(this, consent, timeout)) {
+                CheckInResult.DONE -> {
+                    lastCheckInNanos = SystemClock.elapsedRealtimeNanos()
+                    return true
+                }
+                CheckInResult.UNSUPPORTED -> {
+                    serverAcceptsCheckIn = false
+                    return false
+                }
+                CheckInResult.NOT_OWNER, CheckInResult.BLOCKED -> return false
+                CheckInResult.FAILED -> if (!connected()) return false
+            }
+        }
+        return false
+    }
+
+    private fun goodAccuracyM(): Float = minOf(60, policy.targetAccuracyM).toFloat()
+
+    private fun rememberGood(location: Location, scope: String) {
+        val good = TrackingMotion.GoodFix(location.latitude, location.longitude, location.accuracy, TrackingClock.capture(location))
+        lastGood = good
+        getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit()
+            .putString("good_scope", scope)
+            .putLong("good_lat", java.lang.Double.doubleToRawLongBits(good.lat))
+            .putLong("good_lng", java.lang.Double.doubleToRawLongBits(good.lng))
+            .putFloat("good_accuracy", good.accuracyM)
+            .putLong("good_at", good.capturedAtMs)
+            .apply()
+    }
+
+    private fun loadGoodFix(): TrackingMotion.GoodFix? {
+        val state = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        val scope = PreferencesManager(this).trackingConsent()?.scope ?: return null
+        if (state.getString("good_scope", null) != scope || !state.contains("good_lat")) return null
+        return TrackingMotion.GoodFix(
+            java.lang.Double.longBitsToDouble(state.getLong("good_lat", 0L)),
+            java.lang.Double.longBitsToDouble(state.getLong("good_lng", 0L)),
+            state.getFloat("good_accuracy", 0f),
+            state.getLong("good_at", 0L),
+        )
     }
 
     private fun policyChanged(current: TrackingPolicy) {
@@ -778,6 +1036,7 @@ class TrackingService : Service() {
     }
 
     private fun applyLiveReply(cookie: String, reply: LiveReply) {
+        if (reply.hasFamilyKey) serverAcceptsCheckIn = true
         if (liveConsent(cookie) == null) return
         actOnLive(lease.fromReply(reply))
     }
@@ -827,6 +1086,8 @@ class TrackingService : Service() {
         liveActive = true
         joinPromptCleared = false
         holdLiveWakeLock()
+        // The live lock covers uploads from here on.
+        releaseUploadLock()
         getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
         updateTrackingNotification()
         if (sampling) {
@@ -1247,7 +1508,8 @@ class TrackingService : Service() {
             geofencingClient.addGeofences(request, geofencePi!!)
                 .addOnFailureListener { e ->
                     Log.w(TAG, "Failed to add idle geofence", e)
-                    // Interval updates remain the fallback for this idle window.
+                    // Interval updates remain the fallback; the next idle fix adds it again.
+                    geofencePi = null
                 }
         } catch (e: SecurityException) {
             Log.e(TAG, "Geofence add rejected: permission missing", e)
@@ -1284,6 +1546,8 @@ class TrackingService : Service() {
         if (modeChanged) Log.d(TAG, "Mode=$mode interval_ms=${intervalFor(mode)}")
         currentMode = mode
         stopLocationUpdates()
+        // The phone's own motion sensor notices a still phone being picked up within seconds.
+        if (mode == Mode.IDLE && !lease.active) armMotionSensor()
         val generation = locationRequestGeneration
 
         try {
@@ -1340,13 +1604,7 @@ class TrackingService : Service() {
             }
             return
         }
-        if (mode == Mode.IDLE && !platformMotionArmed) {
-            platformMotionSensor?.let { sensor ->
-                platformMotionArmed = runCatching {
-                    getSystemService(SensorManager::class.java)?.requestTriggerSensor(platformMotionListener, sensor) == true
-                }.getOrDefault(false)
-            }
-        }
+        if (mode == Mode.IDLE) armMotionSensor()
         if (!network && !gps) return
 
         // A bounded request avoids keeping GPS running between samples on a GPS-only phone.
@@ -1369,6 +1627,15 @@ class TrackingService : Service() {
         }
     }
 
+    private fun armMotionSensor() {
+        if (platformMotionArmed) return
+        platformMotionSensor?.let { sensor ->
+            platformMotionArmed = runCatching {
+                getSystemService(SensorManager::class.java)?.requestTriggerSensor(platformMotionListener, sensor) == true
+            }.getOrDefault(false)
+        }
+    }
+
     private fun intervalFor(mode: Mode): Long {
         val battery = getBatteryBucket()
         if (lease.active) return if (battery == BatteryBucket.CRITICAL) 30_000 else lease.sampleMs
@@ -1380,7 +1647,8 @@ class TrackingService : Service() {
         }
         return policy.intervalMs(
             moving = mode == Mode.MOVING,
-            motionAvailable = activityTransitionsRegistered || platformMotionArmed,
+            // On Play-services phones the sensor only wakes the phone; activity recognition sets the pace.
+            motionAvailable = activityTransitionsRegistered || (!hasGms && platformMotionArmed),
             lowPower = battery == BatteryBucket.LOW,
             critical = battery == BatteryBucket.CRITICAL,
         )
@@ -1392,8 +1660,10 @@ class TrackingService : Service() {
         val priority = when {
             live -> if (shouldSamplePrecisely()) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY
             shouldSamplePrecisely() -> Priority.PRIORITY_HIGH_ACCURACY
-            getBatteryBucket() != BatteryBucket.NORMAL || (mode == Mode.IDLE && activityTransitionsRegistered) ->
-                Priority.PRIORITY_LOW_POWER
+            getBatteryBucket() == BatteryBucket.CRITICAL -> Priority.PRIORITY_LOW_POWER
+            // A check-in must be a usable position: low-power fixes are often too coarse to count.
+            mode == Mode.IDLE -> Priority.PRIORITY_BALANCED_POWER_ACCURACY
+            getBatteryBucket() == BatteryBucket.LOW -> Priority.PRIORITY_LOW_POWER
             else -> Priority.PRIORITY_BALANCED_POWER_ACCURACY
         }
 
@@ -1463,8 +1733,13 @@ class TrackingService : Service() {
             movementAnchor = location
         }
         lastLocation = location
+        val consent = PreferencesManager(this).trackingConsent()
+        val good = accuracy != null && accuracy <= goodAccuracyM()
+        val previousGood = lastGood
+        if (good && consent != null) rememberGood(location, consent.scope)
         if (vehicle) recordDriving(now)
         else if (moved) recordMovement(now)
+        if (!good && currentMode == Mode.MOVING) probeNearZone(now, coarse = true)
         if (currentMode == Mode.IDLE) addIdleGeofence(location)
         if (moved && getBatteryBucket() != BatteryBucket.CRITICAL && boundaries.nearBoundary(location)) {
             captureBoundary(location)
@@ -1475,20 +1750,57 @@ class TrackingService : Service() {
 
         val lastQueued = lastQueuedMs
         val interval = if (currentMode == Mode.MOVING || now < boundaryUntil) intervalFor(currentMode) else policy.idleSeconds * 1000L
-        val due = if (lease.active) TrackingMotion.liveGate(lastQueuedFixNanos, location.elapsedRealtimeNanos, lease.sampleMs)
-            else now - (lastQueued ?: 0L) >= interval - 1000L
-        if (requireFirstFix || lastQueued == null || due) {
-            if (requireFirstFix) Log.d(TAG, "First fix age_ms=${TrackingFix.ageMs(location)}")
-            val urgent = requireFirstFix || lastQueued == null
-            requireFirstFix = false
-            enqueue(location, now, urgent)
+        val nanos = location.elapsedRealtimeNanos
+        val due = when {
+            lease.active -> TrackingMotion.liveGate(lastQueuedFixNanos, nanos, lease.sampleMs)
+            !connected() && lastQueuedFixNanos != Long.MIN_VALUE &&
+                (nanos - lastQueuedFixNanos) / 1_000_000 < OFFLINE_SPACING_MS -> false
+            else -> TrackingMotion.intervalGate(lastReportedNanos(), nanos, interval)
+        }
+        if (!requireFirstFix && lastQueued != null && !due) return
+        if (requireFirstFix) Log.d(TAG, "First fix age_ms=${TrackingFix.ageMs(location)}")
+        val urgent = requireFirstFix || lastQueued == null
+        requireFirstFix = false
+        // A coarse fix that agrees with the last good position adds nothing: keep the good pin.
+        val agrees = !good && previousGood != null && TrackingMotion.coarseAgrees(
+            FamilyBoundaryMonitor.distance(previousGood.lat, previousGood.lng, location.latitude, location.longitude),
+            previousGood.accuracyM, accuracy ?: TrackingMotion.MAX_UPLOAD_ACCURACY_M,
+        )
+        when {
+            !agrees -> enqueue(location, now, urgent)
+            lease.active -> liveSignals.trySend(Unit)
+            consent != null && serverAcceptsCheckIn -> {
+                lastCheckInNanos = nanos
+                holdUploadLock()
+                serviceScope.launch {
+                    // Contact without moving the pin; an older server or another phone's pin gets the fix.
+                    if (!sendCheckIn(consent)) enqueue(location, SystemClock.elapsedRealtime(), urgent)
+                    uploadSignals.trySend(Unit)
+                }
+            }
+            else -> enqueue(location, now, urgent)
         }
     }
 
     private fun enqueue(location: Location, now: Long, urgent: Boolean = false) {
         val consent = PreferencesManager(this).trackingConsent() ?: return
         if (location.elapsedRealtimeNanos <= lastQueuedFixNanos) {
-            if (lease.active) liveSignals.trySend(Unit) else if (urgent) uploadSignals.trySend(Unit)
+            when {
+                lease.active -> liveSignals.trySend(Unit)
+                // The same fix is already queued (for example a boundary hint): send that row now.
+                urgent && location.elapsedRealtimeNanos == lastQueuedFixNanos -> {
+                    val id = lastQueuedEventId
+                    val insert = lastInsertJob
+                    if (id != null) {
+                        holdUploadLock()
+                        serviceScope.launch {
+                            insert?.join()
+                            sendUrgent(consent, id)
+                        }
+                    }
+                }
+                urgent -> uploadSignals.trySend(Unit)
+            }
             return
         }
         lastQueuedFixNanos = location.elapsedRealtimeNanos
@@ -1496,22 +1808,37 @@ class TrackingService : Service() {
         val entity = TrackingFix.asQueueEntry(location, currentMode == Mode.MOVING, getBatteryLevel()).copy(
             priority = if (urgent) 1 else 0,
         )
-        serviceScope.launch {
-            if (store.enqueueLocation(entity, consent.scope)) {
-                if (lease.active) {
-                    liveSignals.trySend(Unit)
-                } else if (urgent && connected()) {
-                    LocationUploadWorker.enqueue(this@TrackingService, 10)
-                    LocationUploader.send(this@TrackingService, consent, entity.clientEventId)
-                } else if (connected()) {
+        lastQueuedEventId = entity.clientEventId
+        holdUploadLock()
+        insertsInFlight++
+        lastInsertJob = serviceScope.launch {
+            try {
+                if (store.enqueueLocation(entity, consent.scope)) {
+                    when {
+                        lease.active -> liveSignals.trySend(Unit)
+                        urgent && connected() -> sendUrgent(consent, entity.clientEventId)
+                        else -> uploadSignals.trySend(Unit)
+                    }
+                } else if (lastQueuedFixNanos == location.elapsedRealtimeNanos) {
+                    lastQueuedMs = null
                     uploadSignals.trySend(Unit)
-                } else if (!connected()) {
-                    LocationUploadWorker.enqueue(this@TrackingService)
                 }
-            } else if (lastQueuedFixNanos == location.elapsedRealtimeNanos) {
-                lastQueuedMs = null
+            } finally {
+                insertsInFlight--
             }
         }
+    }
+
+    /** One immediate retry with a longer limit; the routine consumer then decides on the wake lock. */
+    private suspend fun sendUrgent(consent: PreferencesManager.TrackingConsent, id: String) {
+        if (connected()) {
+            LocationUploadWorker.enqueue(this, 10, replace = true)
+            val first = LocationUploader.send(this, consent, id)
+            if (first == UploadResult.RETRY && connected()) {
+                LocationUploader.upload(this, consent, UploadMode.ById(id), timeoutSeconds = 15)
+            }
+        }
+        uploadSignals.trySend(Unit)
     }
 
     // ────────────────────────────────────────────────────────────────────
@@ -1566,11 +1893,11 @@ class TrackingService : Service() {
     }
 
     private fun getBatteryBucket(): BatteryBucket {
+        // Battery Saver alone no longer slows tracking; the battery level does.
         val level = getBatteryLevel() ?: 100
-        val powerSave = getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
         return when {
             level < 10 -> BatteryBucket.CRITICAL
-            level < 20 || powerSave -> BatteryBucket.LOW
+            level < 20 -> BatteryBucket.LOW
             else -> BatteryBucket.NORMAL
         }
     }
