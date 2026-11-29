@@ -8,8 +8,14 @@ final class Reachability {
         case unknown, online, offline
     }
 
+    /// Posted on the main thread with every change, for listeners besides `onChange`.
+    static let changed = Notification.Name("za.co.relatives.app.reachability.changed")
+
     private(set) var status: Status = .unknown
     var onChange: ((Status) -> Void)?
+
+    /// `unknown` counts as online.
+    var isOnline: Bool { status != .offline }
 
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "za.co.relatives.app.reachability")
@@ -28,5 +34,6 @@ final class Reachability {
         guard newStatus != status else { return }
         status = newStatus
         onChange?(newStatus)
+        NotificationCenter.default.post(name: Self.changed, object: self)
     }
 }

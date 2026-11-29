@@ -15,8 +15,9 @@ final class AppServices {
     private(set) lazy var transport = TrackingTransport(client: client)
     private(set) lazy var tracking: TrackingEngine = {
         let engine = TrackingEngine(sessionStore: sessionStore, permissions: permissionGate, preferences: preferences,
-                                    clock: clock, queue: locationQueue)
+                                    clock: clock, queue: locationQueue, transport: transport, reachability: reachability)
         engine.onRegistrationChanged = { [unowned self] in self.push.registrationChanged() }
+        engine.uploader = { [unowned self] in self.uploader }
         return engine
     }()
     private(set) lazy var uploader: LocationUploader = {

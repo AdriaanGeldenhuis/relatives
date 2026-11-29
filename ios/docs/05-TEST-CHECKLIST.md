@@ -122,6 +122,15 @@ for the account in Profile → Privacy)
 - [ ] **Stop test sharing**: the menu shows test consent off and nothing queued
 - [ ] Aeroplane mode, queue a fix (the answer is a retry), aeroplane mode off, **Queue my location and send it** again: both rows reach the server
 
+Step 5c — sharing with the app open (server group C deployed)
+- [ ] Simulator: Features → Location → Freeway Drive with the map open on this phone: another member's map draws the drive, a point about every 5 seconds with driving accuracy on (8 s otherwise)
+- [ ] Features → Location → City Run: points about every 30 seconds; the phone goes idle about 2 minutes after the run stops
+- [ ] Still with the app open: one position or check-in about every idle interval (10 minutes by default)
+- [ ] **Stop sharing** on the map: no further point reaches the server; the queue is empty
+- [ ] **Refresh** this phone on the map: a fresh point within about 25 seconds; a second tap within 18 seconds does nothing
+- [ ] Sign out while sharing, sign in again: sharing is off until enabled again
+- [ ] Close the app (background) and reopen it: sharing resumes and sends a fresh point (background sharing comes in 5d)
+
 Permissions
 - [ ] **Enable live location** shows the disclosure before any system prompt
 - [ ] **Not Now** on the disclosure: no prompt, sharing stays off

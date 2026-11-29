@@ -2,7 +2,7 @@ import UIKit
 import WebKit
 
 /// The app's one screen: the site in a web view, and the native offline screen.
-/// Port of the web view parts of the Android `MainActivity`. Phase 5 adds location sharing.
+/// Port of the web view parts of the Android `MainActivity`.
 final class WebViewController: UIViewController {
     private let services: AppServices
     private var webView: WKWebView!
@@ -46,23 +46,6 @@ final class WebViewController: UIViewController {
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
-
-    #if DEBUG
-    /// Step 5b check: shake the phone for the location upload test (debug builds only).
-    private lazy var debugMenu = TrackingDebugMenu(services: services, presenter: self)
-
-    override var canBecomeFirstResponder: Bool { true }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        becomeFirstResponder()
-    }
-
-    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
-        guard motion == .motionShake else { return super.motionEnded(motion, with: event) }
-        debugMenu.show()
-    }
-    #endif
 
     // MARK: Lifecycle
 
@@ -123,6 +106,8 @@ final class WebViewController: UIViewController {
         }
 
         services.notifications.screen = self
+        // The map hears when sharing stops or starts on its own (server, permissions).
+        services.tracking.onStateChanged = { [weak self] in self?.nativeBridge.dispatchTrackingState() }
         if let action = pendingActionURL ?? services.notifications.takePendingActionURL() {
             pendingActionURL = nil
             open(actionURL: action)
@@ -270,6 +255,7 @@ final class WebViewController: UIViewController {
             dispatchEvent("relativesfamilyclear")
         }
         setChatVisible(false)
+        if hadSession { services.tracking.stop() }
         services.push.sessionCleared()
         if hadSession { services.notifications.clearChatAlerts() }
         services.trackingStore.clearFamily()
@@ -379,6 +365,8 @@ extension WebViewController: PushScreen {
 
 extension WebViewController: WebPageHost {
     var trustedPage: URL? { currentTrustedPage }
+
+    var presenter: UIViewController? { alertPresenter }
 
     var isActive: Bool { UIApplication.shared.applicationState == .active }
 

@@ -9,8 +9,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         services.notifications.install()
         services.push.onRegistered = { NotificationPermission.requestOnceAfterSignIn(services.preferences) }
         services.push.configure()
-        // Phase 5 restores location sharing here, because iOS also launches the app in the
-        // background for it.
+        // Sharing that is switched on resumes at every launch. Phase 5d adds the launches iOS
+        // makes in the background for location.
+        services.tracking.restoreIfEnabled()
         return true
     }
 

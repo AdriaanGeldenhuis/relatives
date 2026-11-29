@@ -411,7 +411,13 @@ mode and thins the stream with the gates from `TrackingMotion`.
 | Battery below 10% | 1 km class | 200 m | – | 300 s floor, no GPS |
 
 For every running state: `allowsBackgroundLocationUpdates = true` (needs the `location` background
-mode, or the app crashes) and `pausesLocationUpdatesAutomatically = false`.
+mode, or the app crashes) and `pausesLocationUpdatesAutomatically = false`. Phase 5c runs in the
+foreground only, so it sets the second and leaves the first to 5d with the background mode.
+
+As built (5c): a still phone's distance filter means no updates at all, so a one-minute timer
+asks for one balanced fix whenever the idle interval is due (the role of Android's check-in alarm),
+and the stream counts as the movement detector Android gets from activity recognition (the idle
+interval is not shortened to 2 minutes).
 
 `showsBackgroundLocationIndicator` stays off: with *Always* access no blue indicator is shown, as
 in other family-location apps. If App Review asks for a visible sign that sharing is active, turn it

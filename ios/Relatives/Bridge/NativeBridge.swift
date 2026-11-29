@@ -145,18 +145,19 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         case .state, .mapVisible:
             sendState(pageLoad: pageLoad)
         case .start:
-            if tracking.sharingAvailable {
-                tracking.start { [weak self] in self?.sendState(pageLoad: pageLoad) }
-            } else {
-                host?.showMessage(title: String(localized: "Location sharing"),
-                                  message: String(localized: "Sharing your location from this iPhone comes in a later test version."))
-                sendState(pageLoad: pageLoad)
+            // Android also requires the map to be on screen when the prompts end.
+            tracking.start(from: host?.presenter, stillAllowed: { [weak self] in
+                self?.host?.pageLoad == pageLoad && WebRoutes.isTrackingMap(self?.host?.trustedPage)
+            }) { [weak self] in
+                self?.sendState(pageLoad: pageLoad)
             }
         case .stop:
             tracking.stop()
             sendState(pageLoad: pageLoad)
-        case .refreshDevice, .joinLiveTracking:
-            // Phase 6: a fresh fix from this phone, and joining the family live session.
+        case .refreshDevice:
+            tracking.requestWakeFix()
+        case .joinLiveTracking:
+            // Phase 6: joining the family live session.
             break
         case .keepScreenOn:
             host?.setKeepScreenOn(true)

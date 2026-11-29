@@ -1,4 +1,5 @@
-import Foundation
+import CoreLocation
+import UIKit
 
 /// The sharing states the map understands (`getTrackingMode()` in the Android bridge).
 enum TrackingMode: String {
@@ -18,39 +19,124 @@ enum TrackingMode: String {
 
 /// Family location sharing. Port of `TrackingService.kt`.
 ///
-/// Phase 5b: the server's answers are applied (policy, clock, sign-in and sharing switched off),
-/// but nothing collects locations yet, so the map is told `disabled` (or `signed_out`).
-/// Phase 5c adds collection; the bridge already calls these methods.
+/// Phase 5c: sharing while the app is open. The engine keeps a position stream per state (idle,
+/// moving, driving, near a zone), thins it with the `TrackingMotion` gates, queues fixes and uploads
+/// them, checks in while still, follows the server's policy, and answers **Refresh** from the map.
+/// Phase 5d adds the background (Always, zone monitoring, Core Motion, relaunch); Phase 6 adds Wake
+/// and family live. Call from the main thread.
 final class TrackingEngine {
+    enum Mode: Equatable { case idle, moving }
+
+    private static let nearZoneM = 300.0
+    private static let zoneProbeSpacingMs: Int64 = 5 * 60_000
+    private static let coarseProbeSpacingMs: Int64 = 2 * 60_000
+    private static let offlineSpacingMs: Int64 = 30_000
+    private static let checkInRefusalMs: Int64 = 24 * 60 * 60_000
+    private static let wakeCooldownMs: Int64 = 18_000
+    private static let boundaryWindowMs: Int64 = 40_000
+    private static let regionSyncMs: Int64 = 3 * 60_000
+
     private let sessionStore: SessionStore
     private let permissions: PermissionGate
     private let preferences: Preferences
     private let clock: TrackingClock
     private let queue: LocationQueue
+    private let transport: TrackingTransport
+    private let reachability: Reachability
+    private let provider = LocationProvider()
+    private let battery = BatteryMonitor()
 
-    /// Called when the registration for push should be sent again (policy or capability changed).
+    /// The sender, looked up when needed: it holds this engine as its reply handler.
+    var uploader: () -> LocationUploader? = { nil }
+    /// The push registration should be sent again (policy or capability changed).
     var onRegistrationChanged: (() -> Void)?
+    /// The sharing state changed on its own (stopped by the server, permission withdrawn).
+    var onStateChanged: (() -> Void)?
 
-    init(sessionStore: SessionStore, permissions: PermissionGate, preferences: Preferences,
-         clock: TrackingClock, queue: LocationQueue) {
+    private var started = false
+    private var sampling = false
+    private var requireFirstFix = false
+    private var currentMode = Mode.idle
+    private var driving = false
+    private var policy = TrackingPolicy()
+    private var boundaryUntil: Int64 = 0
+    private var lastBoundaryProbe: Int64 = -30_000
+    private var boundaryProbeRunning = false
+    private var lastZoneProbe = Int64.min / 2
+    private var lastCoarseProbe = Int64.min / 2
+    private var idleSince = Int64.min / 2
+    private var lastMovementMs: Int64 = 0
+    private var movementAnchor: CLLocation?
+    private var lastLocation: CLLocation?
+    /// Monotonic capture times (Android `lastFixNanos`, `lastQueuedFixNanos`).
+    private var lastFixMs: Int64?
+    private var lastQueuedFixMs: Int64?
+    private var lastCheckInMs: Int64?
+    /// When the last fix or check-in was queued (Android `lastQueuedMs`).
+    private var lastQueuedMs: Int64?
+    private var lastQueuedEventId: String?
+    private var lastGood: TrackingMotion.GoodFix?
+    private var lastGoodSaved = Int64.min / 2
+    private var serverAcceptsCheckIn = false
+    private var checkInRefusedAt: Int64 = 0
+    private var checkInRunning = false
+    private var regions: [FamilyBoundaryMonitor.Region] = []
+    private var nextRegionSync: Int64 = 0
+    private var lastWakeMs: Int64?
+    private var wakeRunning = false
+    private var idleWork: DispatchWorkItem?
+    private var retryWork: DispatchWorkItem?
+    private var retryAttempt = 0
+    private var checkInTimer: Timer?
+    private var regionTimer: Timer?
+    private var uploadTask: Task<Void, Never>?
+    private var uploadPending = false
+    private var observers: [NSObjectProtocol] = []
+
+    init(sessionStore: SessionStore, permissions: PermissionGate, preferences: Preferences, clock: TrackingClock,
+         queue: LocationQueue, transport: TrackingTransport, reachability: Reachability) {
         self.sessionStore = sessionStore
         self.permissions = permissions
         self.preferences = preferences
         self.clock = clock
         self.queue = queue
+        self.transport = transport
+        self.reachability = reachability
         clock.restore(preferences.clockAnchor(currentBootAtMs: Self.bootAtMs()))
+        provider.onLocation = { [weak self] location in self?.onLocationReceived(location) }
+        provider.onAuthorizationChange = { [weak self] in self?.authorizationChanged() }
+        battery.onChange = { [weak self] _ in self?.batteryChanged() }
     }
 
-    /// False until Phase 5c.
-    let sharingAvailable = false
+    // MARK: State the bridge reads
 
+    /// Android `getTrackingMode`.
     var mode: TrackingMode {
-        sessionStore.sessionToken == nil ? .signedOut : .disabled
+        Self.mode(signedIn: sessionStore.sessionToken != nil, policy: storedPolicy,
+                  locationAllowed: permissions.hasForegroundLocation, consented: consent != nil,
+                  servicesEnabled: permissions.servicesEnabled, running: started && sampling,
+                  precise: permissions.hasPreciseLocation, batterySaving: battery.saving)
+    }
+
+    /// The map's sharing state, in Android's order. iOS has no tracking notification, so
+    /// `notifications_disabled` never applies.
+    static func mode(signedIn: Bool, policy: TrackingPolicy, locationAllowed: Bool, consented: Bool,
+                     servicesEnabled: Bool, running: Bool, precise: Bool, batterySaving: Bool) -> TrackingMode {
+        if !signedIn { return .signedOut }
+        if !policy.accountAllowsSharing { return .accountOff }
+        if policy.mode == 0 { return .familyOff }
+        if !locationAllowed { return .noPermission }
+        guard consented else { return .disabled }
+        if !servicesEnabled { return .providersDisabled }
+        if !running { return .paused }
+        if !precise { return .approximate }
+        if batterySaving { return .batterySaver }
+        return .enabled
     }
 
     /// What a silent Wake push can do on this phone, sent with the push registration
-    /// (Android `TrackingService.wakeCapability`): `paused`, `permission` or `silent_ready`.
-    /// iOS has no `notifications` state. Always `paused` until Phase 5c, because nothing is shared.
+    /// (Android `TrackingService.wakeCapability`). It stays `paused` until Phase 6 can answer a
+    /// Wake, so the server does not count on this phone for one.
     var wakeCapability: String { "paused" }
 
     /// Whether this phone can join a family live session from a push. False until Phase 6, so
@@ -68,21 +154,659 @@ final class TrackingEngine {
         preferences.trackingConsent(cookie: sessionStore.sessionToken)
     }
 
-    /// Phase 5c: the disclosure, the permissions, then sharing.
-    func start(_ completion: @escaping () -> Void) {
-        completion()
+    private var storedPolicy: TrackingPolicy {
+        preferences.trackingPolicy(cookie: sessionStore.sessionToken)
+    }
+
+    // MARK: Start and stop
+
+    /// The map's **Enable live location** (Android `startTrackingWithPermissions`): the disclosure,
+    /// the permissions, then sharing. `stillAllowed` is asked again after the prompts (the map must
+    /// still be on screen).
+    func start(from presenter: UIViewController?, stillAllowed: @escaping () -> Bool, _ completion: @escaping () -> Void) {
+        guard let cookie = sessionStore.sessionToken, let presenter else { return completion() }
+        permissions.requestTracking(from: presenter) { [weak self] granted in
+            guard let self else { return completion() }
+            if granted && self.sessionStore.sessionToken == cookie && stillAllowed() {
+                self.preferences.enableTracking(cookie: cookie)
+                self.startEngine()
+            }
+            completion()
+        }
+    }
+
+    /// Resumes sharing that is switched on (launch, return to the app, permission granted again).
+    func restoreIfEnabled() {
+        guard !started, consent != nil, permissions.hasForegroundLocation else { return }
+        startEngine()
     }
 
     /// Withdraws consent and discards the fixes queued under it (Android `stop`).
     func stop() {
-        let previous = consent
+        // Read without the cookie: at sign-out the session is already gone.
+        let previous = preferences.storedTrackingScope
         preferences.disableTracking()
-        if let previous { queue.deleteScope(previous.scope) }
+        preferences.clearTrackingState()
+        if let previous { queue.deleteScope(previous) }
+        shutdown()
+        regions = []
+        lastGood = nil
+        serverAcceptsCheckIn = false
+        onRegistrationChanged?()
     }
 
-    /// Re-reads the server policy (`session_status.php`). Phase 5c; answers at once for now.
+    /// Re-reads the server policy (`session_status.php`), then calls back.
     func refreshPolicy(_ completion: @escaping () -> Void) {
-        completion()
+        guard let cookie = sessionStore.sessionToken else { return completion() }
+        Task { @MainActor [weak self] in
+            await self?.refreshServerPolicy(cookie: cookie)
+            completion()
+        }
+    }
+
+    /// The map's **Refresh** for this phone (Android `captureWakeFix`): one fresh fix, sent at
+    /// once, at most every 18 seconds.
+    func requestWakeFix() {
+        guard !wakeRunning, let consent else { return }
+        let now = Self.now()
+        if let last = lastWakeMs, now - last < Self.wakeCooldownMs { return }
+        lastWakeMs = now
+        wakeRunning = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.reachability.isOnline { await self.refreshServerPolicy(cookie: consent.sessionCookie) }
+            guard self.canCapture(consent) else {
+                self.wakeRunning = false
+                return
+            }
+            self.captureFreshFix(timeout: 25) { fix in
+                self.wakeRunning = false
+                guard let fix, self.canCapture(consent) else { return }
+                var row = Self.row(from: fix, clock: self.clock, moving: self.currentMode == .moving, battery: self.battery.level)
+                row.priority = 1
+                guard self.queue.enqueue(row, scope: consent.scope, currentScope: { self.consent?.scope }) else { return }
+                self.noteGood(fix, scope: consent.scope)
+                self.sendUrgent(consent, id: row.clientEventId)
+            }
+        }
+    }
+
+    /// Android `doStart`.
+    private func startEngine() {
+        guard !started, let consent else { return }
+        started = true
+        policy = preferences.trackingPolicy(cookie: consent.sessionCookie)
+        lastGood = preferences.goodFix(scope: consent.scope)
+        let support = preferences.checkInSupport(scope: consent.scope)
+        serverAcceptsCheckIn = support.accepts
+        checkInRefusedAt = support.refusedAtMs
+        onRegistrationChanged?()
+        battery.start()
+        observeApp()
+        // Sample at once from the saved policy; the server's answer can still stop it.
+        if policy.canCollect { beginSampling() }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.reachability.isOnline { await self.refreshServerPolicy(cookie: consent.sessionCookie) }
+            guard self.started, self.consent?.scope == consent.scope else { return }
+            self.policy = self.preferences.trackingPolicy(cookie: consent.sessionCookie)
+            guard self.policy.canCollect else { return self.shutdown() }
+            self.beginSampling()
+            await self.refreshRegions(consent)
+        }
+        regionTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            guard let self, self.sampling, self.reachability.isOnline, let consent = self.consent else { return }
+            Task { @MainActor in await self.refreshRegions(consent) }
+        }
+        signalUpload()
+        onStateChanged?()
+    }
+
+    /// Sampling and the check-in timer (Android `beginSampling`).
+    private func beginSampling() {
+        guard !sampling, started else { return }
+        sampling = true
+        requireFirstFix = true
+        applyMode(currentMode, force: true)
+        checkInTimer?.invalidate()
+        checkInTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.checkInTick() }
+        onStateChanged?()
+    }
+
+    /// Stops collecting; consent and the queue stay (Android `shutdown`).
+    private func shutdown() {
+        guard started || sampling else { return }
+        started = false
+        sampling = false
+        requireFirstFix = false
+        provider.stop()
+        battery.stop()
+        idleWork?.cancel()
+        retryWork?.cancel()
+        checkInTimer?.invalidate()
+        regionTimer?.invalidate()
+        checkInTimer = nil
+        regionTimer = nil
+        uploadTask?.cancel()
+        uploadTask = nil
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = []
+        currentMode = .idle
+        driving = false
+        boundaryUntil = 0
+        onStateChanged?()
+    }
+
+    private func observeApp() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                            queue: .main) { [weak self] _ in self?.appBecameActive() })
+        observers.append(center.addObserver(forName: Reachability.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.networkChanged()
+        })
+    }
+
+    /// Back on screen: iOS paused the stream while the app was in the background (until Phase 5d).
+    private func appBecameActive() {
+        guard sampling else { return }
+        requireFirstFix = true
+        applyMode(currentMode, force: true)
+        signalUpload()
+    }
+
+    /// Android's network callback: refresh the policy, then a fresh fix or the queue.
+    private func networkChanged() {
+        guard reachability.isOnline, sampling, let consent else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.refreshServerPolicy(cookie: consent.sessionCookie)
+            guard self.started, self.storedPolicy.canCollect else { return }
+            let interval = self.intervalFor(self.currentMode)
+            if let last = self.lastLocation, Self.ageMs(last) <= interval {
+                self.signalUpload()
+            } else {
+                self.requireFirstFix = true
+                self.applyMode(self.currentMode, force: true)
+            }
+            self.retryAttempt = 0
+            self.signalUpload()
+        }
+    }
+
+    private func authorizationChanged() {
+        onStateChanged?()
+        if !permissions.hasForegroundLocation {
+            if started { shutdown() }
+            return
+        }
+        if sampling {
+            applyMode(currentMode, force: true)
+        } else {
+            restoreIfEnabled()
+        }
+    }
+
+    private func batteryChanged() {
+        if sampling { applyMode(currentMode, force: true) }
+    }
+
+    // MARK: Modes
+
+    private func providerState() -> LocationProvider.State {
+        LocationProvider.State(moving: currentMode == .moving, driving: driving, drivingAccuracy: policy.drivingAccuracy,
+                               boundaryWindow: Self.now() < boundaryUntil, live: false, battery: battery.bucket,
+                               precise: permissions.hasPreciseLocation)
+    }
+
+    /// Android `applyMode`.
+    private func applyMode(_ mode: Mode, force: Bool = false) {
+        guard sampling, currentMode != mode || force else { return }
+        let changed = currentMode != mode
+        if changed && mode == .idle { idleSince = Self.now() }
+        currentMode = mode
+        provider.apply(LocationProvider.settings(for: providerState()), force: force || changed)
+    }
+
+    /// Android `intervalFor`. A still phone starting to move is noticed by the stream's distance
+    /// filter on iOS, so the slower idle interval applies (Android needs activity recognition for it).
+    private func intervalFor(_ mode: Mode) -> Int64 {
+        let bucket = battery.bucket
+        if bucket != .critical {
+            if Self.now() < boundaryUntil { return 4_000 }
+            if mode == .moving && driving && policy.drivingAccuracy {
+                return policy.drivingIntervalMs(lowPower: bucket == .low)
+            }
+        }
+        return policy.intervalMs(moving: mode == .moving, motionAvailable: true,
+                                 lowPower: bucket == .low, critical: bucket == .critical)
+    }
+
+    private func idleDelayMs() -> Int64 {
+        max(TrackingMotion.idleAfterMs, 2 * intervalFor(.moving))
+    }
+
+    private func recordDriving(_ now: Int64) {
+        let newTrip = !driving
+        driving = true
+        if newTrip && currentMode == .moving { applyMode(.moving, force: true) }
+        recordMovement(now)
+    }
+
+    private func recordMovement(_ now: Int64) {
+        lastMovementMs = now
+        if currentMode != .moving { requireFirstFix = true }
+        applyMode(.moving)
+        idleWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.started else { return }
+            self.switchToIdle()
+        }
+        idleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(idleDelayMs())), execute: work)
+    }
+
+    private func switchToIdle() {
+        idleWork?.cancel()
+        driving = false
+        applyMode(.idle)
+    }
+
+    // MARK: Fixes
+
+    private func canCapture(_ consent: Preferences.TrackingConsent) -> Bool {
+        self.consent?.scope == consent.scope && storedPolicy.canCollect && permissions.hasForegroundLocation
+            && permissions.servicesEnabled
+    }
+
+    private func acceptsFix(_ location: CLLocation) -> Bool {
+        guard sampling else { return false }
+        guard consent != nil, permissions.hasForegroundLocation else {
+            shutdown()
+            return false
+        }
+        return LocationProvider.isFresh(location)
+    }
+
+    /// Android `onLocationReceived`.
+    private func onLocationReceived(_ location: CLLocation) {
+        guard acceptsFix(location),
+              // A cached fix from before the stream (re)started is not a new position.
+              location.timestamp >= provider.startedAt.addingTimeInterval(-5) else { return }
+        let fixMs = fixMonotonicMs(location)
+        if let last = lastFixMs, fixMs <= last { return }
+        lastFixMs = fixMs
+        let now = Self.now()
+        if currentMode == .moving && now - lastMovementMs >= idleDelayMs() { switchToIdle() }
+
+        let accuracy = location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil
+        let speed = location.speed >= 0 ? location.speed : nil
+        let speedAccuracy = location.speedAccuracy >= 0 ? location.speedAccuracy : nil
+        let anchor = movementAnchor
+        let moved = TrackingMotion.isMovement(distanceM: anchor.map { location.distance(from: $0) },
+                                              previousAccuracyM: anchor.map(\.horizontalAccuracy), accuracyM: accuracy,
+                                              speedMps: speed, speedAccuracyMps: speedAccuracy)
+        let vehicle = TrackingMotion.isDriving(speedMps: speed, speedAccuracyMps: speedAccuracy, accuracyM: accuracy)
+        if let accuracy, accuracy <= 100, anchor == nil || moved { movementAnchor = location }
+        lastLocation = location
+        let consent = self.consent
+        let good = accuracy.map { $0 <= goodAccuracyM } ?? false
+        let previousGood = usableGood()
+        if let consent { noteGood(location, scope: consent.scope) }
+        if vehicle {
+            recordDriving(now)
+        } else if moved {
+            recordMovement(now)
+        }
+        if !good && currentMode == .moving { probeNearZone(now, coarse: true) }
+        if moved && battery.bucket != .critical && nearBoundary(location) {
+            captureBoundary(hint: location)
+        } else if boundaryUntil != 0 && now >= boundaryUntil {
+            boundaryUntil = 0
+            applyMode(currentMode, force: true)
+        }
+
+        let interval = currentMode == .moving || now < boundaryUntil ? intervalFor(currentMode) : Int64(policy.idleSeconds) * 1000
+        let due: Bool
+        if !reachability.isOnline, let lastQueued = lastQueuedFixMs, fixMs - lastQueued < Self.offlineSpacingMs {
+            due = false
+        } else {
+            due = TrackingMotion.intervalGate(lastReportedMs: lastReportedMs, fixMs: fixMs, intervalMs: interval)
+        }
+        if !requireFirstFix && lastQueuedMs != nil && !due { return }
+        let urgent = requireFirstFix || lastQueuedMs == nil
+        requireFirstFix = false
+        // A still phone's coarse fix that agrees with its last good position adds nothing: keep the
+        // good pin and check in instead. Moving phones always send their fixes.
+        let coarse = accuracy.map { $0 > Double(policy.targetAccuracyM) } ?? true
+        let agrees = currentMode == .idle && now >= boundaryUntil && coarse && previousGood.map { saved in
+            TrackingMotion.coarseAgrees(
+                distanceM: FamilyBoundaryMonitor.distance(saved.lat, saved.lng, location.coordinate.latitude, location.coordinate.longitude),
+                goodAccuracyM: saved.accuracyM, fixAccuracyM: accuracy ?? TrackingMotion.maxUploadAccuracyM)
+        } == true
+        if agrees, let consent, serverAcceptsCheckIn {
+            lastCheckInMs = fixMs
+            lastQueuedMs = now
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // Contact without moving the pin; when the server cannot record it, the fix goes instead.
+                let recorded = await self.sendCheckIn(consent)
+                if !recorded { self.enqueue(location, now: Self.now(), urgent: urgent) }
+            }
+        } else {
+            enqueue(location, now: now, urgent: urgent)
+        }
+    }
+
+    /// Android `enqueue`.
+    private func enqueue(_ location: CLLocation, now: Int64, urgent: Bool = false) {
+        guard let consent else { return }
+        let fixMs = fixMonotonicMs(location)
+        if let lastQueued = lastQueuedFixMs, fixMs <= lastQueued {
+            if urgent && fixMs == lastQueued, let id = lastQueuedEventId {
+                // The same fix is already queued (a boundary hint): send that row now.
+                sendUrgent(consent, id: id)
+            } else if urgent {
+                signalUpload()
+            }
+            return
+        }
+        lastQueuedFixMs = fixMs
+        lastQueuedMs = now
+        noteGood(location, scope: consent.scope)
+        var row = Self.row(from: location, clock: clock, moving: currentMode == .moving, battery: battery.level)
+        row.priority = urgent ? 1 : 0
+        lastQueuedEventId = row.clientEventId
+        if queue.enqueue(row, scope: consent.scope, currentScope: { self.consent?.scope }) {
+            if urgent && reachability.isOnline {
+                sendUrgent(consent, id: row.clientEventId)
+            } else {
+                signalUpload()
+            }
+        } else if lastQueuedFixMs == fixMs {
+            lastQueuedMs = nil
+        }
+    }
+
+    /// A Core Location fix as a queue row (Android `TrackingFix.asQueueEntry`).
+    static func row(from location: CLLocation, clock: TrackingClock, moving: Bool, battery: Int?) -> QueuedLocation {
+        let wallMs = Int64((location.timestamp.timeIntervalSince1970 * 1000).rounded())
+        return QueuedLocation(
+            lat: location.coordinate.latitude,
+            lng: location.coordinate.longitude,
+            accuracy: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
+            altitude: location.verticalAccuracy > 0 ? location.altitude : nil,
+            bearing: location.course >= 0 ? location.course : nil,
+            speed: location.speed >= 0 ? location.speed : nil,
+            speedKmh: location.speed >= 0 ? location.speed * 3.6 : nil,
+            isMoving: moving,
+            batteryLevel: battery,
+            timestamp: clock.capture(fixWallMs: wallMs))
+    }
+
+    // MARK: Zones
+
+    private func nearBoundary(_ location: CLLocation) -> Bool {
+        FamilyBoundaryMonitor.nearBoundary(regions, lat: location.coordinate.latitude, lng: location.coordinate.longitude,
+                                           accuracyM: max(0, location.horizontalAccuracy))
+    }
+
+    /// Leaving or arriving near a saved zone: open the 40-second precise window when the last good
+    /// position is inside or within 300 m of a zone (Android `probeNearZone`).
+    private func probeNearZone(_ now: Int64, coarse: Bool) {
+        guard sampling, battery.bucket != .critical else { return }
+        if coarse && now - lastCoarseProbe < Self.coarseProbeSpacingMs { return }
+        if !coarse && now - lastZoneProbe < Self.zoneProbeSpacingMs { return }
+        guard let good = usableGood(),
+              FamilyBoundaryMonitor.within(regions, lat: good.lat, lng: good.lng, metres: Self.nearZoneM + good.accuracyM) else { return }
+        if coarse { lastCoarseProbe = now } else { lastZoneProbe = now }
+        captureBoundary(hint: nil)
+    }
+
+    /// Android `captureBoundary`: precise fixes for 40 seconds, the first good one sent urgently.
+    private func captureBoundary(hint: CLLocation?) {
+        guard let consent, canCapture(consent) else { return }
+        let now = Self.now()
+        let wasActive = now < boundaryUntil
+        boundaryUntil = now + Self.boundaryWindowMs
+        guard sampling, now - lastBoundaryProbe >= 25_000, !boundaryProbeRunning else { return }
+        lastBoundaryProbe = now
+        if let hint, LocationProvider.isFresh(hint), Self.ageMs(hint) < 10_000, hint.horizontalAccuracy <= preciseTarget {
+            enqueue(hint, now: now, urgent: true)
+        }
+        if !wasActive { applyMode(currentMode, force: true) }
+        boundaryProbeRunning = true
+        captureFreshFix(timeout: 20) { [weak self] fix in
+            guard let self else { return }
+            self.boundaryProbeRunning = false
+            if let fix, self.canCapture(consent) { self.enqueue(fix, now: Self.now(), urgent: true) }
+        }
+    }
+
+    /// The family's zones from `monitor_regions.php`, for the distance checks (Android
+    /// `FamilyBoundaryMonitor.refresh`). Phase 5d registers the nearest with the system.
+    @MainActor
+    private func refreshRegions(_ consent: Preferences.TrackingConsent) async {
+        let now = Self.now()
+        guard now >= nextRegionSync else { return }
+        nextRegionSync = now + 30_000
+        let reply = await transport.monitorRegions(cookie: consent.sessionCookie)
+        guard self.consent?.scope == consent.scope, let reply else { return }
+        if reply.code == 401 || reply.code == 403 {
+            regions = []
+            return
+        }
+        guard reply.success, let rows = reply.data?["regions"] as? [Any] else { return }
+        regions = FamilyBoundaryMonitor.parseRegions(rows)
+        nextRegionSync = now + Self.regionSyncMs
+    }
+
+    // MARK: Check-ins
+
+    private var lastReportedMs: Int64? {
+        [lastQueuedFixMs, lastCheckInMs].compactMap { $0 }.max()
+    }
+
+    /// Every minute while sampling (Android's check-in alarm): close an ended zone window, go idle
+    /// after a still spell, and when the idle interval is due, one balanced fix or a check-in.
+    private func checkInTick() {
+        guard sampling, let consent, canCapture(consent) else { return signalUpload() }
+        let now = Self.now()
+        if boundaryUntil != 0 && now >= boundaryUntil {
+            boundaryUntil = 0
+            applyMode(currentMode, force: true)
+        }
+        if currentMode == .moving && now - lastMovementMs >= idleDelayMs() { switchToIdle() }
+        guard !checkInRunning,
+              TrackingMotion.intervalGate(lastReportedMs: lastReportedMs, fixMs: now, intervalMs: Int64(policy.idleSeconds) * 1000) else {
+            return signalUpload()
+        }
+        checkInRunning = true
+        provider.freshFix(since: Date(), timeout: 15, precise: false, target: nil) { [weak self] fix in
+            guard let self else { return }
+            self.checkInRunning = false
+            guard self.canCapture(consent) else { return }
+            if let fix {
+                self.onLocationReceived(fix)
+            } else {
+                Task { @MainActor in _ = await self.sendCheckIn(consent) }
+            }
+        }
+    }
+
+    /// Position-less check-in, one retry; false when the server cannot record it.
+    @MainActor
+    private func sendCheckIn(_ consent: Preferences.TrackingConsent) async -> Bool {
+        guard serverAcceptsCheckIn, reachability.isOnline, let uploader = uploader() else { return false }
+        for timeout in [8.0, 15.0] {
+            switch await uploader.checkIn(consent, timeout: timeout) {
+            case .done:
+                lastCheckInMs = Self.now()
+                lastQueuedMs = Self.now()
+                return true
+            case .unsupported:
+                checkInRefused()
+                return false
+            case .notOwner, .blocked:
+                return false
+            case .failed:
+                if !reachability.isOnline { return false }
+            }
+        }
+        return false
+    }
+
+    private func checkInAccepted() {
+        guard !serverAcceptsCheckIn else { return }
+        // A server that refused check-ins is not asked again for a day.
+        if checkInRefusedAt != 0 && abs(TrackingClock.wallMs() - checkInRefusedAt) < Self.checkInRefusalMs { return }
+        guard let scope = consent?.scope else { return }
+        serverAcceptsCheckIn = true
+        checkInRefusedAt = 0
+        preferences.saveCheckInSupport(scope: scope, accepts: true, refusedAtMs: 0)
+    }
+
+    private func checkInRefused() {
+        serverAcceptsCheckIn = false
+        checkInRefusedAt = TrackingClock.wallMs()
+        guard let scope = consent?.scope else { return }
+        preferences.saveCheckInSupport(scope: scope, accepts: false, refusedAtMs: checkInRefusedAt)
+    }
+
+    // MARK: Good position
+
+    private var goodAccuracyM: Double { Double(min(60, policy.targetAccuracyM)) }
+    private var preciseTarget: Double { Double(min(40, policy.targetAccuracyM)) }
+
+    /// The last good position, when it can still speak for this phone (Android `usableGood`).
+    private func usableGood() -> TrackingMotion.GoodFix? {
+        guard let good = lastGood, permissions.hasPreciseLocation,
+              abs(clock.now() - good.capturedAtMs) <= 2 * Int64(policy.idleSeconds) * 1000 else { return nil }
+        return good
+    }
+
+    private func noteGood(_ location: CLLocation, scope: String) {
+        guard location.horizontalAccuracy >= 0, location.horizontalAccuracy <= goodAccuracyM else { return }
+        let captured = clock.capture(fixWallMs: Int64((location.timestamp.timeIntervalSince1970 * 1000).rounded()))
+        // A saved time ahead of the clock (taken before the clock was synced) does not block newer fixes.
+        if let previous = lastGood?.capturedAtMs, previous <= clock.now(), captured <= previous { return }
+        let good = TrackingMotion.GoodFix(lat: location.coordinate.latitude, lng: location.coordinate.longitude,
+                                          accuracyM: location.horizontalAccuracy, capturedAtMs: captured)
+        lastGood = good
+        // Saved for restarts at most once a minute.
+        let now = Self.now()
+        guard now - lastGoodSaved >= 60_000 else { return }
+        lastGoodSaved = now
+        preferences.saveGoodFix(good, scope: scope)
+    }
+
+    // MARK: Uploads
+
+    /// One fresh fix: precise towards `preciseTarget` when allowed, otherwise balanced
+    /// (Android `captureFreshFix`).
+    private func captureFreshFix(timeout: TimeInterval, _ completion: @escaping (CLLocation?) -> Void) {
+        let precise = battery.bucket != .critical && permissions.hasPreciseLocation
+        provider.freshFix(since: Date(), timeout: timeout, precise: precise, target: precise ? preciseTarget : nil,
+                          completion: completion)
+    }
+
+    /// One immediate send, one retry with a longer limit, then the routine drain.
+    private func sendUrgent(_ consent: Preferences.TrackingConsent, id: String) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.reachability.isOnline, let uploader = self.uploader() {
+                let first = await uploader.upload(consent, mode: .byId(id))
+                if first.result == .retry && self.reachability.isOnline {
+                    _ = await uploader.upload(consent, mode: .byId(id), timeout: 15)
+                }
+            }
+            self.signalUpload()
+        }
+    }
+
+    /// The routine drain, two seconds after the latest signal (Android's upload channel).
+    private func signalUpload() {
+        guard uploadTask == nil else {
+            uploadPending = true
+            return
+        }
+        uploadTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            await self.drain()
+            self.uploadTask = nil
+            if self.uploadPending {
+                self.uploadPending = false
+                self.signalUpload()
+            }
+        }
+    }
+
+    /// Android `LocationUploadWorker.doWork`: up to three batches, then a retry with back-off when
+    /// rows are left. Offline, the network's return signals again.
+    @MainActor
+    private func drain() async {
+        guard let consent, reachability.isOnline, let uploader = uploader() else { return }
+        queue.deleteOlderThan(clock.now() - LocationQueue.maxAgeMs)
+        for _ in 0..<3 {
+            switch await uploader.upload(consent) {
+            case .empty, .blocked:
+                retryAttempt = 0
+                return
+            case .retry:
+                return scheduleRetry()
+            case .sent:
+                retryAttempt = 0
+                if queue.unsentCount(scope: consent.scope) == 0 { return }
+            }
+        }
+        if queue.unsentCount(scope: consent.scope) > 0 { scheduleRetry() }
+    }
+
+    /// WorkManager's back-off: 30 seconds, doubling, at most 15 minutes, while the app runs.
+    /// Phase 5d adds a background task for the queue.
+    private func scheduleRetry() {
+        retryWork?.cancel()
+        let delay = min(30 * pow(2, Double(retryAttempt)), 900)
+        retryAttempt += 1
+        let work = DispatchWorkItem { [weak self] in self?.signalUpload() }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    // MARK: Server policy
+
+    /// Android `refreshServerPolicy`.
+    @MainActor
+    private func refreshServerPolicy(cookie: String) async {
+        guard let reply = await transport.policy(cookie: cookie), sessionStore.sessionToken == cookie else { return }
+        if reply.code == 401 { return signInRequired() }
+        guard reply.success, let data = reply.data else { return }
+        applyServerPolicy(cookie: cookie, json: data.object("tracking_policy") ?? data, reply: reply)
+    }
+
+    /// Android `policyChanged`.
+    private func policyChanged(_ current: TrackingPolicy) {
+        policy = current
+        if !current.canCollect && started {
+            if let consent { queue.deleteScope(consent.scope) }
+            regions = []
+            shutdown()
+        } else if sampling {
+            applyMode(currentMode, force: true)
+        }
+    }
+
+    // MARK: Helpers
+
+    static func now() -> Int64 { TrackingClock.monotonicMs() }
+
+    static func ageMs(_ location: CLLocation) -> Int64 {
+        Int64((Date().timeIntervalSince(location.timestamp) * 1000).rounded())
+    }
+
+    private func fixMonotonicMs(_ location: CLLocation) -> Int64 {
+        clock.monotonicTime(ofFixAt: Int64((location.timestamp.timeIntervalSince1970 * 1000).rounded()))
     }
 
     /// The moment this boot started on the wall clock; a saved clock anchor is only valid within
@@ -135,12 +859,18 @@ extension TrackingEngine: UploadReplyHandler {
         }
         if previous != current {
             onRegistrationChanged?()
+            policyChanged(current)
+            onStateChanged?()
         }
     }
 
     /// Phase 6 answers a pending Wake.
     func pendingWake(_ json: [String: Any]?, consent: Preferences.TrackingConsent) {}
 
-    /// Phase 6 follows the family live session.
-    func uploadReplied(cookie: String, live: LiveReply) {}
+    /// A server that reports `family_live` also takes position-less check-ins. Phase 6 follows the
+    /// session itself.
+    func uploadReplied(cookie: String, live: LiveReply) {
+        guard sessionStore.sessionToken == cookie else { return }
+        if live.hasFamilyKey { checkInAccepted() }
+    }
 }

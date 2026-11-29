@@ -1,7 +1,10 @@
+import UIKit
 import WebKit
 
 /// What the bridges need from the screen that shows the web view.
 protocol WebPageHost: AnyObject {
+    /// The screen to present the sharing disclosure on, when nothing else is presented.
+    var presenter: UIViewController? { get }
     /// The site page on screen, or nil when another page or the offline screen shows.
     var trustedPage: URL? { get }
     /// Changes with every page load; replies for an earlier page are dropped.

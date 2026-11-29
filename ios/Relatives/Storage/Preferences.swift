@@ -17,6 +17,11 @@ final class Preferences {
         static let trackingCookieHash = "tracking_cookie_hash"
         static let trackingScope = "tracking_scope"
         static let trackingClock = "tracking_clock"
+        static let goodFix = "tracking_good"
+        static let goodScope = "tracking_good_scope"
+        static let checkInScope = "tracking_checkin_scope"
+        static let checkIn = "tracking_checkin"
+        static let checkInRefusedAt = "tracking_checkin_refused_at"
     }
 
     /// Consent to share location, bound to one sign-in (Android `TrackingConsent`).
@@ -128,6 +133,9 @@ final class Preferences {
         return true
     }
 
+    /// The scope of the last consent, whichever sign-in gave it; used to discard its queue.
+    var storedTrackingScope: String? { defaults.string(forKey: Key.trackingScope) }
+
     /// Withdraws consent (Android `disableTracking`).
     func disableTracking() {
         defaults.set(false, forKey: Key.trackingEnabled)
@@ -163,6 +171,37 @@ final class Preferences {
         guard let values = defaults.array(forKey: Key.trackingClock) as? [NSNumber], values.count == 3,
               abs(values[2].int64Value - currentBootAtMs) < 120_000 else { return nil }
         return TrackingClock.Anchor(epochMs: values[0].int64Value, monotonicMs: values[1].int64Value)
+    }
+
+    /// The last good position for a consent scope, kept across restarts (Android `rememberGood`).
+    func saveGoodFix(_ fix: TrackingMotion.GoodFix, scope: String) {
+        defaults.set([fix.lat, fix.lng, fix.accuracyM, Double(fix.capturedAtMs)], forKey: Key.goodFix)
+        defaults.set(scope, forKey: Key.goodScope)
+    }
+
+    func goodFix(scope: String) -> TrackingMotion.GoodFix? {
+        guard defaults.string(forKey: Key.goodScope) == scope,
+              let values = defaults.array(forKey: Key.goodFix) as? [Double], values.count == 4 else { return nil }
+        return TrackingMotion.GoodFix(lat: values[0], lng: values[1], accuracyM: values[2], capturedAtMs: Int64(values[3]))
+    }
+
+    /// Whether the server takes position-less check-ins, per consent scope (Android `loadCheckInSupport`).
+    func checkInSupport(scope: String) -> (accepts: Bool, refusedAtMs: Int64) {
+        guard defaults.string(forKey: Key.checkInScope) == scope else { return (false, 0) }
+        return (defaults.bool(forKey: Key.checkIn), Int64(defaults.double(forKey: Key.checkInRefusedAt)))
+    }
+
+    func saveCheckInSupport(scope: String, accepts: Bool, refusedAtMs: Int64) {
+        defaults.set(scope, forKey: Key.checkInScope)
+        defaults.set(accepts, forKey: Key.checkIn)
+        defaults.set(Double(refusedAtMs), forKey: Key.checkInRefusedAt)
+    }
+
+    /// The engine's saved state, cleared when sharing stops (Android clears `STATE_PREFS`).
+    func clearTrackingState() {
+        for key in [Key.goodFix, Key.goodScope, Key.checkInScope, Key.checkIn, Key.checkInRefusedAt] {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     /// Everything bound to one sign-in. The session cookie itself lives in `SessionStore`.

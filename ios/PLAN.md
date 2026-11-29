@@ -276,11 +276,13 @@ Step 5b — queue and upload — **code in place**
 - The "debug button" is a shake menu in debug builds (`Tracking/TrackingDebugMenu.swift`): shake the phone on any page (simulator: Device → Shake)
 - Done when: a hand-made fix queued from the shake menu appears on the family map, and a second upload of the same row comes back `duplicate` (test checklist, "Step 5b").
 
-Step 5c — sharing in the foreground
+Step 5c — sharing in the foreground — **code in place**
 - `Tracking/`: `LocationProvider`, full `PermissionGate`, `BatteryMonitor`, the engine's idle/moving/driving modes
 - Bridge: real `start`, `stop`, `state`, `refresh_device`, `tracking_health`, `refresh_tracking_policy`
 - `Info.plist`: the two location strings and the motion string
 - Done when: with the app open, a simulated drive draws on another member's map and **Stop sharing** stops it at once.
+- As built: the engine (`TrackingEngine`) is the Android service's foreground logic: per-state stream settings, the movement, driving and interval gates, the first-fix rule, urgent sends, the routine drain with back-off, check-ins (a one-minute timer stands in for Android's alarm), the zone window near family zones (zones downloaded from `monitor_regions.php`), **Refresh** for this phone, policy changes and sign-out. Sharing that is on resumes at launch and on return to the app. The 5b shake menu is gone.
+- Not yet: the background (5d) and Wake/live (6). Until Phase 6 the phone registers `wake_capability: "paused"`, so the server does not count on it for a Wake; it still shares and checks in normally.
 
 Step 5d — the background
 - Signing & Capabilities → Background Modes → **Location updates** and **Background fetch**
