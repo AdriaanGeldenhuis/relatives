@@ -13,6 +13,18 @@ final class Preferences {
         static let fcmRegistration = "fcm_registration"
         static let fcmRegisteredAt = "fcm_registered_at"
         static let notificationPrompted = "notification_prompted"
+        static let trackingEnabled = "tracking_enabled"
+        static let trackingCookieHash = "tracking_cookie_hash"
+        static let trackingScope = "tracking_scope"
+        static let trackingClock = "tracking_clock"
+    }
+
+    /// Consent to share location, bound to one sign-in (Android `TrackingConsent`).
+    struct TrackingConsent: Equatable {
+        /// A new id each time sharing is switched on; every queued fix carries it.
+        let scope: String
+        /// The session the consent was given under.
+        let sessionCookie: String
     }
 
     /// An identical registration younger than this is not sent again (Android: 24 hours).
@@ -90,6 +102,67 @@ final class Preferences {
     /// part says whether this phone can join family live sessions.
     static func registrationFingerprint(cookie: String, token: String, capability: String, familyLive: Bool) -> String {
         Fingerprint.of("\(cookie):\(token):\(capability):\(familyLive ? "family-live" : "no-family-live")")
+    }
+
+    // MARK: Location sharing
+
+    /// The consent in force for `cookie`, or nil (Android `trackingConsent`). Consent given under
+    /// another sign-in does not count.
+    func trackingConsent(cookie: String?) -> TrackingConsent? {
+        guard let cookie, defaults.bool(forKey: Key.trackingEnabled),
+              let scope = defaults.string(forKey: Key.trackingScope),
+              defaults.string(forKey: Key.trackingCookieHash) == Fingerprint.of(cookie) else { return nil }
+        return TrackingConsent(scope: scope, sessionCookie: cookie)
+    }
+
+    /// Records consent for `cookie`, keeping the scope when consent already stands
+    /// (Android `enableTracking`). False without a sign-in.
+    @discardableResult
+    func enableTracking(cookie: String?) -> Bool {
+        guard let cookie, !cookie.isEmpty else { return false }
+        if trackingConsent(cookie: cookie) == nil {
+            defaults.set(true, forKey: Key.trackingEnabled)
+            defaults.set(Fingerprint.of(cookie), forKey: Key.trackingCookieHash)
+            defaults.set(UUID().uuidString.lowercased(), forKey: Key.trackingScope)
+        }
+        return true
+    }
+
+    /// Withdraws consent (Android `disableTracking`).
+    func disableTracking() {
+        defaults.set(false, forKey: Key.trackingEnabled)
+        defaults.removeObject(forKey: Key.trackingCookieHash)
+        defaults.removeObject(forKey: Key.trackingScope)
+    }
+
+    /// Saves the server's policy for this sign-in (Android `saveTrackingPolicy`).
+    func saveTrackingPolicy(cookie: String, json: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(json),
+              let data = try? JSONSerialization.data(withJSONObject: json),
+              let text = String(data: data, encoding: .utf8) else { return }
+        defaults.set(text, forKey: Key.trackingPolicy)
+        defaults.set(Fingerprint.of(cookie), forKey: Key.policyCookie)
+    }
+
+    /// The saved policy for `cookie`, or the defaults (Android `trackingPolicy`).
+    func trackingPolicy(cookie: String?) -> TrackingPolicy {
+        guard let cookie, defaults.string(forKey: Key.policyCookie) == Fingerprint.of(cookie),
+              let text = defaults.string(forKey: Key.trackingPolicy),
+              let json = JSONValues.object(from: Data(text.utf8)) else { return TrackingPolicy() }
+        return TrackingPolicy.from(json)
+    }
+
+    /// The clock anchor with the boot it belongs to (`wall − monotonic` when it was saved).
+    func saveClockAnchor(_ anchor: TrackingClock.Anchor, bootAtMs: Int64) {
+        defaults.set([anchor.epochMs, anchor.monotonicMs, bootAtMs].map { NSNumber(value: $0) }, forKey: Key.trackingClock)
+    }
+
+    /// The saved anchor when it was saved in this boot: the boot moments agree within two minutes
+    /// (Android compares boot counts; iOS has none, so the boot moment stands in for it).
+    func clockAnchor(currentBootAtMs: Int64) -> TrackingClock.Anchor? {
+        guard let values = defaults.array(forKey: Key.trackingClock) as? [NSNumber], values.count == 3,
+              abs(values[2].int64Value - currentBootAtMs) < 120_000 else { return nil }
+        return TrackingClock.Anchor(epochMs: values[0].int64Value, monotonicMs: values[1].int64Value)
     }
 
     /// Everything bound to one sign-in. The session cookie itself lives in `SessionStore`.

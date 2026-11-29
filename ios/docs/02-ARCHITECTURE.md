@@ -113,6 +113,7 @@ ios/
 │   │   ├── FamilyWake.swift                                                                 FamilyWake.kt
 │   │   ├── FamilyBoundaryMonitor.swift    zones, 20-condition budget (CLMonitor)            FamilyBoundaryMonitor.kt, GeofenceReceiver.kt
 │   │   ├── LocationQueue.swift            SQLite queue                                      data/*.kt
+│   │   ├── TrackingDebugMenu.swift        shake menu for the 5b upload check (debug only; removed in 5c)
 │   │   ├── LocationUploader.swift         batch.php, receipts, check-in                     LocationUploadWorker.kt
 │   │   ├── TrackingTransport.swift        tracking API calls                                TrackingTransport.kt
 │   │   ├── TrackingStore.swift            family cache for the bridge                       TrackingStore.kt

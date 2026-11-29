@@ -270,9 +270,11 @@ Step 5a — rules (no device needed) — **done**
 - Done when: Product → Test is green (the GitHub build runs the same tests).
 - iOS differences: capture times are milliseconds on `CLOCK_MONOTONIC` instead of Android's nanoseconds, "none yet" is `nil` instead of `Long.MIN_VALUE`, and the zone signature takes a boot identifier instead of Android's boot count.
 
-Step 5b — queue and upload
-- `Tracking/`: `LocationQueue`, `TrackingTransport`, `LocationUploader`
-- Done when: a hand-made fix queued from a temporary debug button appears on the family map, and a second upload of the same row comes back `duplicate`.
+Step 5b — queue and upload — **code in place**
+- `Tracking/`: `LocationQueue` (SQLite, the Android table and queries), `TrackingTransport`, `LocationUploader` (the one sender: receipts, policy, clock, 401/403/`tracking_disabled`, check-in)
+- `Preferences`: tracking consent bound to the sign-in, the saved policy, the clock anchor; `TrackingEngine` applies the server's answers
+- The "debug button" is a shake menu in debug builds (`Tracking/TrackingDebugMenu.swift`): shake the phone on any page (simulator: Device → Shake)
+- Done when: a hand-made fix queued from the shake menu appears on the family map, and a second upload of the same row comes back `duplicate` (test checklist, "Step 5b").
 
 Step 5c — sharing in the foreground
 - `Tracking/`: `LocationProvider`, full `PermissionGate`, `BatteryMonitor`, the engine's idle/moving/driving modes

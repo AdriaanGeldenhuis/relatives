@@ -114,6 +114,14 @@ Firebase.
 
 ## Phase 5 — Location sharing
 
+Step 5b — queue and upload (debug build from Xcode, server group C deployed, location sharing on
+for the account in Profile → Privacy)
+- [ ] Shake the phone → **Queue my location and send it**: the answer reads "stored", and the pin appears on another member's map at this phone's position
+- [ ] **Send the same fix again**: the answer reads "duplicate"; the map does not change
+- [ ] Location sharing off for the account in Profile → Privacy, then the same test: "Blocked"; test consent is withdrawn
+- [ ] **Stop test sharing**: the menu shows test consent off and nothing queued
+- [ ] Aeroplane mode, queue a fix (the answer is a retry), aeroplane mode off, **Queue my location and send it** again: both rows reach the server
+
 Permissions
 - [ ] **Enable live location** shows the disclosure before any system prompt
 - [ ] **Not Now** on the disclosure: no prompt, sharing stays off

@@ -8,9 +8,24 @@ final class AppServices {
     let sessionStore = SessionStore()
     let reachability = Reachability()
     let trackingStore = TrackingStore()
+    let clock = TrackingClock()
     private(set) lazy var client = PinnedSessionClient(sessionStore: sessionStore)
     private(set) lazy var permissionGate = PermissionGate()
-    private(set) lazy var tracking = TrackingEngine(sessionStore: sessionStore, permissions: permissionGate)
+    private(set) lazy var locationQueue = LocationQueue()
+    private(set) lazy var transport = TrackingTransport(client: client)
+    private(set) lazy var tracking: TrackingEngine = {
+        let engine = TrackingEngine(sessionStore: sessionStore, permissions: permissionGate, preferences: preferences,
+                                    clock: clock, queue: locationQueue)
+        engine.onRegistrationChanged = { [unowned self] in self.push.registrationChanged() }
+        return engine
+    }()
+    private(set) lazy var uploader: LocationUploader = {
+        let uploader = LocationUploader(queue: locationQueue, transport: transport, preferences: preferences,
+                                        sessionStore: sessionStore, clock: clock,
+                                        hasLocationPermission: { [unowned self] in self.permissionGate.hasForegroundLocation })
+        uploader.handler = tracking
+        return uploader
+    }()
     private(set) lazy var receipts = PushReceipts(client: client, sessionStore: sessionStore)
     private(set) lazy var push = PushManager(preferences: preferences, sessionStore: sessionStore,
                                              client: client, tracking: tracking)

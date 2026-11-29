@@ -47,6 +47,23 @@ final class WebViewController: UIViewController {
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
+    #if DEBUG
+    /// Step 5b check: shake the phone for the location upload test (debug builds only).
+    private lazy var debugMenu = TrackingDebugMenu(services: services, presenter: self)
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        guard motion == .motionShake else { return super.motionEnded(motion, with: event) }
+        debugMenu.show()
+    }
+    #endif
+
     // MARK: Lifecycle
 
     override func viewDidLoad() {

@@ -1,8 +1,9 @@
 # Relatives for iPhone
 
 This folder holds the iOS app and its plan. Phases 1 (the web shell), 2 (the page bridge) and 4
-(push notifications) are in place, and step 5a (the location sharing rules) of Phase 5; Phase 3 is
-the TestFlight upload you do in Xcode. See
+(push notifications) are in place, and steps 5a (the location sharing rules) and 5b (the upload
+queue; check it with the shake menu in a debug build) of Phase 5; Phase 3 is the TestFlight upload
+you do in Xcode. See
 [PLAN.md](PLAN.md) for the phases still to come.
 
 | File | What it is |
@@ -52,8 +53,9 @@ ios/
 │   ├── Web/                    the web view screen, navigation rules, cookie sync, downloads,
 │   │                           status bar colour, offline screen
 │   ├── Bridge/                 window.RelativesNative / window.TrackingBridge, page location
-│   ├── Tracking/               sharing rules (policy, motion, clock, live lease, zones), permission
-│   │                           gate, family cache, sharing engine (stub until Phase 5c)
+│   ├── Tracking/               sharing rules (policy, motion, clock, live lease, zones), upload
+│   │                           queue and sender, permission gate, family cache, sharing engine
+│   │                           (collects nothing until Phase 5c)
 │   ├── Push/                   Firebase registration, alert rules, taps and Mark as read,
 │   │                           receipts, notification permission
 │   ├── Storage/                Keychain (session, installation id), preferences, fingerprint
