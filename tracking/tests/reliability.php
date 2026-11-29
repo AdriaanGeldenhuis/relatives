@@ -72,9 +72,10 @@ $otherSession = account($db, 2, 'fixture-recipient-other-session');
 $deviceId = TrackingWake::newId();
 $secondDevice = TrackingWake::newId();
 $token = $db->prepare("INSERT INTO fcm_tokens (user_id, token, device_type, installation_id, wake_capability, wake_session_hash)
-    VALUES (2, ?, 'android', ?, 'silent_ready', ?)");
-$token->execute(['token-first', $deviceId, $recipient->sessionHash()]);
-$token->execute(['token-second', $secondDevice, $otherSession->sessionHash()]);
+    VALUES (2, ?, ?, ?, 'silent_ready', ?)");
+$token->execute(['token-first', 'android', $deviceId, $recipient->sessionHash()]);
+// The member's second phone is an iPhone: every rule below must treat it as it treats the Android phone.
+$token->execute(['token-second', 'ios', $secondDevice, $otherSession->sessionHash()]);
 
 $cache = new TrackingCache(Cache::getInstance());
 $ingest = new LocationIngest($db, $cache);
@@ -233,7 +234,7 @@ echo "Tracking reliability integration checks passed.\n";
 
 $policy = TrackingPolicy::native($defaults, true);
 check(TrackingPolicy::locationQuality($db) && TrackingPolicy::geofenceEvidence($db), 'Additive evidence migration is available');
-$token->execute(['old-build', TrackingWake::newId(), $otherSession->sessionHash()]);
+$token->execute(['old-build', 'android', TrackingWake::newId(), $otherSession->sessionHash()]);
 $db->exec("UPDATE fcm_tokens SET wake_capability = 'ready' WHERE token = 'old-build'");
 check(count($wake->devices($sender, false, false, $policy)) === 2, 'Older notice-generating builds are never targeted');
 
@@ -256,7 +257,7 @@ $fallback = LocationQuality::visible($underLock, $start + 91000);
 check((float) $fallback['accuracy_m'] === 700.0 && (int) $fallback['recorded_ms'] === $coarse['recorded_at_ms'],
     'When the reliable fix ages out, the next approximate area retains its real capture time');
 $result = $ingest->process($otherSession, [['client_event_id' => 'spare-phone', 'recorded_at_ms' => $start + 2000,
-    'device_id' => $secondDevice, 'lat' => -26.004] + $fix]);
+    'device_id' => $secondDevice, 'lat' => -26.004, 'platform' => 'ios'] + $fix]);
 check($result['results'][0]['selection'] === 'secondary_device', 'A spare phone cannot steal a moving member pin');
 
 $wave = $wake->admit($sender, TrackingWake::newId(), $wake->devices($sender, false, false, $policy))['request_id'];
@@ -350,7 +351,7 @@ $moment = Time::nowMs();
 $step = static fn(SiteContext $who, array $fix) => $ingest->process($who, [$fix])['results'][0]['selection'];
 check($step($recipient, ['client_event_id' => 'owner-still', 'recorded_at_ms' => $moment - 120000, 'speed_mps' => 0] + $androidFix)
     === 'advance', 'A still phone holds the pin');
-$elsewhere = ['device_id' => $secondDevice, 'lat' => -26.199, 'speed_mps' => 1.4] + $androidFix;
+$elsewhere = ['device_id' => $secondDevice, 'lat' => -26.199, 'speed_mps' => 1.4, 'platform' => 'ios'] + $androidFix;
 check($step($otherSession, ['client_event_id' => 'carried-1', 'recorded_at_ms' => $moment - 60000] + $elsewhere) === 'secondary_device',
     "One moving reading from a member's other phone does not take the pin");
 check($step($otherSession, ['client_event_id' => 'carried-2', 'recorded_at_ms' => $moment - 30000, 'lat' => -26.1985] + $elsewhere)

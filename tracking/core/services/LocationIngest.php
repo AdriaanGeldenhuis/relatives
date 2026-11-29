@@ -63,7 +63,7 @@ final class LocationIngest
             $motion = new MotionGate((float) $settings['speed_threshold_mps'], (float) $settings['distance_threshold_m']);
             $previous = null;
             foreach ($pending as $index => $fix) {
-                if ($fix['platform'] === 'android' && TrackingWake::isId($fix['device_id'])) {
+                if (LocationQuality::native($fix['platform']) && TrackingWake::isId($fix['device_id'])) {
                     $wakeDevice = $fix['device_id'];
                 }
                 $key = $receipts && $fix['device_id'] !== null && $fix['client_event_id'] !== null

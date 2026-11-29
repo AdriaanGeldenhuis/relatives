@@ -53,7 +53,7 @@ final class FamilyLive
             FROM fcm_tokens f JOIN users u ON u.id = f.user_id
             JOIN sessions s ON s.user_id = u.id AND s.session_token = f.wake_session_hash AND s.expires_at > NOW()
             WHERE u.family_id = ? AND u.status = 'active' AND u.location_sharing = 1
-              AND f.device_type = 'android' AND f.installation_id IS NOT NULL AND f.wake_capability = 'silent_ready'
+              AND f.device_type IN ('android', 'ios') AND f.installation_id IS NOT NULL AND f.wake_capability = 'silent_ready'
               AND CASE WHEN JSON_VALID(f.device_info) THEN JSON_UNQUOTE(JSON_EXTRACT(f.device_info, '$.family_live')) END = 'true'");
         $stmt->execute([$ctx->familyId]);
         return $stmt->fetchAll();

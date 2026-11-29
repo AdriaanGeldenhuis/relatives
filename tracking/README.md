@@ -125,8 +125,10 @@ Native apps use the same session-based authentication as the web app:
 | `recorded_at` | string | No | ISO 8601 timestamp (defaults to now) |
 | `device_id` | string | No | Unique device identifier |
 | `consent_scope` | UUID | No | A new ID each time this installation explicitly starts sharing |
-| `platform` | string | No | "ios" or "android" |
+| `platform` | string | No | "ios" or "android". Both count as native phones: they can pick up a pending Wake from an upload, take the map pin over from a browser tab, and take it over from a member's other phone that stands still |
 | `app_version` | string | No | App version string |
+
+The iPhone app registers its push token with `device_type: "ios"` and the same `installation_id`, `wake_capability` and `device_info.family_live` fields as Android, so Wake and family live sessions treat both platforms alike. Silent pushes to iPhones are rationed (see Location and Wake acknowledgements).
 
 ### Android schedule
 
@@ -136,7 +138,7 @@ Fetch `data.tracking_policy` from `session_status.php` on activation and reconne
 
 Apply migrations 005 and 006 before enabling the map and phone protocol. The deploy workflow applies both through `maintenance/release-check.php`.
 
-A visible map renews its viewer lease every 30 seconds. Each viewer lease lasts 75 seconds. The first viewer starts one session for the family and sends one start push to each eligible Android installation. When the last viewer leaves, the session stays joinable for a 30-second grace, so a quick app switch does not end it. While a viewer stays, the server invites phones that have not checked in again: 30 seconds after an unanswered first invitation, then every 90 seconds for a phone that was live in the last 5 minutes, every 3 minutes otherwise, and every 5 minutes for a phone that must be opened first.
+A visible map renews its viewer lease every 30 seconds. Each viewer lease lasts 75 seconds. The first viewer starts one session for the family and sends one start push to each eligible Android or iPhone installation. When the last viewer leaves, the session stays joinable for a 30-second grace, so a quick app switch does not end it. While a viewer stays, the server invites phones that have not checked in again: 30 seconds after an unanswered first invitation, then every 90 seconds for a phone that was live in the last 5 minutes, every 3 minutes otherwise, and every 5 minutes for a phone that must be opened first.
 
 Every lease carries `id`, `remaining_ms`, `pulse_ms` (30000) and `sample_ms` (5000 by default, `TRACKING_LIVE_SAMPLE_MS`). Every accepted `batch.php` reply carries `family_live`: the family's active lease plus `joinable` and `server_time_ms`, or null when no session is running. `joinable` is false during the leave grace. Set `TRACKING_FAMILY_LIVE_REPLY=0` to leave it out.
 
