@@ -82,14 +82,18 @@ class RelativesFirebaseService : FirebaseMessagingService() {
         val id = data["session_id"]?.takeIf(LIVE_ID::matches) ?: return
         val expiry = data["expires_at_ms"]?.toLongOrNull() ?: return
         if (data["installation_id"] != prefs.deviceUuid || prefs.trackingConsent() == null) return
+        // A lowered priority means Android will not let this push start the service in the background.
+        Log.i(TAG, "Live start push priority=${message.priority} original=${message.originalPriority}")
         if (TrackingService.wakeCapability(this) != "silent_ready") return
-        val remaining = (expiry - TrackingClock.now()).coerceIn(0, 75_000)
-        if (remaining == 0L) return
+        // The session id is enough: the first upload reply confirms or ends the short provisional lease,
+        // so a phone whose clock disagrees with the server's expiry still joins.
         val running = TrackingService.isRunning
-        val starting = TrackingService.joinFamilyLive(this, message.priority == RemoteMessage.PRIORITY_HIGH)
+        val starting = TrackingService.joinFamilyLive(this, message.priority == RemoteMessage.PRIORITY_HIGH, id)
         if (starting && running) return
 
-        if (!starting) WakeReceiptWorker.enqueue(this, id, "open_required", expiry, live = true)
+        if (!starting) {
+            WakeReceiptWorker.enqueue(this, id, "open_required", maxOf(expiry, TrackingClock.now() + 60_000), live = true)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -108,7 +112,7 @@ class RelativesFirebaseService : FirebaseMessagingService() {
             .setContentIntent(action)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
-            .setTimeoutAfter(remaining)
+            .setTimeoutAfter(5 * 60_000L)
             .build()
         runCatching { NotificationManagerCompat.from(this).notify(TrackingService.LIVE_JOIN_NOTIFICATION_ID, notification) }
     }

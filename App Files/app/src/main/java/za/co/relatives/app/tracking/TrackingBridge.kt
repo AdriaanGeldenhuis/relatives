@@ -68,6 +68,8 @@ internal class TrackingBridge(private val activity: MainActivity) {
             }
             "refresh_device" -> activity.wakeAllDevices()
             "join_live_tracking" -> TrackingService.joinFamilyLive(activity)
+            "keep_screen_on" -> activity.setTrackingScreenOn(true)
+            "keep_screen_off" -> activity.setTrackingScreenOn(false)
             "web_family_polling" -> activity.claimFamilyPolling()
             "refresh_tracking_policy" -> activity.refreshVisibleTrackingPolicy()
             "map_visible" -> {

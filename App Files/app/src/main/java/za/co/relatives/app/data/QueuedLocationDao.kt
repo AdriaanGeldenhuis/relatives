@@ -17,6 +17,10 @@ interface QueuedLocationDao {
     @Query("SELECT * FROM queued_locations WHERE consent_scope = :scope AND sent = 0 ORDER BY priority DESC, timestamp ASC LIMIT :limit")
     suspend fun getUnsent(scope: String, limit: Int = 100): List<QueuedLocationEntity>
 
+    /** The most recently queued unsent row (insertion order, independent of the clock). */
+    @Query("SELECT * FROM queued_locations WHERE consent_scope = :scope AND sent = 0 ORDER BY rowid DESC LIMIT 1")
+    suspend fun getNewestUnsent(scope: String): QueuedLocationEntity?
+
     @Query("SELECT * FROM queued_locations WHERE consent_scope = :scope AND client_event_id = :id AND sent = 0")
     suspend fun getUnsentById(scope: String, id: String): QueuedLocationEntity?
 

@@ -43,6 +43,8 @@ class LocationUploadWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val prefs = PreferencesManager(applicationContext)
         val consent = prefs.trackingConsent() ?: return Result.success()
+        // While live, the service sends every row itself, newest first.
+        if (TrackingService.liveActive) return Result.success()
         val store = TrackingStore(applicationContext)
         store.expireOlderThan(TrackingClock.now() - 7L * 24 * 60 * 60 * 1000)
         repeat(3) {
@@ -58,27 +60,45 @@ class LocationUploadWorker(context: Context, params: WorkerParameters) : Corouti
 
 internal enum class UploadResult { EMPTY, SENT, BLOCKED, RETRY }
 
+/** Which queued rows one upload carries. */
+internal sealed class UploadMode {
+    /** Urgent rows first, then oldest first. */
+    data class All(val limit: Int = 100) : UploadMode()
+    data class ById(val id: String) : UploadMode()
+    /** The most recently queued row alone. */
+    object Newest : UploadMode()
+}
+
+/** [live] is present only when the server answered successfully. */
+internal data class UploadOutcome(val result: UploadResult, val live: LiveReply? = null)
+
 /** One sender for the foreground fast path and WorkManager's durable drain. */
 internal object LocationUploader {
     private val gate = Mutex()
     private val gson = Gson()
 
-    suspend fun send(
-        context: Context, consent: PreferencesManager.TrackingConsent, urgentId: String? = null,
-        liveSessionId: String? = null, onLiveLease: (JsonObject?) -> Unit = {},
-    ): UploadResult =
+    suspend fun send(context: Context, consent: PreferencesManager.TrackingConsent, urgentId: String? = null): UploadResult =
+        upload(context, consent, if (urgentId == null) UploadMode.All() else UploadMode.ById(urgentId)).result
+
+    suspend fun upload(
+        context: Context, consent: PreferencesManager.TrackingConsent, mode: UploadMode = UploadMode.All(),
+        liveSessionId: String? = null, timeoutSeconds: Long = 8,
+    ): UploadOutcome =
         gate.withLock {
             val prefs = PreferencesManager(context)
             if (prefs.trackingConsent()?.scope != consent.scope || !prefs.trackingPolicy().canCollect ||
                 !TrackingService.hasLocationPermission(context) || !TrackingService.canShowTrackingNotification(context)
-            ) return@withLock UploadResult.BLOCKED
+            ) return@withLock UploadOutcome(UploadResult.BLOCKED)
 
             val store = TrackingStore(context)
             store.expireWake(TrackingClock.now())
-            val fixes = if (urgentId == null) store.getUnsentLocations(consent.scope)
-                else listOfNotNull(store.getUnsentLocation(consent.scope, urgentId))
-            if (fixes.isEmpty() && liveSessionId == null) return@withLock UploadResult.EMPTY
-            if (prefs.trackingConsent()?.scope != consent.scope) return@withLock UploadResult.BLOCKED
+            val fixes = when (mode) {
+                is UploadMode.All -> store.getUnsentLocations(consent.scope, mode.limit)
+                is UploadMode.ById -> listOfNotNull(store.getUnsentLocation(consent.scope, mode.id))
+                UploadMode.Newest -> listOfNotNull(store.newestUnsent(consent.scope))
+            }
+            if (fixes.isEmpty() && liveSessionId == null) return@withLock UploadOutcome(UploadResult.EMPTY)
+            if (prefs.trackingConsent()?.scope != consent.scope) return@withLock UploadOutcome(UploadResult.BLOCKED)
 
             try {
                 val body = payload(fixes, prefs.deviceUuid)
@@ -86,29 +106,26 @@ internal object LocationUploader {
                     addProperty("session_id", liveSessionId)
                     addProperty("device_id", prefs.deviceUuid)
                 })
-                val reply = TrackingTransport(context).call("batch.php", consent.sessionCookie, body)
-                if (prefs.trackingConsent()?.scope != consent.scope) return@withLock UploadResult.BLOCKED
+                val reply = TrackingTransport(context, timeoutSeconds).call("batch.php", consent.sessionCookie, body)
+                if (prefs.trackingConsent()?.scope != consent.scope) return@withLock UploadOutcome(UploadResult.BLOCKED)
                 when {
                     reply.code == 401 -> {
                         TrackingService.signInRequired(context)
-                        UploadResult.BLOCKED
+                        UploadOutcome(UploadResult.BLOCKED)
                     }
                     reply.code == 403 && reply.error == "location_sharing_disabled" -> {
                         TrackingService.accountSharingDisabled(context, consent.sessionCookie)
-                        UploadResult.BLOCKED
+                        UploadOutcome(UploadResult.BLOCKED)
                     }
                     reply.success && reply.body?.text("message") == "tracking_disabled" -> {
                         TrackingService.applyServerPolicy(context, consent.sessionCookie, JsonObject().apply {
                             addProperty("mode", 0)
                         })
-                        UploadResult.BLOCKED
+                        UploadOutcome(UploadResult.BLOCKED)
                     }
                     reply.success -> {
                         val settings = reply.data?.getAsJsonObject("server_settings")
-                        if (settings != null) TrackingService.applyServerPolicy(context, consent.sessionCookie, settings)
-                        if (liveSessionId != null) {
-                            onLiveLease(reply.data?.get("live_session")?.takeIf { it.isJsonObject }?.asJsonObject)
-                        }
+                        if (settings != null) TrackingService.applyServerPolicy(context, consent.sessionCookie, settings, reply)
                         FamilyWake.pending(context, consent, reply.data?.get("pending_wake")
                             ?.takeIf { it.isJsonObject }?.asJsonObject)
                         val results = reply.data?.getAsJsonArray("results")
@@ -120,20 +137,33 @@ internal object LocationUploader {
                             store.markSent(id)
                         }
                         store.cleanupSent()
-                        if (acknowledged.size == fixes.size) UploadResult.SENT else UploadResult.RETRY
+                        // Receipts are stored before the service acts on the session report.
+                        val live = liveReply(reply, liveSessionId)
+                        TrackingService.onUploadReply(context, consent.sessionCookie, live)
+                        UploadOutcome(if (acknowledged.size == fixes.size) UploadResult.SENT else UploadResult.RETRY, live)
                     }
                     else -> {
                         Log.w("TrackingUpload", "Location upload HTTP ${reply.code}")
-                        UploadResult.RETRY
+                        UploadOutcome(UploadResult.RETRY)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 Log.w("TrackingUpload", "Location transport unavailable")
-                UploadResult.RETRY
+                UploadOutcome(UploadResult.RETRY)
             }
         }
+
+    /** A family_live that is present but unreadable counts as not reported, never as "no session". */
+    private fun liveReply(reply: TrackingTransport.Reply, pulsedId: String?): LiveReply {
+        val data = reply.data
+        val element = data?.get("family_live")
+        val family = element?.takeIf { it.isJsonObject }?.asJsonObject?.let(LeaseInfo::from)
+        val reported = element != null && (element.isJsonNull || family != null)
+        val pulse = data?.get("live_session")?.takeIf { it.isJsonObject }?.asJsonObject?.let(LeaseInfo::from)
+        return LiveReply(reply.sentAt, reported, family, pulsedId, pulse)
+    }
 
     private fun payload(fixes: List<QueuedLocationEntity>, deviceId: String): JsonObject {
         val utc = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {

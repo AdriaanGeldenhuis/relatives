@@ -134,6 +134,8 @@ class TrackingStore(context: Context) {
 
     suspend fun getUnsentLocation(scope: String, id: String) = dao.getUnsentById(scope, id)
 
+    suspend fun newestUnsent(scope: String) = dao.getNewestUnsent(scope)
+
     suspend fun expireWake(now: Long) = dao.deleteExpiredWake(now)
 
     suspend fun markSent(id: String) = dao.markSent(id)

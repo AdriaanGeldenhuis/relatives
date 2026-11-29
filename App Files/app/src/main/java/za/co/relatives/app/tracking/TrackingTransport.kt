@@ -1,6 +1,7 @@
 package za.co.relatives.app.tracking
 
 import android.content.Context
+import android.os.SystemClock
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
@@ -12,14 +13,15 @@ import za.co.relatives.app.network.NetworkClient
 import za.co.relatives.app.network.readTextResponse
 import java.util.concurrent.TimeUnit
 
-internal class TrackingTransport(context: Context) {
+internal class TrackingTransport(context: Context, timeoutSeconds: Long = 8) {
     private val http = NetworkClient.getInstance(context).newBuilder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false)
-        .callTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
         .build()
 
-    data class Reply(val code: Int, val body: JsonObject?) {
+    /** [sentAt] and [receivedAt] are elapsed-realtime marks around the request, for the clock. */
+    data class Reply(val code: Int, val body: JsonObject?, val sentAt: Long = 0L, val receivedAt: Long = 0L) {
         val data: JsonObject? get() = body?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
         val error: String? get() = body?.text("error")
         val success: Boolean get() = code in 200..299 && body?.flag("success") == true
@@ -30,13 +32,15 @@ internal class TrackingTransport(context: Context) {
             .header("Cookie", "RELATIVES_SESSION=$cookie")
             .header("Accept", "application/json")
         if (body != null) request.post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+        val sentAt = SystemClock.elapsedRealtime()
         val (code, text) = http.newCall(request.build()).readTextResponse()
+        val receivedAt = SystemClock.elapsedRealtime()
         val json = try {
             text?.let { JsonParser.parseString(it).takeIf { root -> root.isJsonObject }?.asJsonObject }
         } catch (_: RuntimeException) {
             null
         }
-        return Reply(code, json)
+        return Reply(code, json, sentAt, receivedAt)
     }
 
     suspend fun policy(cookie: String): Reply? = read("session_status.php", cookie)

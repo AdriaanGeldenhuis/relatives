@@ -103,6 +103,11 @@ class PreferencesManager(context: Context) {
         prefs.getString(KEY_FCM_REGISTRATION, null) == fingerprint("$cookie:$token:$capability:family-live") &&
             System.currentTimeMillis() - prefs.getLong(KEY_FCM_REGISTERED_AT, 0) in 0L..86_400_000L
 
+    /** Make the next registration attempt send the push token again. */
+    internal fun forgetPushRegistration() {
+        prefs.edit().remove(KEY_FCM_REGISTRATION).remove(KEY_FCM_REGISTERED_AT).apply()
+    }
+
     internal fun recordRegistration(cookie: String, token: String, capability: String) {
         if (sessionToken == cookie && fcmToken == token) {
             prefs.edit().putString(KEY_FCM_REGISTRATION, fingerprint("$cookie:$token:$capability:family-live"))

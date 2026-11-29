@@ -83,6 +83,7 @@
         wakeAllDevices: function () { send('refresh_device'); },
         refreshMyLocation: function () { send('refresh_device'); },
         joinLiveTracking: function () { send('join_live_tracking'); },
+        setKeepScreenOn: function (on) { send(on ? 'keep_screen_on' : 'keep_screen_off'); },
         hasRemoteWake: function () { return snapshot.remoteWake; },
         claimFamilyPolling: function () { send('web_family_polling'); },
         requestTrackingHealth: function () { send('tracking_health'); },

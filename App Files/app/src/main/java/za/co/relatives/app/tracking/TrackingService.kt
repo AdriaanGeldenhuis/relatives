@@ -18,12 +18,14 @@ import android.hardware.SensorManager
 import android.hardware.TriggerEvent
 import android.hardware.TriggerEventListener
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.PowerManager
@@ -79,10 +81,12 @@ import za.co.relatives.app.utils.PreferencesManager
  *     starting a foreground service throws on Android 12+. The companion
  *     helpers swallow those exceptions — a missed wake beats a dead app.
  *
- * Battery model: no wakelock. The fused location provider wakes us via
- * callbacks; between fixes the CPU is allowed to sleep. IDLE mode uses a
- * geofence + activity recognition to detect movement instead of tight GPS
- * polling.
+ * Battery model: outside a family live session no wake lock is held. The
+ * fused location provider wakes us via callbacks; between fixes the CPU is
+ * allowed to sleep. IDLE mode uses a geofence + activity recognition to detect
+ * movement instead of tight GPS polling. While someone watches the family map
+ * (a live session) the phone samples GPS every few seconds and holds a wake
+ * lock bounded by the lease, so every fix is uploaded at once.
  */
 class TrackingService : Service() {
 
@@ -109,7 +113,13 @@ class TrackingService : Service() {
         private const val GEOFENCE_ID = "idle_geofence"
 
         private const val WAKE_COOLDOWN_MS = 18_000L
-        private const val LIVE_PULSE_MS = 30_000L
+        private const val EXTRA_LIVE_SESSION = "family_live_session"
+        private val LIVE_SESSION_ID = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+        /** Rows sent together with a live check-in; more than this and the newest goes alone first. */
+        private const val LIVE_BATCH = 30
+        /** A live phone with nothing new to send still checks in this often. */
+        private const val LIVE_EMPTY_PULSE_MS = 15_000L
+        private const val LIVE_BACKLOG_EVERY_MS = 10_000L
         @Volatile
         private var activeService: TrackingService? = null
 
@@ -119,6 +129,11 @@ class TrackingService : Service() {
             private set
 
         @Volatile internal var appVisible = false
+
+        /** True while this phone is in a family live session (the upload worker stands aside). */
+        @Volatile
+        var liveActive = false
+            private set
 
         fun start(context: Context) {
             if (!hasLocationPermission(context) || !canShowTrackingNotification(context)) return
@@ -148,19 +163,33 @@ class TrackingService : Service() {
             return appVisible && safeStart(context, ACTION_FAMILY_WAKE, wake)
         }
 
-        internal fun joinFamilyLive(context: Context, highPriorityPush: Boolean = false): Boolean {
+        /**
+         * Join or re-check the family live session. With [sessionId] (from a start push) the phone
+         * enters live at once on a short provisional lease that the first upload reply confirms;
+         * without it the session is read from session_status.php.
+         */
+        internal fun joinFamilyLive(context: Context, highPriorityPush: Boolean = false, sessionId: String? = null): Boolean {
             val consent = PreferencesManager(context).trackingConsent() ?: return false
             if (wakeCapability(context) != "silent_ready") return false
+            val id = sessionId?.takeIf(LIVE_SESSION_ID::matches)
             val service = activeService
             if (isRunning && service != null && service.started) {
                 return service.handler.post {
-                    if (service === activeService) service.serviceScope.launch {
-                        refreshServerPolicy(service, consent.sessionCookie)
-                    }
+                    if (service !== activeService) return@post
+                    if (id != null) service.liveFromPush(id)
+                    else service.serviceScope.launch { refreshServerPolicy(service, consent.sessionCookie) }
                 }
             }
             return (appVisible || (highPriorityPush && hasBackgroundLocation(context))) &&
-                safeStart(context, ACTION_FAMILY_LIVE)
+                safeStart(context, ACTION_FAMILY_LIVE, liveSessionId = id)
+        }
+
+        /** Every successful upload reply reports the family session; the running service acts on it. */
+        internal fun onUploadReply(context: Context, cookie: String, reply: LiveReply) {
+            if (PreferencesManager(context).sessionToken != cookie) return
+            activeService?.let { service ->
+                service.handler.post { if (service === activeService) service.applyLiveReply(cookie, reply) }
+            }
         }
 
         fun wakeCapability(context: Context): String = when {
@@ -191,10 +220,15 @@ class TrackingService : Service() {
             stop(context)
         }
 
-        internal fun applyServerPolicy(context: Context, cookie: String, json: JsonObject) {
+        internal fun applyServerPolicy(
+            context: Context, cookie: String, json: JsonObject, reply: TrackingTransport.Reply? = null,
+        ) {
             val prefs = PreferencesManager(context)
             if (prefs.sessionToken != cookie) return
-            json.number("server_time_ms")?.let { TrackingClock.sync(it) }
+            json.number("server_time_ms")?.let { serverMs ->
+                if (reply != null && reply.receivedAt > 0) TrackingClock.observe(serverMs, reply.sentAt, reply.receivedAt)
+                else TrackingClock.sync(serverMs)
+            }
             val previous = prefs.trackingPolicy()
             prefs.saveTrackingPolicy(cookie, json)
             val current = prefs.trackingPolicy()
@@ -219,11 +253,13 @@ class TrackingService : Service() {
                 reply.success -> {
                     val data = reply.data ?: return
                     val policy = data.getAsJsonObject("tracking_policy") ?: data
-                    applyServerPolicy(context, cookie, policy)
+                    applyServerPolicy(context, cookie, policy, reply)
                     if (data.has("live_session")) {
-                        val lease = data.get("live_session")?.takeIf { it.isJsonObject }?.asJsonObject
+                        val lease = LeaseInfo.from(data.get("live_session")?.takeIf { it.isJsonObject }?.asJsonObject)
                         activeService?.let { service ->
-                            service.handler.post { service.followLiveSession(cookie, lease) }
+                            service.handler.post {
+                                if (service === activeService) service.applyLiveStatus(cookie, reply.sentAt, lease)
+                            }
                         }
                     }
                 }
@@ -315,12 +351,15 @@ class TrackingService : Service() {
          * SecurityException. Tracking resumes the next time an allowed
          * trigger fires (app open, geofence/AR transition, FCM wake).
          */
-        private fun safeStart(context: Context, action: String, wake: FamilyWake? = null): Boolean {
+        private fun safeStart(
+            context: Context, action: String, wake: FamilyWake? = null, liveSessionId: String? = null,
+        ): Boolean {
             if (!isTrackingEnabled(context) || !hasLocationPermission(context) ||
                 !canShowTrackingNotification(context)
             ) return false
             val intent = Intent(context, TrackingService::class.java).apply { this.action = action }
             if (wake != null) wake.putInto(intent)
+            if (liveSessionId != null) intent.putExtra(EXTRA_LIVE_SESSION, liveSessionId)
             return try {
                 context.startForegroundService(intent)
                 true
@@ -393,10 +432,13 @@ class TrackingService : Service() {
     private var requireFirstFix = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkRecovery: Job? = null
-    private var livePulse: Job? = null
-    private var liveSessionId: String? = null
-    private var liveUntil = 0L
+    private val lease = LiveLease { SystemClock.elapsedRealtime() }
+    private var liveLoop: Job? = null
+    private var liveStatusCheck: Job? = null
+    private var refusedSession: String? = null
+    private val liveSignals = Channel<Unit>(Channel.CONFLATED)
     private var liveWakeLock: PowerManager.WakeLock? = null
+    private var platformLiveRegistered = false
     private val uploadSignals = Channel<Unit>(Channel.CONFLATED)
     private var policy = TrackingPolicy()
     private var captureSequence = 0
@@ -440,6 +482,15 @@ class TrackingService : Service() {
     private var activityTransitionPi: PendingIntent? = null
     private var geofencePi: PendingIntent? = null
 
+    // Continuous platform updates while live on phones without Google Play services.
+    private val platformLiveListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = onLocationReceived(location)
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+        @Deprecated("Location providers no longer send status callbacks.")
+        override fun onStatusChanged(provider: String, status: Int, extras: Bundle?) = Unit
+    }
+
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.sortedBy { it.elapsedRealtimeNanos }.forEach(::onLocationReceived)
@@ -466,6 +517,7 @@ class TrackingService : Service() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             FcmRegistrationWorker.enqueue(this@TrackingService)
             if (sampling) applyMode(currentMode, force = true)
+            if (sampling && providersEnabled(this@TrackingService)) requestLiveStatus()
         }
     }
 
@@ -534,7 +586,10 @@ class TrackingService : Service() {
         val alreadyStarted = started
         doStart()
         when (intent?.action) {
-            ACTION_FAMILY_LIVE -> if (alreadyStarted) joinFamilyLive(this)
+            ACTION_FAMILY_LIVE -> {
+                val sessionId = intent.getStringExtra(EXTRA_LIVE_SESSION)?.takeIf(LIVE_SESSION_ID::matches)
+                if (sessionId != null) liveFromPush(sessionId) else if (alreadyStarted) joinFamilyLive(this)
+            }
             ACTION_MOTION_STARTED -> recordMovement(SystemClock.elapsedRealtime())
             ACTION_DRIVING -> recordDriving(SystemClock.elapsedRealtime())
             ACTION_BOUNDARY -> captureBoundary(null)
@@ -556,7 +611,9 @@ class TrackingService : Service() {
 
         handler.removeCallbacks(idleTimeout)
         serviceScope.cancel()
-        setLiveDeadline(0)
+        lease.clear()
+        liveActive = false
+        releaseLiveWakeLock()
         stopLocationUpdates()
         unregisterBatteryReceiver()
         unregisterProvidersChangedReceiver()
@@ -617,10 +674,11 @@ class TrackingService : Service() {
         handler.removeCallbacks(idleTimeout)
         wakeFix?.cancel()
         wakeFix = null
-        livePulse?.cancel()
-        livePulse = null
-        liveSessionId = null
-        setLiveDeadline(0)
+        liveLoop?.cancel()
+        liveLoop = null
+        lease.clear()
+        liveActive = false
+        releaseLiveWakeLock()
         boundaryProbe?.cancel()
         monitoredRegions?.cancel()
         stopLocationUpdates()
@@ -682,7 +740,7 @@ class TrackingService : Service() {
         serviceScope.launch {
             for (signal in uploadSignals) {
                 delay(2000)
-                if (!connected() || liveSessionId != null) continue
+                if (!connected() || lease.active) continue
                 val activeConsent = prefs.trackingConsent() ?: continue
                 when (LocationUploader.send(this@TrackingService, activeConsent)) {
                     UploadResult.RETRY, UploadResult.SENT -> LocationUploadWorker.enqueue(this@TrackingService)
@@ -705,68 +763,153 @@ class TrackingService : Service() {
         }
     }
 
-    private fun followLiveSession(cookie: String, lease: JsonObject?) {
-        val prefs = PreferencesManager(this)
-        val consent = prefs.trackingConsent()?.takeIf { it.sessionCookie == cookie } ?: return
-        if (!started || !canCapture(consent)) return
-        val id = lease?.text("id")
-        val remaining = lease?.number("remaining_ms")?.coerceIn(0, 75_000) ?: 0
-        if (id == null && liveSessionId == null) return
-        if (id != null && remaining > 0 && id == liveSessionId && livePulse?.isActive == true) {
-            setLiveDeadline(remaining)
-            return
-        }
-        livePulse?.cancel()
-        livePulse = null
-        liveSessionId = null
-        if (id == null || remaining == 0L) {
-            setLiveDeadline(0)
-            updateTrackingNotification()
-            uploadSignals.trySend(Unit)
-            return
-        }
-        liveSessionId = id
-        setLiveDeadline(remaining)
-        getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
-        updateTrackingNotification()
-        if (sampling && (lastLocation?.let { TrackingFix.ageMs(it) > LIVE_PULSE_MS } != false)) captureWakeFix()
-        livePulse = serviceScope.launch {
-            var next = SystemClock.elapsedRealtime()
-            while (isActive && canCapture(consent)) {
-                val now = SystemClock.elapsedRealtime()
-                if (now >= liveUntil) break
-                if (next > now) delay(minOf(next, liveUntil) - now)
-                if (SystemClock.elapsedRealtime() >= liveUntil || !canCapture(consent)) break
-                next = SystemClock.elapsedRealtime() + LIVE_PULSE_MS
-                if (connected()) {
-                    LocationUploader.send(this@TrackingService, consent, liveSessionId = id) { updated ->
-                        val left = updated?.number("remaining_ms")?.coerceIn(0, 75_000) ?: 0
-                        setLiveDeadline(left)
-                    }
+    private fun liveConsent(cookie: String? = null): PreferencesManager.TrackingConsent? {
+        val consent = PreferencesManager(this).trackingConsent() ?: return null
+        if (cookie != null && consent.sessionCookie != cookie) return null
+        return consent.takeIf { started && canCapture(it) }
+    }
+
+    private fun liveFromPush(sessionId: String) {
+        if (liveConsent() == null) return
+        actOnLive(lease.fromPush(sessionId))
+    }
+
+    private fun applyLiveReply(cookie: String, reply: LiveReply) {
+        if (liveConsent(cookie) == null) return
+        actOnLive(lease.fromReply(reply))
+    }
+
+    private fun applyLiveStatus(cookie: String, sentAt: Long, info: LeaseInfo?) {
+        if (liveConsent(cookie) == null) return
+        actOnLive(lease.fromStatus(sentAt, info))
+    }
+
+    private fun actOnLive(decision: LiveLease.Decision) {
+        when (decision) {
+            LiveLease.Decision.JOIN, LiveLease.Decision.SWITCH -> enterLive()
+            LiveLease.Decision.RENEW -> holdLiveWakeLock()
+            LiveLease.Decision.REFUSED -> {
+                holdLiveWakeLock()
+                // The server bound this installation to another sign-in; register the push token again
+                // once so the next invitation rebinds it to the current one.
+                val id = lease.id
+                if (id != null && refusedSession != id) {
+                    refusedSession = id
+                    PreferencesManager(this).forgetPushRegistration()
+                    FcmRegistrationWorker.enqueue(this)
                 }
             }
-            if (liveSessionId == id) {
-                liveSessionId = null
-                livePulse = null
-                setLiveDeadline(0)
-                updateTrackingNotification()
-                uploadSignals.trySend(Unit)
-            }
+            LiveLease.Decision.END -> leaveLive()
+            LiveLease.Decision.CHECK_STATUS -> requestLiveStatus()
+            LiveLease.Decision.NONE -> Unit
         }
     }
 
-    private fun setLiveDeadline(remainingMs: Long) {
-        liveUntil = SystemClock.elapsedRealtime() + remainingMs
-        // Keep the 30-second timer runnable only while a viewer lease is valid.
-        if (remainingMs > 0) {
-            val lock = liveWakeLock ?: getSystemService(PowerManager::class.java)
-                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Relatives:FamilyLive")
-                ?.apply { setReferenceCounted(false) }
-                ?.also { liveWakeLock = it }
-            lock?.acquire(remainingMs)
-        } else {
-            liveWakeLock?.takeIf { it.isHeld }?.release()
+    /** Read session_status.php once; its answer joins, renews or ends the session. */
+    private fun requestLiveStatus() {
+        if (liveStatusCheck?.isActive == true || !connected()) return
+        val consent = liveConsent() ?: return
+        liveStatusCheck = serviceScope.launch { refreshServerPolicy(this@TrackingService, consent.sessionCookie) }
+    }
+
+    private fun enterLive() {
+        if (!started || !lease.active) return
+        liveActive = true
+        holdLiveWakeLock()
+        getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
+        updateTrackingNotification()
+        if (sampling) {
+            requireFirstFix = true
+            applyMode(currentMode, force = true)
         }
+        if (liveLoop?.isActive != true) liveLoop = serviceScope.launch { runLiveLoop() }
+        liveSignals.trySend(Unit)
+    }
+
+    /** The one way out of live: session ended, gave up, capture no longer allowed. */
+    private fun leaveLive() {
+        val wasLive = lease.active || liveLoop != null
+        lease.clear()
+        liveActive = false
+        val loop = liveLoop
+        liveLoop = null
+        loop?.cancel()
+        releaseLiveWakeLock()
+        if (!wasLive) return
+        updateTrackingNotification()
+        if (sampling) applyMode(currentMode, force = true)
+        uploadSignals.trySend(Unit)
+    }
+
+    /**
+     * While live: send each new fix at once with the check-in (newest first when a backlog exists),
+     * check in at least every 15 s, retry after 1, 2, 4 and 8 s, and give up only after the lease
+     * plus two minutes without any successful server answer. The live wake lock keeps these timers running.
+     */
+    private suspend fun CoroutineScope.runLiveLoop() {
+        val prefs = PreferencesManager(this@TrackingService)
+        var failures = 0
+        var lastAccepted = Long.MIN_VALUE / 2
+        var lastBacklog = Long.MIN_VALUE / 2
+        while (isActive) {
+            val now = SystemClock.elapsedRealtime()
+            val id = lease.id ?: return
+            if (lease.givenUp(now)) {
+                leaveLive()
+                return
+            }
+            val consent = prefs.trackingConsent()
+            if (consent == null || !canCapture(consent)) {
+                leaveLive()
+                return
+            }
+            var backoffMs = 0L
+            try {
+                if (connected()) {
+                    val unsent = store.unsentCount(consent.scope)
+                    if (unsent > 0 || now - lastAccepted >= LIVE_EMPTY_PULSE_MS) {
+                        val mode = if (unsent <= LIVE_BATCH) UploadMode.All(LIVE_BATCH) else UploadMode.Newest
+                        val outcome = LocationUploader.upload(this@TrackingService, consent, mode, id, timeoutSeconds = 12)
+                        if (outcome.live != null) {
+                            failures = 0
+                            lastAccepted = SystemClock.elapsedRealtime()
+                            val quick = lastAccepted - now < 2_000
+                            val current = lease.id
+                            if (unsent > LIVE_BATCH && quick && current != null && lastAccepted - lastBacklog >= LIVE_BACKLOG_EVERY_MS) {
+                                lastBacklog = lastAccepted
+                                LocationUploader.upload(this@TrackingService, consent, UploadMode.All(LIVE_BATCH), current, timeoutSeconds = 15)
+                            }
+                        } else if (outcome.result != UploadResult.BLOCKED) {
+                            backoffMs = 1_000L shl failures.coerceAtMost(3)
+                            failures++
+                        }
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Live upload pass failed", error)
+                backoffMs = 1_000L shl failures.coerceAtMost(3)
+                failures++
+            }
+            // After a failure wait out the back-off even if new fixes arrive; otherwise wake on a new fix.
+            if (backoffMs > 0) delay(backoffMs) else withTimeoutOrNull(5_000) { liveSignals.receive() }
+        }
+    }
+
+    /** Held while live, bounded by the give-up deadline, re-armed on every renewal. */
+    private fun holdLiveWakeLock() {
+        if (!lease.active) return
+        val timeout = (lease.giveUpAt - SystemClock.elapsedRealtime() + 30_000).coerceIn(5_000, 10 * 60_000)
+        val lock = liveWakeLock ?: getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Relatives:FamilyLive")
+            ?.apply { setReferenceCounted(false) }
+            ?.also { liveWakeLock = it }
+        lock?.acquire(timeout)
+    }
+
+    private fun releaseLiveWakeLock() {
+        liveWakeLock?.takeIf { it.isHeld }?.release()
     }
 
     private fun connected(): Boolean {
@@ -1137,7 +1280,8 @@ class TrackingService : Service() {
                             requestPlatformLocationUpdates(mode)
                         }
                     }
-                if (requireFirstFix) {
+                // While live the fused request stays; the one-shot platform loop cannot keep up.
+                if (requireFirstFix && !lease.active) {
                     firstFixFallback = Runnable {
                         if (sampling && requireFirstFix && generation == locationRequestGeneration) {
                             Log.d(TAG, "Fused provider gave no initial fix; trying platform location")
@@ -1164,6 +1308,19 @@ class TrackingService : Service() {
         val manager = platformLocationManager ?: return
         val network = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         val gps = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        if (lease.active) {
+            // Continuous updates at the live interval instead of one-shot requests.
+            val interval = intervalFor(mode)
+            val providers = listOfNotNull(
+                LocationManager.GPS_PROVIDER.takeIf { gps && shouldSamplePrecisely() },
+                LocationManager.NETWORK_PROVIDER.takeIf { network },
+            )
+            for (provider in providers) {
+                manager.requestLocationUpdates(provider, interval, 0f, platformLiveListener, mainLooper)
+                platformLiveRegistered = true
+            }
+            return
+        }
         if (mode == Mode.IDLE && !platformMotionArmed) {
             platformMotionSensor?.let { sensor ->
                 platformMotionArmed = runCatching {
@@ -1195,6 +1352,7 @@ class TrackingService : Service() {
 
     private fun intervalFor(mode: Mode): Long {
         val battery = getBatteryBucket()
+        if (lease.active) return if (battery == BatteryBucket.CRITICAL) 30_000 else lease.sampleMs
         if (battery != BatteryBucket.CRITICAL) {
             if (SystemClock.elapsedRealtime() < boundaryUntil) return 4_000
             if (mode == Mode.MOVING && driving && policy.drivingAccuracy) {
@@ -1211,7 +1369,9 @@ class TrackingService : Service() {
 
     private fun buildLocationRequest(mode: Mode): LocationRequest {
         val interval = intervalFor(mode)
+        val live = lease.active
         val priority = when {
+            live -> if (shouldSamplePrecisely()) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY
             shouldSamplePrecisely() -> Priority.PRIORITY_HIGH_ACCURACY
             getBatteryBucket() != BatteryBucket.NORMAL || (mode == Mode.IDLE && activityTransitionsRegistered) ->
                 Priority.PRIORITY_LOW_POWER
@@ -1222,12 +1382,13 @@ class TrackingService : Service() {
             .setMinUpdateIntervalMillis(interval)
             .setMaxUpdateAgeMillis(if (requireFirstFix) 5_000L else 0)
             .setMaxUpdateDelayMillis(interval)
-            .setWaitForAccurateLocation(priority == Priority.PRIORITY_HIGH_ACCURACY)
+            .setWaitForAccurateLocation(priority == Priority.PRIORITY_HIGH_ACCURACY && !live)
             .build()
     }
 
     private fun shouldSamplePrecisely(): Boolean = hasPreciseLocation(this) &&
-        (getBatteryBucket() != BatteryBucket.CRITICAL && SystemClock.elapsedRealtime() < boundaryUntil ||
+        (lease.active && getBatteryBucket() != BatteryBucket.CRITICAL ||
+            getBatteryBucket() != BatteryBucket.CRITICAL && SystemClock.elapsedRealtime() < boundaryUntil ||
             getBatteryBucket() == BatteryBucket.NORMAL && currentMode == Mode.MOVING && driving && policy.drivingAccuracy)
 
     private fun stopLocationUpdates() {
@@ -1236,6 +1397,10 @@ class TrackingService : Service() {
         firstFixFallback = null
         platformIdleFixes?.cancel()
         platformIdleFixes = null
+        if (platformLiveRegistered) {
+            runCatching { platformLocationManager?.removeUpdates(platformLiveListener) }
+            platformLiveRegistered = false
+        }
         if (::fusedClient.isInitialized) fusedClient.removeLocationUpdates(locationCallback)
         if (platformMotionArmed) {
             platformMotionSensor?.let { sensor ->
@@ -1260,6 +1425,7 @@ class TrackingService : Service() {
         firstFixFallback?.let(handler::removeCallbacks)
         firstFixFallback = null
         val now = SystemClock.elapsedRealtime()
+        if (lease.givenUp(now)) leaveLive()
         if (currentMode == Mode.MOVING && now - lastMovementMs >= idleDelayMs()) {
             switchToIdle()
         }
@@ -1290,7 +1456,9 @@ class TrackingService : Service() {
 
         val lastQueued = lastQueuedMs
         val interval = if (currentMode == Mode.MOVING || now < boundaryUntil) intervalFor(currentMode) else policy.idleSeconds * 1000L
-        if (requireFirstFix || lastQueued == null || now - lastQueued >= interval - 1000L) {
+        val due = if (lease.active) TrackingMotion.liveGate(lastQueuedFixNanos, location.elapsedRealtimeNanos, lease.sampleMs)
+            else now - (lastQueued ?: 0L) >= interval - 1000L
+        if (requireFirstFix || lastQueued == null || due) {
             if (requireFirstFix) Log.d(TAG, "First fix age_ms=${TrackingFix.ageMs(location)}")
             val urgent = requireFirstFix || lastQueued == null
             requireFirstFix = false
@@ -1301,7 +1469,7 @@ class TrackingService : Service() {
     private fun enqueue(location: Location, now: Long, urgent: Boolean = false) {
         val consent = PreferencesManager(this).trackingConsent() ?: return
         if (location.elapsedRealtimeNanos <= lastQueuedFixNanos) {
-            if (urgent) uploadSignals.trySend(Unit)
+            if (lease.active) liveSignals.trySend(Unit) else if (urgent) uploadSignals.trySend(Unit)
             return
         }
         lastQueuedFixNanos = location.elapsedRealtimeNanos
@@ -1311,10 +1479,12 @@ class TrackingService : Service() {
         )
         serviceScope.launch {
             if (store.enqueueLocation(entity, consent.scope)) {
-                if (urgent && connected()) {
+                if (lease.active) {
+                    liveSignals.trySend(Unit)
+                } else if (urgent && connected()) {
                     LocationUploadWorker.enqueue(this@TrackingService, 10)
                     LocationUploader.send(this@TrackingService, consent, entity.clientEventId)
-                } else if (connected() && liveSessionId == null) {
+                } else if (connected()) {
                     uploadSignals.trySend(Unit)
                 } else if (!connected()) {
                     LocationUploadWorker.enqueue(this@TrackingService)
@@ -1403,7 +1573,7 @@ class TrackingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(if (liveSessionId == null) R.string.tracking_notif_idle else R.string.tracking_live_notification))
+            .setContentText(getString(if (lease.active) R.string.tracking_live_notification else R.string.tracking_notif_idle))
             .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
             .setSilent(true)

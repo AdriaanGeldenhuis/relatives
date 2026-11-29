@@ -157,6 +157,28 @@ internal object TrackingClock {
         anchor = Anchor(epochMs, elapsedMs)
     }
 
+    /**
+     * The server stamped [serverMs] somewhere between sending and receiving. Keep the anchor while it
+     * agrees with that window, so a slow reply cannot make a later fix look older; otherwise re-anchor
+     * at the receive time, which can lag the server by one round trip but never runs ahead of it
+     * (the server rejects capture times in the future).
+     */
+    fun observe(serverMs: Long, sentElapsed: Long, receivedElapsed: Long) {
+        val current = anchor
+        if (current != null && sentElapsed in 1..receivedElapsed) {
+            val earliest = current.epoch + sentElapsed - current.elapsed
+            val latest = current.epoch + receivedElapsed - current.elapsed
+            if (serverMs in earliest..latest) return
+        }
+        anchor = Anchor(serverMs, receivedElapsed)
+    }
+
+    internal fun epochAt(elapsedMs: Long): Long? = anchor?.let { it.epoch + elapsedMs - it.elapsed }
+
+    internal fun reset() {
+        anchor = null
+    }
+
     fun now(): Long = anchor?.let { it.epoch + SystemClock.elapsedRealtime() - it.elapsed } ?: System.currentTimeMillis()
 
     fun capture(location: Location): Long = anchor?.let {

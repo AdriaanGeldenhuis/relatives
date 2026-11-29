@@ -233,12 +233,16 @@ class MainActivity : ComponentActivity() {
             !TrackingService.isRunning
         ) {
             TrackingService.revive(this)
+        } else if (TrackingService.isRunning) {
+            // Opening the app on any page re-checks the family live session.
+            TrackingService.joinFamilyLive(this)
         }
     }
 
     override fun onPause() {
         TrackingService.appVisible = false
         setChatVisible(false)
+        setTrackingScreenOn(false)
         super.onPause()
         // Persist cookies NOW. Chromium commits cookies to disk lazily; if the
         // process dies while we're paused, a login cookie set since the last
@@ -423,6 +427,15 @@ class MainActivity : ComponentActivity() {
         familyPoller.setActive(false)
     }
 
+    /** The Tracking map asks for this while it holds a family live session. */
+    fun setTrackingScreenOn(on: Boolean) {
+        if (on && isTrackingMap(webView.url)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     // ════════════════════════════════════════════════════════════════════
     //  LAYOUT
     // ════════════════════════════════════════════════════════════════════
@@ -572,6 +585,7 @@ class MainActivity : ComponentActivity() {
                 super.onPageStarted(view, url, favicon)
                 if (view != webView) return
                 setChatVisible(false)
+                setTrackingScreenOn(false)
                 familyPoller.setActive(false)
                 webOwnsFamilyPolling = false
                 visiblePolicyRefresh?.cancel()
