@@ -56,8 +56,9 @@ if ($lease !== null && $result['targets']) {
                 'installation_id' => $target['installation_id'],
                 'expires_at_ms' => (string) ($lease['server_time_ms'] + $lease['remaining_ms']),
             ],
-            // A phone that regains signal within 3 minutes still receives the invitation.
-            'android' => ['ttl' => '180s', 'collapse_key' => 'family_live_start', 'priority' => 'high'],
+            // App 1.9.5 drops a start push after expires_at_ms, so the push lives as long as the lease.
+            'android' => ['ttl' => (int) ceil($lease['remaining_ms'] / 1000) . 's',
+                'collapse_key' => 'family_live_start', 'priority' => 'high'],
         ];
     }
     $dispatch = [];
@@ -71,14 +72,14 @@ if ($lease !== null && $result['targets']) {
     try {
         foreach ($result['targets'] as $index => $target) {
             $state = $dispatch[$index]['state'] ?? 'temporary';
-            if ($state === 'accepted') {
-                continue;
-            }
             if ($state === 'invalid_token') {
                 $db->prepare('DELETE FROM fcm_tokens WHERE id = ? AND BINARY token = BINARY ?')
                     ->execute([$target['token_id'], $target['token']]);
+            } elseif ($state === 'temporary' && (int) ($dispatch[$index]['retry_after'] ?? 0) === 0) {
+                // Only a plain transient failure is retried at the next renewal. Throttling, rejection
+                // and configuration errors keep the normal invitation cadence.
+                $live->uninvite($ctx->familyId, (int) $target['user_id'], $target['installation_id']);
             }
-            $live->uninvite($ctx->familyId, (int) $target['user_id'], $target['installation_id']);
         }
     } catch (Throwable $error) {
         error_log('Tracking: family live invitation bookkeeping failed');

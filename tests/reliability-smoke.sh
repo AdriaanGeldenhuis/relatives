@@ -269,7 +269,7 @@ curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" | php 
 live_view leave >/dev/null
 live_pulse | php -r '
     $r=json_decode(stream_get_contents(STDIN), true)["data"];
-    exit($r["live_session"]["id"] === $argv[1] && $r["live_session"]["remaining_ms"] <= 45000
+    exit($r["live_session"]["id"] === $argv[1] && $r["live_session"]["remaining_ms"] >= 45000
         && $r["family_live"]["remaining_ms"] <= 30000 && $r["family_live"]["joinable"] === false ? 0 : 1);' "$live_session"
 sql -e 'UPDATE tracking_live_sessions SET expires_ms = 0'
 live_pulse | php -r '

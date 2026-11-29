@@ -112,7 +112,8 @@ $joined = $live->view($recipient, $viewerB, true);
 check($joined['session']['id'] === $liveId && $joined['targets'] === [], 'Second viewer joins without a second start push');
 $watching = $ingest->process($recipient, [])['family_live'];
 check($watching['id'] === $liveId && $watching['joinable'] === true, 'Any upload from a sharing member reveals the family session');
-check($ingest->process($other, [])['family_live'] === null, 'Another family learns nothing about this session');
+$foreign = $ingest->process($other, []);
+check(array_key_exists('family_live', $foreign) && $foreign['family_live'] === null, 'Another family learns nothing about this session');
 $pulse = ['session_id' => $liveId, 'device_id' => $deviceId];
 check($ingest->process($other, [], $pulse)['live_session'] === null, 'A foreign family cannot pulse');
 $refused = $ingest->process($otherSession, [], $pulse);
@@ -158,16 +159,28 @@ $phoneRow->execute([$deviceId]);
 $phone = $phoneRow->fetch();
 check(array_column($stale['targets'], 'installation_id') === [$deviceId] && $phone['state'] === 'starting'
     && $phone['last_seen_ms'] !== null, 'A phone that stopped checking in is invited again and keeps its last check-in time');
+check($live->view($sender, $viewerA, true)['targets'] === [], 'A recently live phone is not invited again at once');
+$age->execute([86000, $deviceId]);
+check(array_column($live->view($sender, $viewerA, true)['targets'], 'installation_id') === [$deviceId],
+    'A recently live phone is invited again after about 90 seconds');
 $db->prepare("UPDATE tracking_live_phones SET state = 'live' WHERE device_id = ?")->execute([$deviceId]);
 $live->requireOpen($recipient, $liveId, $deviceId);
 $phoneRow->execute([$deviceId]);
 $phone = $phoneRow->fetch();
 check($phone['state'] === 'open_required' && $phone['last_seen_ms'] === null,
     'A quiet phone that cannot start in the background is shown as needing the app opened');
+$age->execute([200000, $deviceId]);
+check($live->view($sender, $viewerA, true)['targets'] === [], 'A phone that needs opening is not pushed every few minutes');
+$age->execute([100000, $deviceId]);
+check(array_column($live->view($sender, $viewerA, true)['targets'], 'installation_id') === [$deviceId],
+    'A phone that needs opening is reminded every 5 minutes');
+$floor = $live->active(1);
+check($floor['id'] === $liveId && $floor['remaining_ms'] >= 45000, 'Session status gives an installed phone time to reach its next pulse');
 $live->view($sender, $viewerA, false);
 $db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
+$ended = $ingest->process($recipient, []);
 check($ingest->process($recipient, [], $pulse)['live_session'] === null && $live->presence(1) === []
-    && $ingest->process($recipient, [])['family_live'] === null,
+    && array_key_exists('family_live', $ended) && $ended['family_live'] === null,
     'An ended session rejects old pulses and clears live presence');
 $newSession = $live->view($sender, $viewerA, true);
 check($newSession['session']['id'] !== $liveId, 'Reopening after expiry creates a new session');

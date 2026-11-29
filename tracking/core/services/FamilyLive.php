@@ -14,8 +14,10 @@ final class FamilyLive
     private const RECENT_MS = 300000;
     private const FIRST_RETRY_MS = 30000;
     private const RECENT_RETRY_MS = 90000;
-    private const RETRY_MS = 180000;
+    private const RETRY_MS = 185000;
     private const OPEN_RETRY_MS = 300000;
+    /** Renewals arrive about every 30 s with some jitter; do not let a few milliseconds cost a whole period. */
+    private const RENEWAL_SLACK_MS = 5000;
 
     public function __construct(private PDO $db) {}
 
@@ -123,8 +125,8 @@ final class FamilyLive
 
     /**
      * Invite eligible phones that are not live in the running session. Called with the session row
-     * locked. A phone that never answered is retried after 30 seconds and then every 3 minutes, which
-     * stays within Firebase's refill of one collapsible message per 3 minutes per device.
+     * locked. A phone that never answered is retried after 30 seconds and then about every 3 minutes,
+     * which stays within Firebase's refill of one collapsible message per 3 minutes per device.
      */
     private function reinvite(SiteContext $ctx, int $now): array
     {
@@ -168,7 +170,7 @@ final class FamilyLive
             $seen > $now - self::RECENT_MS => self::RECENT_RETRY_MS,
             default => self::RETRY_MS,
         };
-        return $now - (int) $phone['invited_ms'] >= $interval;
+        return $now - (int) $phone['invited_ms'] >= $interval - self::RENEWAL_SLACK_MS;
     }
 
     /** A start push that was not accepted is retried at the next viewer renewal. */
@@ -191,8 +193,13 @@ final class FamilyLive
     public function active(int $family): ?array
     {
         $row = $this->row($family);
-        return $row && (int) $row['expires_ms'] > Time::nowMs()
-            ? $this->lease($row['session_id'], (int) $row['expires_ms']) : null;
+        if (!$row || (int) $row['expires_ms'] <= Time::nowMs()) {
+            return null;
+        }
+        // Same floor as pulse(): a 1.9.5 phone reading this during the grace must reach its next pulse.
+        $lease = $this->lease($row['session_id'], (int) $row['expires_ms']);
+        $lease['remaining_ms'] = max($lease['remaining_ms'], self::PULSE_LEASE_FLOOR_MS);
+        return $lease;
     }
 
     /**
