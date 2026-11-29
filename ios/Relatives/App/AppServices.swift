@@ -7,7 +7,14 @@ final class AppServices {
     let preferences = Preferences()
     let sessionStore = SessionStore()
     let reachability = Reachability()
+    let trackingStore = TrackingStore()
     private(set) lazy var client = PinnedSessionClient(sessionStore: sessionStore)
+    private(set) lazy var permissionGate = PermissionGate()
+    private(set) lazy var tracking = TrackingEngine(sessionStore: sessionStore, permissions: permissionGate)
+
+    /// The newest chat messages are on screen, so a new-message alert would only repeat them
+    /// (Android `viewingLatestMessages`). Phase 4 uses it.
+    var viewingLatestMessages = false
 
     private init() {
         // The Keychain outlives the app. After a reinstall the web view has no login, so a

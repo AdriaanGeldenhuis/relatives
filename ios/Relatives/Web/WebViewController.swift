@@ -2,13 +2,15 @@ import UIKit
 import WebKit
 
 /// The app's one screen: the site in a web view, and the native offline screen.
-/// Port of the web view parts of the Android `MainActivity`. Later phases add the page bridge,
-/// push and location sharing.
+/// Port of the web view parts of the Android `MainActivity`. Later phases add push and location
+/// sharing.
 final class WebViewController: UIViewController {
     private let services: AppServices
     private var webView: WKWebView!
     private let offlineView = OfflineHomeView()
     private var sessionSync: SessionCookieSync!
+    private var nativeBridge: NativeBridge!
+    private var geolocation: GeolocationBridge!
     private lazy var downloads = DownloadCoordinator(sessionStore: services.sessionStore)
 
     /// Counts page loads. Work started for one page checks it before it acts, so it never lands
@@ -52,7 +54,18 @@ final class WebViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(rgb: SystemBarColor.pageBackground)
 
-        webView = WebViewFactory.makeWebView()
+        // The page bridge (`window.RelativesNative`, `window.TrackingBridge`) and page location.
+        let geolocation = GeolocationBridge(permissions: services.permissionGate)
+        let nativeBridge = NativeBridge(services: services, geolocation: geolocation)
+        webView = WebViewFactory.makeWebView(userScripts: BridgeScripts.userScripts(),
+                                             messageHandlers: [NativeBridge.handlerName: nativeBridge,
+                                                               GeolocationBridge.handlerName: geolocation])
+        geolocation.host = self
+        geolocation.webView = webView
+        nativeBridge.host = self
+        nativeBridge.webView = webView
+        self.geolocation = geolocation
+        self.nativeBridge = nativeBridge
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -103,6 +116,7 @@ final class WebViewController: UIViewController {
     /// The app came to the foreground (Android `onResume`).
     func sceneDidBecomeActive() {
         guard isViewLoaded else { return }
+        geolocation.resume()
         if let url = pendingRecoveryURL {
             pendingRecoveryURL = nil
             recoverFromCrash(lastURL: url)
@@ -118,6 +132,8 @@ final class WebViewController: UIViewController {
     func sceneWillResignActive() {
         guard isViewLoaded else { return }
         setKeepScreenOn(false)
+        setChatVisible(false)
+        geolocation.pause()
     }
 
     // MARK: Loading
@@ -231,6 +247,8 @@ final class WebViewController: UIViewController {
         if hadSession && WebRoutes.isTrackingMap(webView.url) {
             dispatchEvent("relativesfamilyclear")
         }
+        setChatVisible(false)
+        services.trackingStore.clearFamily()
     }
 
     // MARK: Helpers
@@ -242,7 +260,7 @@ final class WebViewController: UIViewController {
     }
 
     private func dispatchEvent(_ name: String) {
-        webView.evaluateJavaScript("window.dispatchEvent(new Event('\(name)'))", completionHandler: nil)
+        BridgeReply.dispatch(name, in: webView)
     }
 
     private func applyBarColor(_ rgb: Int) {
@@ -253,12 +271,8 @@ final class WebViewController: UIViewController {
 
     /// Phase 7 replaces this with the App Store purchase screen.
     private func presentSubscription() {
-        guard let presenter = alertPresenter else { return }
-        let alert = UIAlertController(title: String(localized: "Subscriptions"),
-                                      message: String(localized: "Subscriptions are not available in this test version yet."),
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-        presenter.present(alert, animated: true)
+        showMessage(title: String(localized: "Subscriptions"),
+                    message: String(localized: "Subscriptions are not available in this test version yet."))
     }
 
     /// This screen, when it is on screen and nothing else is presented over it.
@@ -324,10 +338,29 @@ final class WebViewController: UIViewController {
 
     /// The frame belongs to the site and the page on screen is still that site.
     private func isTrusted(_ origin: WKSecurityOrigin) -> Bool {
-        guard origin.protocol == "https", AppEnvironment.trustedHosts.contains(origin.host.lowercased()),
-              origin.port == 0 || origin.port == 443,
-              let page = currentTrustedPage else { return false }
-        return page.host()?.lowercased() == origin.host.lowercased()
+        guard let page = currentTrustedPage else { return false }
+        return origin.isSameSite(as: page)
+    }
+}
+
+// MARK: - Page host for the bridges
+
+extension WebViewController: WebPageHost {
+    var trustedPage: URL? { currentTrustedPage }
+
+    var isActive: Bool { UIApplication.shared.applicationState == .active }
+
+    /// Android `setChatVisible`: true only while this signed-in app shows the newest messages.
+    func setChatVisible(_ visible: Bool) {
+        services.viewingLatestMessages = visible && isActive && services.sessionStore.sessionToken != nil
+            && WebRoutes.isMessagesPage(currentTrustedPage)
+    }
+
+    func showMessage(title: String, message: String) {
+        guard let presenter = alertPresenter else { return }
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+        presenter.present(alert, animated: true)
     }
 }
 
@@ -368,6 +401,8 @@ extension WebViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         pageLoad += 1
         setKeepScreenOn(false)
+        setChatVisible(false)
+        geolocation.pageChanged()
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

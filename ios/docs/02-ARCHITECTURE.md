@@ -94,9 +94,10 @@ ios/
 │   │   ├── SystemBarColor.swift           footer colour behind the status bar
 │   │   └── OfflineHomeView.swift          offline screen                                    layout/offline_home.xml
 │   ├── Bridge/
-│   │   ├── NativeBridge.swift             command router and page rules                     TrackingBridge.kt
-│   │   ├── BridgeReply.swift              JSON replies and page events
-│   │   └── GeolocationBridge.swift        page geolocation rules (both mechanisms)
+│   │   ├── NativeBridge.swift             command router and page rules (BridgeRoute)       TrackingBridge.kt
+│   │   ├── BridgeReply.swift              JSON replies, page events, page host contract
+│   │   ├── BridgeScripts.swift            the page scripts as string literals               assets/tracking-bridge.js
+│   │   └── GeolocationBridge.swift        page geolocation rules
 │   ├── Tracking/
 │   │   ├── TrackingEngine.swift           state machine                                     TrackingService.kt
 │   │   ├── LocationProvider.swift         Core Location: modes, service session, relaunch services
@@ -112,11 +113,11 @@ ios/
 │   │   ├── LocationQueue.swift            SQLite queue                                      data/*.kt
 │   │   ├── LocationUploader.swift         batch.php, receipts, check-in                     LocationUploadWorker.kt
 │   │   ├── TrackingTransport.swift        tracking API calls                                TrackingTransport.kt
-│   │   ├── FamilyPoller.swift             current.php when the page does not poll           FamilyPoller.kt
 │   │   ├── TrackingStore.swift            family cache for the bridge                       TrackingStore.kt
 │   │   ├── BatteryMonitor.swift           normal / low / critical
 │   │   └── BackgroundWork.swift           background-task wrappers, refresh task            WorkManager workers
 │   ├── Push/
+│   │   ├── NotificationPermission.swift   ask, report, open Settings (Phase 2)
 │   │   ├── PushManager.swift              APNs + FCM tokens, registration                   FcmRegistrationWorker.kt
 │   │   ├── PushRouter.swift               what to do with each push type                    RelativesFirebaseService.kt
 │   │   ├── NotificationPresenter.swift    foreground presentation, taps, actions, clearing  NotificationHelper.kt
@@ -133,9 +134,6 @@ ios/
 │   │   ├── Preferences.swift              everything else                                   PreferencesManager.kt
 │   │   └── Fingerprint.swift              Base64(SHA-256)
 │   ├── Resources/
-│   │   ├── native-port.js                 window.RelativesNative for iOS
-│   │   ├── tracking-bridge.js             copy of the Android asset, unchanged
-│   │   ├── geolocation-shim.js            navigator.geolocation → app (iOS 17–26 only)
 │   │   ├── Assets.xcassets                app icon, AccentColor, LaunchBackground
 │   │   ├── Localizable.xcstrings          the strings from res/values/strings.xml
 │   │   └── PrivacyInfo.xcprivacy
@@ -157,11 +155,10 @@ New projects use folders that Xcode keeps in step with the disk, so a Swift file
 `ios/Relatives/…` by a pull shows up in the target without editing the project file. New targets,
 packages, capabilities and build settings still go through Xcode.
 
-`tracking-bridge.js` exists twice in the repo (Android asset and iOS resource). They must stay
-identical. `ios/README.md` records this; a later CI step can compare them.
-
-The deploy workflow runs `node --check` on every tracked `.js` file and `php -l` on every `.php`
-file, so the three scripts under `Resources/` must be plain valid JavaScript.
+The page scripts are Swift string literals in `BridgeScripts.swift`, not `.js` files: Xcode can
+treat `.js` files as sources and then never copies them into the app. The tracking bridge script
+exists twice in the repo (the Android asset and the literal); `ios/tools/check-bridge-script.py`
+checks that they are identical. The scripts were tested under Node before being embedded.
 
 ---
 
@@ -204,8 +201,8 @@ Rules that keep it simple:
   across restarts (cookies without an expiry are not).
 - `allowsInlineMediaPlayback = true`, no media types requiring a tap (Android:
   `mediaPlaybackRequiresUserGesture = false`).
-- User scripts, **main frame only, at document start**: `native-port.js`, `tracking-bridge.js`, and
-  on iOS 17–26 `geolocation-shim.js`.
+- User scripts at document start, from `BridgeScripts`: the port and the tracking bridge in the
+  main frame only, the geolocation shim in every frame (the app answers only the main frame).
 - Message handlers `relatives` (bridge) and `relativesGeo` (geolocation shim). Handlers are
   reachable from every frame, so each message is checked for main frame and origin.
 - `allowsBackForwardNavigationGestures = true`.
@@ -240,7 +237,7 @@ injection and message handlers stop working once the `Info.plist` key exists.
 
 ## 5. Bridge
 
-### 5.1 The port shim (`native-port.js`)
+### 5.1 The port (`BridgeScripts.nativePort`)
 
 ```js
 (function () {
@@ -264,10 +261,11 @@ injection and message handlers stop working once the `Info.plist` key exists.
 }());
 ```
 
-Checked under Node with a fake message handler: the unmodified Android `tracking-bridge.js` builds
-`window.TrackingBridge` on top of this shim, sends its commands, and receives state, health,
-notification-status, navigation and weather replies. It still has to be confirmed inside
-`WKWebView` in Phase 2.
+The shipped version also returns early on any origin other than the site, as Android installs
+its bridge for the site's origins only. Checked under Node with a fake message handler: the
+unmodified Android `tracking-bridge.js` builds `window.TrackingBridge` on top of the port, sends
+its commands, and receives state, navigation and weather replies; another origin gets no bridge.
+It still has to be confirmed inside `WKWebView` on a device.
 
 ### 5.2 Receiving a command (`NativeBridge`)
 
@@ -281,7 +279,7 @@ notification-status, navigation and weather replies. It still has to be confirme
 
 ### 5.3 Page geolocation (`GeolocationBridge`)
 
-The rules are Android's, whatever the mechanism:
+The rules are Android's:
 
 - main frame of the current trusted page only;
 - the page is a map page or a Home/Weather page;
@@ -290,15 +288,18 @@ The rules are Android's, whatever the mechanism:
 - needs *While Using the App* location access, asked for at that moment if undecided. This is
   separate from consent to share with the family and does not switch sharing on.
 
-| iOS | Mechanism |
-|---|---|
-| 27 and later | `WKUIDelegate`'s geolocation permission method (new in iOS 27) answers grant or deny by the rules above. The web view's own geolocation does the rest |
-| 17–26 | No such method exists. The web view would show its own per-site prompt on top of the system one, repeatedly, and the app could not apply the rules. So `geolocation-shim.js` replaces `getCurrentPosition`, `watchPosition` and `clearWatch` on `navigator.geolocation` with versions that post to the `relativesGeo` handler, and the app answers from Core Location |
+One mechanism on every iOS version. Before iOS 27 the web view offers no way for the app to
+decide a page's location request, and it shows its own per-site prompt on top of the system one.
+So the geolocation shim replaces `getCurrentPosition`, `watchPosition` and `clearWatch` on
+`navigator.geolocation` with versions that post to the `relativesGeo` handler, and the app answers
+from Core Location. The web view's own geolocation is never used, so no website prompt appears.
+(iOS 27 added a permission method to `WKUIDelegate`; the shim makes it unnecessary.)
 
-Shim position objects follow the web API: `coords.latitude`, `longitude`, `accuracy`, `altitude`,
+Position objects follow the web API: `coords.latitude`, `longitude`, `accuracy`, `altitude`,
 `altitudeAccuracy`, `heading`, `speed`, and `timestamp`. Errors use codes 1 (denied), 2
-(unavailable) and 3 (timeout), which the pages already handle. Delete the shim when the minimum
-iOS version reaches 27.
+(unavailable) and 3 (timeout), which the pages already handle. A timeout counts from the moment
+the app has permission, as the standard says, not from the request. Replies go to the frame that
+asked.
 
 ---
 
@@ -341,7 +342,6 @@ One client, `PinnedSessionClient`:
 | Pending Wake | `GET /tracking/api/wake_pending.php?device_id=` | `data.request_id`, `expires_at_ms` |
 | Wake receipt | `POST /tracking/api/wake_ack.php` `{request_id, device_id, state}` | `data.acquire`, `issued_at_ms`, `server_time_ms`, `remaining_ms` |
 | Live "open required" | `POST /tracking/api/live_session.php` `{action:"open_required", session_id, device_id}` | – |
-| Family positions | `GET /tracking/api/current.php` | `data[]` (only when the page does not poll) |
 | Push registration | `POST /api/fcm/register.php` `{token, device_type:"ios", installation_id, wake_capability, device_info:{family_live:true}}` | `recipient_user_id` |
 | Push receipt / mark read | `POST /api/push/receipt.php` `{receipt, action?}` | status 204 or 404 |
 | Subscription details | `GET /api/subscription/details.php` | `status`, `can_manage`, `apple_app_store` |

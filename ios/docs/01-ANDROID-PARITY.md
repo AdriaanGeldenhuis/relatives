@@ -34,7 +34,7 @@ How to read the "iOS" column:
 | 1.14 | File inputs open the Android chooser (multiple files supported). Used by chat attachments, Notes photos and the profile picture. | **Different.** `WKWebView` shows the iOS picker by itself. Needs camera and microphone purpose strings in `Info.plist`. |
 | 1.15 | Chat attachment downloads (`/messages/api/media.php?...&download=1`) are only allowed from the chat page. The app asks where to save, then fetches the file itself with the session cookie, and refuses if the signed-in account changed meanwhile. File name comes from `filename*=UTF-8''…`, cleaned of `/`, `\` and control characters, 240 characters at most. | **Different.** `WKDownloadDelegate` saves to a temporary file, then the Files export sheet. Keep the same page rule, name cleaning and account check. |
 | 1.16 | Microphone requests from the page are granted only for the trusted site, after the Android permission. Used by Notes voice recording, games and the voice assistant. | **Same**, in `requestMediaCapturePermissionFor`. The voice assistant and two games use the web speech-recognition API; the iOS web view offers it only when the app declares the speech purpose string and the phone has Siri or Dictation on. Test on a device. |
-| 1.17 | Page geolocation is granted only on the Tracking map or the Home/Weather pages, only within 5 seconds of the page calling `prepareNavigation()` / `prepareWeatherLocation()`, and only if the page has not changed since. | **Same rules, two mechanisms.** iOS 27 added a delegate method that lets the app decide a page's geolocation request, the twin of Android's. On iOS 17–26 there is none and the web view shows its own extra prompt, so there the app injects its own `navigator.geolocation` backed by Core Location ([02-ARCHITECTURE.md](02-ARCHITECTURE.md), section 5.3). |
+| 1.17 | Page geolocation is granted only on the Tracking map or the Home/Weather pages, only within 5 seconds of the page calling `prepareNavigation()` / `prepareWeatherLocation()`, and only if the page has not changed since. | **Same rules, different mechanism.** The app supplies `navigator.geolocation` itself, answered from Core Location, on every iOS version. The web view's own geolocation (with its extra per-site prompt) is never used ([02-ARCHITECTURE.md](02-ARCHITECTURE.md), section 5.3). |
 | 1.18 | On resume: tell the page (`relativesappresume`; on the map also `relativestrackingresume`), re-sync the session, re-register the push token if needed, restart sharing if it should be running, or re-check the family live session. | **Same**, from `sceneDidBecomeActive`. |
 | 1.19 | On pause: stop the family poller, pause WebView timers, turn off keep-screen-on. | **Same** where it applies. iOS suspends page timers by itself. |
 | 1.20 | Notification tap carries `action_url`; a path is resolved against the site, an untrusted URL falls back to Home. If the chat is already open and the link has `?message=<id>`, the page's `window.openChatAlert(id)` is tried before reloading. | **Same.** |
@@ -54,8 +54,9 @@ The pages never call Android APIs directly. They use two globals:
   with JSON delivered to `onmessage`.
 - `window.TrackingBridge` — a frozen object built by `tracking-bridge.js` on top of that port.
 
-iOS provides the same two globals, so the pages need no bridge changes. The Android script is copied
-into the iOS bundle unchanged; a small iOS shim supplies `window.RelativesNative`.
+iOS provides the same two globals, so the pages need no bridge changes. The Android script is
+embedded in the iOS app unchanged (`Bridge/BridgeScripts.swift`); a small iOS script supplies
+`window.RelativesNative`.
 
 ### 2.1 Commands the page sends
 
@@ -244,7 +245,7 @@ them, the rules match.
 | Queue | 300 rows, 7 days, batches of 100 | `QueuedLocationDao`, `LocationUploadWorker` |
 | Check-in refused by an old server | not asked again for 24 h | `TrackingService` |
 | Push registration memory | 24 h | `PreferencesManager` |
-| Family poll (only when the page does not poll) | 15 s | `FamilyPoller` |
+| Family poll (only when the page does not poll; the current map polls itself, so iOS has no poller) | 15 s | `FamilyPoller` |
 
 ---
 

@@ -1,6 +1,7 @@
 # Relatives for iPhone
 
-This folder holds the iOS app and its plan. Phase 1 (the web shell) is in place; see
+This folder holds the iOS app and its plan. Phases 1 (the web shell) and 2 (the page bridge) are
+in place; see
 [PLAN.md](PLAN.md) for the phases still to come.
 
 | File | What it is |
@@ -42,11 +43,15 @@ ios/
 │   ├── App/                    AppDelegate, SceneDelegate, AppEnvironment, AppServices
 │   ├── Web/                    the web view screen, navigation rules, cookie sync, downloads,
 │   │                           status bar colour, offline screen
+│   ├── Bridge/                 window.RelativesNative / window.TrackingBridge, page location
+│   ├── Tracking/               permission gate, family cache, sharing engine (stub until Phase 5)
+│   ├── Push/                   notification permission (push itself comes in Phase 4)
 │   ├── Storage/                Keychain (session, installation id), preferences, fingerprint
 │   ├── Network/                API client without cookie jar or redirects, network monitor
 │   ├── Resources/              assets (icon, colours), strings, privacy manifest
 │   └── Info.plist
-└── RelativesTests/             unit tests for the URL, policy, cookie and file-name rules
+├── RelativesTests/             unit tests for the URL, policy, cookie, file-name and bridge rules
+└── tools/check-bridge-script.py   checks the embedded bridge script against the Android one
 ```
 
 The project uses Xcode's synchronized folders: a Swift file added inside `Relatives/` or
@@ -73,9 +78,10 @@ The project uses Xcode's synchronized folders: a Swift file added inside `Relati
    `.github/workflows/main.yml`.
 2. **No keys in Git.** `.p8` files, certificates and provisioning profiles are ignored by
    `ios/.gitignore`. The server-side Apple key lives above `public_html`.
-3. **`Relatives/Resources/tracking-bridge.js` (from Phase 2) is a copy** of
-   `App Files/app/src/main/assets/tracking-bridge.js`. Change both together or neither.
-4. **Scripts here are checked by the deploy workflow.** It runs `node --check` on every tracked
-   `.js` file, so the bundled scripts must be plain valid JavaScript.
+3. **`Relatives/Bridge/BridgeScripts.swift` embeds a copy** of
+   `App Files/app/src/main/assets/tracking-bridge.js`. Change both together or neither, then run
+   `python3 ios/tools/check-bridge-script.py` from the repository root.
+4. **Page scripts are Swift string literals, not `.js` files**, so Xcode always puts them in the
+   app. Test a changed script under Node before embedding it.
 5. **Server before app.** Each app phase names the server group it needs. Deploy that group first,
    as the Android release notes do.

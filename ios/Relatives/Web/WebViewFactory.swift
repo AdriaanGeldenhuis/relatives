@@ -3,7 +3,12 @@ import WebKit
 
 /// Builds the one web view. Settings follow the Android `configureWebView`.
 enum WebViewFactory {
-    static func makeWebView() -> WKWebView {
+    /// - Parameters:
+    ///   - userScripts: added to every page (the bridge scripts).
+    ///   - messageHandlers: `window.webkit.messageHandlers.<name>` for those scripts. The web view
+    ///     keeps them; they hold the web view only weakly.
+    static func makeWebView(userScripts: [WKUserScript],
+                            messageHandlers: [String: WKScriptMessageHandler]) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         // The default store keeps the 30-day login cookie between launches.
         configuration.websiteDataStore = .default()
@@ -12,7 +17,11 @@ enum WebViewFactory {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
-        // Later phases add the bridge scripts and message handlers here.
+        let contentController = configuration.userContentController
+        userScripts.forEach { contentController.addUserScript($0) }
+        for (name, handler) in messageHandlers {
+            contentController.add(handler, name: name)
+        }
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true

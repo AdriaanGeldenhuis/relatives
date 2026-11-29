@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Relatives uses the camera when you take a photo to share with your family.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Relatives uses your location to show your position to your family, and for directions and local weather.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Relatives uses the microphone for voice notes and voice input.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

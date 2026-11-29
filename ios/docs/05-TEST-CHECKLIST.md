@@ -68,16 +68,20 @@ Useful tools:
 - [ ] In Web Inspector on any signed-in page: `typeof window.TrackingBridge` is `"object"` and `window.RelativesNative.postMessage` exists
 - [ ] Inside an iframe on a test page neither global exists
 - [ ] Map: the **Enable live location** button appears; the status line is sensible while signed in
+- [ ] Map: tapping **Enable live location** says sharing from iPhone comes in a later test version (until Phase 5)
 - [ ] `window.TrackingBridge.getTrackingMode()` goes `loading` → a real mode within a second
 - [ ] A map command typed in the console on the Home page (`window.RelativesNative.postMessage('start')`) does nothing
 - [ ] Tracking settings: the **This phone** card fills in
 - [ ] Notification settings: the status line fills in; **Enable** shows the system prompt the first time and opens Settings afterwards
 - [ ] Weather: **Use my location** asks for location once, then shows local weather
 - [ ] Map: starting directions asks for location (if not yet granted) and the route follows a simulated drive
-- [ ] Both of the above on the iOS 27 phone and on the older phone; on neither does a second, web-style location prompt appear
+- [ ] Both of the above on the iOS 27 phone and on the older phone: only the system location prompt appears, never a second website prompt
+- [ ] Weather location with a very slow answer to the system prompt (wait 20 seconds before tapping Allow): weather still loads
 - [ ] `navigator.geolocation.getCurrentPosition` typed in the console on the Notes page fails with code 1
 - [ ] Granting location for directions leaves family sharing **off**
 - [ ] Returning to the app refreshes the map (`relativestrackingresume`) and the chat (`relativesappresume`)
+- [ ] Map open with directions running, switch to another app for a minute: the location indicator goes away; returning resumes the route
+- [ ] Unit tests `BridgeRulesTests` pass; `python3 ios/tools/check-bridge-script.py` passes
 - [ ] Unit tests `NavigationPolicyTests` and `BridgeRulesTests` pass
 
 ## Phase 4 — Push

@@ -175,15 +175,20 @@ Done when: every box under "Phase 1 — Shell" in the test checklist is ticked o
 Goal: the pages find `window.TrackingBridge` and `window.RelativesNative` and get correct answers.
 Sharing itself is still a stub that answers `disabled`.
 
-Add
-- `Resources/native-port.js`, `tracking-bridge.js` (copy of `App Files/app/src/main/assets/tracking-bridge.js`), `geolocation-shim.js`
-- `Bridge/`: `NativeBridge`, `BridgeReply`, `GeolocationBridge`
+Added
+- `Bridge/BridgeScripts.swift`: the page scripts as Swift string literals (the port, an exact copy of `App Files/app/src/main/assets/tracking-bridge.js`, the geolocation shim). `ios/tools/check-bridge-script.py` checks the copy
+- `Bridge/`: `NativeBridge` (with the routing table `BridgeRoute`), `BridgeReply`, `GeolocationBridge`
 - `Tracking/TrackingStore` (family cache) and a stub `TrackingEngine` with `mode`, `start`, `stop`
 - `Tracking/PermissionGate` with the foreground-location request only
+- `Push/NotificationPermission`: the notification permission for the settings page (asks, reports, opens Settings)
 - `RelativesTests/BridgeRulesTests`
 
-Page location has two mechanisms with the same rules: Apple's new permission method on iOS 27 and
-later, the injected shim on iOS 17–26 (architecture 5.3). Test on one phone of each kind.
+Page location uses one mechanism on every iOS version: the app supplies `navigator.geolocation` and
+answers from Core Location (architecture 5.3). No family poller is needed: the map fetches family
+positions itself because the bridge offers `claimFamilyPolling`.
+
+While sharing is not built yet, **Enable live location** on the map says that sharing from iPhone
+comes in a later test version.
 
 Behaviour to port: rows 1.17–1.19 and all of section 2 of the parity file.
 
@@ -378,5 +383,5 @@ chat alerts and a purchase without help.
 | Users pick "While Using" when iOS later asks about background location | Medium | The map and the tracking settings page say what is missing; help text explains *Always Allow* |
 | Sandbox purchases unlock real families | Low once handled | `APPLE_SANDBOX_FAMILY_IDS` on the server |
 | The session cookie expires after 30 days without opening the app | Low | Same as Android: sharing stops with a 401 until the next sign-in |
-| Two copies of `tracking-bridge.js` drift apart | Low | Noted in `ios/README.md`; add a CI comparison |
+| Two copies of `tracking-bridge.js` drift apart | Low | `ios/tools/check-bridge-script.py` compares them; add it to CI |
 | Apple raises the minimum SDK | Certain, yearly | April 2027: iOS 27 SDK. Build with the current Xcode from the start |
