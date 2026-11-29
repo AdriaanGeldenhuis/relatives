@@ -118,7 +118,7 @@ try {
         }
     }
     foreach ([
-        'tracking_current' => ['pending_fix_json', 'consent_scope'],
+        'tracking_current' => ['pending_fix_json', 'consent_scope', 'seen_ms', 'secondary_fix_json'],
         'tracking_geofence_state' => ['observed_ms', 'definition_hash'],
         'tracking_place_state' => ['observed_ms', 'definition_hash'],
         'tracking_geofences' => ['revision_ms'],

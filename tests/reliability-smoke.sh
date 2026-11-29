@@ -275,11 +275,13 @@ sql -e 'UPDATE tracking_live_sessions SET expires_ms = 0'
 live_pulse | php -r '
     $r=json_decode(stream_get_contents(STDIN), true)["data"];
     exit($r["live_session"] === null && array_key_exists("family_live", $r) && $r["family_live"] === null ? 0 : 1);'
+sql -e 'UPDATE tracking_current SET seen_ms = NULL, updated_at = NOW() - INTERVAL 10 MINUTE WHERE user_id = 2'
 curl -fsS -b "$smoke_root/recipient.cookie" -H 'Content-Type: application/json' \
     --data "{\"locations\":[],\"check_in\":{\"device_id\":\"$phone\"}}" "$base/tracking/api/batch.php" |
     php -r '$r=json_decode(stream_get_contents(STDIN), true)["data"]; exit($r["checked_in"] === true && $r["stored"] === 0 ? 0 : 1);'
 curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" | php -r '
     $r=json_decode(stream_get_contents(STDIN), true);
-    foreach ($r["data"] as $m) if ($m["user_id"] === 2) exit(is_int($m["seen_at_ms"]) && $m["seen_at_ms"] >= $m["recorded_at_ms"] - 1000 ? 0 : 1);
+    foreach ($r["data"] as $m) if ($m["user_id"] === 2)
+        exit(is_int($m["seen_at_ms"]) && $m["seen_at_ms"] >= (time() - 10) * 1000 && $m["received_at_ms"] <= (time() - 500) * 1000 ? 0 : 1);
     exit(1);'
 printf 'Authenticated family live start, pulse, presence, leave and check-in checks passed.\n'

@@ -255,7 +255,7 @@ check((float) $fallback['accuracy_m'] === 700.0 && (int) $fallback['recorded_ms'
     'When the reliable fix ages out, the next approximate area retains its real capture time');
 $result = $ingest->process($otherSession, [['client_event_id' => 'spare-phone', 'recorded_at_ms' => $start + 2000,
     'device_id' => $secondDevice, 'lat' => -26.004] + $fix]);
-check($result['results'][0]['selection'] === 'secondary_device', 'A spare phone cannot steal a current member pin');
+check($result['results'][0]['selection'] === 'secondary_device', 'A spare phone cannot steal a moving member pin');
 
 $wave = $wake->admit($sender, TrackingWake::newId(), $wake->devices($sender, false, false, $policy))['request_id'];
 check($wake->pending($other, $deviceId) === null && $wake->pending($otherSession, $deviceId) === null,
@@ -342,36 +342,53 @@ check((int) $db->query("SELECT COUNT(*) FROM push_deliveries WHERE state = 'skip
 echo "Location quality, silent Wake and geofence delivery checks passed.\n";
 
 $db->exec('UPDATE users SET location_sharing = 1 WHERE id = 2');
+$db->exec('DELETE FROM tracking_current WHERE user_id = 2');
 $androidFix = ['platform' => 'android'] + $base;
-usleep(10000);
-$ingest->process($recipient, [['client_event_id' => 'owner-still', 'recorded_at_ms' => Time::nowMs(), 'speed_mps' => 0] + $androidFix]);
-usleep(10000);
-$carried = $ingest->process($otherSession, [['client_event_id' => 'carried', 'recorded_at_ms' => Time::nowMs(),
-    'device_id' => $secondDevice, 'lat' => -26.199, 'speed_mps' => 1.4] + $androidFix]);
-check($carried['results'][0]['selection'] === 'advance', "A member's other phone on the move takes over from a pin that stands still");
-usleep(10000);
-$left = $ingest->process($recipient, [['client_event_id' => 'left-behind', 'recorded_at_ms' => Time::nowMs(), 'speed_mps' => 0] + $androidFix]);
-check($left['results'][0]['selection'] === 'secondary_device', 'The phone left behind cannot take the pin back while the carried phone reports');
+$moment = Time::nowMs();
+$step = static fn(SiteContext $who, array $fix) => $ingest->process($who, [$fix])['results'][0]['selection'];
+check($step($recipient, ['client_event_id' => 'owner-still', 'recorded_at_ms' => $moment - 120000, 'speed_mps' => 0] + $androidFix)
+    === 'advance', 'A still phone holds the pin');
+$elsewhere = ['device_id' => $secondDevice, 'lat' => -26.199, 'speed_mps' => 1.4] + $androidFix;
+check($step($otherSession, ['client_event_id' => 'carried-1', 'recorded_at_ms' => $moment - 60000] + $elsewhere) === 'secondary_device',
+    "One moving reading from a member's other phone does not take the pin");
+check($step($otherSession, ['client_event_id' => 'carried-2', 'recorded_at_ms' => $moment - 30000, 'lat' => -26.1985] + $elsewhere)
+    === 'advance', "A member's other phone that keeps moving takes over from a pin that stands still");
+check($step($recipient, ['client_event_id' => 'left-behind', 'recorded_at_ms' => $moment - 25000, 'speed_mps' => 0] + $androidFix)
+    === 'secondary_device', 'The phone left behind cannot take the pin back while the carried phone reports');
+check($step($otherSession, ['client_event_id' => 'carried-rest', 'recorded_at_ms' => $moment - 20000, 'lat' => -26.1985,
+    'speed_mps' => 0] + $elsewhere) === 'advance', 'The carried phone comes to rest');
+check($step($recipient, ['client_event_id' => 'spare-noise', 'recorded_at_ms' => $moment - 15000, 'speed_mps' => 1.3] + $androidFix)
+    === 'secondary_device', 'A noisy speed reading from a still spare cannot steal a pin that stands still');
+check($step($recipient, ['client_event_id' => 'spare-noise-2', 'recorded_at_ms' => $moment - 5000, 'speed_mps' => 1.3,
+    'lat' => -26.20002] + $androidFix) === 'secondary_device', 'Nor can a second noisy reading from the same place');
 
-$db->exec('UPDATE tracking_current SET updated_at = NOW() - INTERVAL 10 MINUTE WHERE user_id = 2');
+$db->exec("UPDATE tracking_current SET seen_ms = NULL WHERE user_id = 2");
 $pinned = (int) $db->query('SELECT recorded_ms FROM tracking_current WHERE user_id = 2')->fetchColumn();
+$receivedBefore = (int) $db->query('SELECT UNIX_TIMESTAMP(updated_at) FROM tracking_current WHERE user_id = 2')->fetchColumn();
 $checked = $ingest->process($otherSession, [], null, ['device_id' => $secondDevice]);
 $seen = array_column($repo->getFamilyCurrentLocations(1, true, $policy), null, 'user_id')[2];
-check($checked['checked_in'] === true && (int) $seen['recorded_ms'] === $pinned && (int) $seen['seen_unix'] >= time() - 5,
-    'A check-in records contact without moving the pin');
+check($checked['checked_in'] === true && (int) $seen['recorded_ms'] === $pinned && (int) $seen['seen_unix'] >= time() - 5
+    && (int) $seen['received_at_unix'] === $receivedBefore, 'A check-in records contact without moving the pin or its receipt time');
 check($ingest->process($recipient, [], null, ['device_id' => $deviceId])['checked_in'] === false,
     'Only the phone that owns the pin can check in for it');
+$db->prepare('UPDATE tracking_current SET recorded_ms = ?, recorded_at = ? WHERE user_id = 2')
+    ->execute([Time::nowMs() - 2400000, Time::format(time() - 2400)]);
+$ingest->process($otherSession, [], null, ['device_id' => $secondDevice]);
+check($step($recipient, ['client_event_id' => 'spare-takes-old', 'recorded_at_ms' => Time::nowMs(), 'speed_mps' => 0] + $androidFix)
+    === 'advance', 'Check-ins cannot keep a 40-minute-old position on the map for ever');
+check($db->query('SELECT motion_state FROM tracking_current WHERE user_id = 2')->fetchColumn() === 'unknown',
+    "A pin taken from another phone is not marked moving just because the phones are far apart");
 
 $walker = TrackingWake::newId();
 $t0 = Time::nowMs() - 600000;
 $walk = [];
 for ($step = 0; $step < 12; $step++) {
-    $walk[] = ['client_event_id' => "walk-$step", 'recorded_at_ms' => $t0 + 5000 * $step, 'lat' => -33.9 + $step * 7 / 111195,
+    $walk[] = ['client_event_id' => "walk-$step", 'recorded_at_ms' => $t0 + 5000 * $step, 'lat' => -33.9 + $step * 8 / 111195,
         'lng' => 18.4, 'accuracy_m' => 10, 'speed_mps' => 1.4, 'device_id' => $walker, 'platform' => 'android'];
 }
 $result = $ingest->process($sender, $walk);
 check(count(array_filter(array_column($result['results'], 'stored_history'))) === 6,
-    'A walker reporting every 5 seconds leaves a history point about every 10 metres');
+    'A walker reporting every 5 seconds leaves a history point about every 15 metres');
 $still = [];
 foreach ([120000, 200000, 351000] as $offset) {
     $still[] = ['client_event_id' => "still-$offset", 'recorded_at_ms' => $t0 + $offset, 'speed_mps' => 0] + $walk[11];

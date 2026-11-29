@@ -73,14 +73,14 @@ final class LocationQuality
         if (!$sameSource) {
             $lease = self::moving($current) ? 75000 : min(900, max(180, 2 * $policy['idle_interval'])) * 1000;
             $upgrade = $fix['platform'] === 'android' && $current['platform'] !== 'android' && $reliable;
-            // A member's other phone that is clearly on the move takes over from a pin that is standing
-            // still, so a phone left at home cannot hide the one being carried.
+            // A member's other phone that is really being carried takes over from a pin that is standing
+            // still, so a phone left at home cannot hide it. One noisy speed reading is not enough.
             $carried = $fix['platform'] === 'android' && $reliable && !self::moving($current)
-                && (float) ($fix['speed_mps'] ?? 0) >= 1.0
+                && self::carried($fix, self::secondary($current))
                 && geo_haversineDistance((float) $current['lat'], (float) $current['lng'], $fix['lat'], $fix['lng'])
                     > max(50.0, (float) ($current['accuracy_m'] ?? 0) + (float) $fix['accuracy_m']);
-            // A check-in from the owning phone keeps its claim even when it has no new position.
-            $contact = max($lastObservation, (int) ($current['seen_ms'] ?? 0));
+            // A check-in from the owning phone extends its claim, but by no more than one lease.
+            $contact = max($lastObservation, min((int) ($current['seen_ms'] ?? 0), $lastObservation + $lease));
             if (!$upgrade && !$carried && $captured - $contact < $lease) {
                 return 'secondary_device';
             }
@@ -93,6 +93,35 @@ final class LocationQuality
             return 'hold_jump';
         }
         return 'advance';
+    }
+
+    public static function secondary(?array $current): ?array
+    {
+        $json = $current['secondary_fix_json'] ?? null;
+        return is_string($json) ? json_decode($json, true, 16) : null;
+    }
+
+    /**
+     * A fix from the member's other phone moved clearly away from that phone's own earlier fix
+     * (5 s to 2 minutes before) and reports speed.
+     */
+    private static function carried(array $fix, ?array $earlier): bool
+    {
+        if (!$earlier || ($earlier['device_id'] ?? null) !== $fix['device_id'] || (float) ($fix['speed_mps'] ?? 0) < 1.0) {
+            return false;
+        }
+        $age = self::capture($fix) - (int) ($earlier['recorded_ms'] ?? 0);
+        $moved = geo_haversineDistance((float) $earlier['lat'], (float) $earlier['lng'], $fix['lat'], $fix['lng']);
+        return $age >= 5000 && $age <= 120000
+            && $moved >= max(30.0, (float) ($earlier['accuracy_m'] ?? 0) + (float) $fix['accuracy_m']);
+    }
+
+    /** Keep the other phone's earlier fix until it is 2 minutes old, so slow walking still adds up. */
+    public static function replacesSecondary(?array $earlier, array $fix, array $policy): bool
+    {
+        return $fix['platform'] === 'android' && $fix['device_id'] !== null && self::reliable($fix, $policy)
+            && (!$earlier || ($earlier['device_id'] ?? null) !== $fix['device_id']
+                || self::capture($fix) - (int) ($earlier['recorded_ms'] ?? 0) > 120000);
     }
 
     public static function held(array $fix, array $current, string $reason, int $now): array

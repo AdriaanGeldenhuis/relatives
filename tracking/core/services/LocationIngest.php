@@ -92,7 +92,8 @@ final class LocationIngest
                     $newer = $selection === 'advance';
                     $sameSource = !$current || LocationQuality::sameSource($current, $fix);
                     $sameConsent = !$current || LocationQuality::sameConsent($current, $fix);
-                    $baseline = $newer ? $current : $previous;
+                    // A pin taken over from another phone is not rated against that phone's position.
+                    $baseline = $newer ? ($sameSource ? $current : null) : $previous;
                     $evaluation = $motion->evaluate($fix, $baseline);
                     $fix['motion_state'] = $evaluation['motion_state'];
                     $history = (!$quality || ($sameSource && $sameConsent && $reliable
@@ -103,6 +104,9 @@ final class LocationIngest
                     }
                     if ($newer) {
                         $repo->upsertCurrent($ctx->userId, $ctx->familyId, $fix, $fix['motion_state'], $preciseTime, $quality);
+                        if ($quality && !$sameSource) {
+                            $repo->holdSecondary($ctx->userId, $ctx->familyId, null);
+                        }
                         if ($quality && (!$sameSource || !$sameConsent)) $geofences->resetSource($ctx->familyId, $ctx->userId);
                         if ($wake !== null && TrackingWake::isId($fix['device_id'])) {
                             $wakeFixes += $wake->confirmObservation($ctx, $fix, $cutoff);
@@ -111,6 +115,10 @@ final class LocationIngest
                         $current['pending_fix_json'] = $repo->holdCandidate($ctx->userId, $ctx->familyId,
                             LocationQuality::held($fix, $current, $selection, $fixNow));
                         $held++;
+                    } elseif ($selection === 'secondary_device' && $repo->hasSecondary()
+                        && LocationQuality::replacesSecondary(LocationQuality::secondary($current), $fix, $policy)) {
+                        $repo->holdSecondary($ctx->userId, $ctx->familyId, $fix);
+                        $current['secondary_fix_json'] = json_encode($fix, JSON_THROW_ON_ERROR);
                     }
                     if (($newer || ($quality && $sameSource && $sameConsent && $selection === 'out_of_order'))
                         && isset($fix['accuracy_m']) && $fix['accuracy_m'] > 0 && $fix['accuracy_m'] <= $policy['min_accuracy_m']) {
@@ -184,9 +192,12 @@ final class LocationIngest
         }
         $distance = geo_haversineDistance((float) $reference['lat'], (float) $reference['lng'], $fix['lat'], $fix['lng']);
         $elapsed = $fix['recorded_ms'] - (int) Time::captureMs((string) $reference['recorded_at']);
-        if ($fix['motion_state'] === 'moving' || $distance >= (float) $settings['distance_threshold_m']) {
-            return abs($elapsed) >= 1000 * (int) $settings['dedupe_time_seconds']
-                || $distance >= (float) $settings['dedupe_radius_m'];
+        // Moving: one point per dedupe radius, and per 10 seconds of travel at speed, so a car at
+        // 5-second fixes stores every other fix. Otherwise, and for GPS jitter, a 5-minute heartbeat.
+        $spacing = max((float) $settings['dedupe_radius_m'], 10 * (float) ($fix['speed_mps'] ?? 0));
+        if (($fix['motion_state'] === 'moving' || $distance >= (float) $settings['distance_threshold_m'])
+            && $distance >= $spacing) {
+            return true;
         }
         return $elapsed >= self::HEARTBEAT_MS;
     }
