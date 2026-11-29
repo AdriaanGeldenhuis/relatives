@@ -53,6 +53,15 @@ jobs:
           ')
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
+      # Swift packages (Firebase) are kept between runs; the key changes when the project's
+      # package list or the resolved versions change.
+      - name: Restore Swift packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/spm
+          key: spm-${{ hashFiles('ios/Relatives.xcodeproj/project.pbxproj', 'ios/Relatives.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: spm-
+
       - name: Build and run the unit tests
         shell: bash
         run: |
@@ -61,6 +70,9 @@ jobs:
             -project ios/Relatives.xcodeproj \
             -scheme Relatives \
             -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build.log
 
@@ -68,4 +80,10 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E "error:|warning: .*(nearly matches|never be executed)|failed \(|Test Case .* failed" build.log | sort -u | head -80 || true
+          grep -E "error:|failed \(|Test Case .* failed" build.log | sort -u | head -80 || true
+
+      - name: List compiler warnings in the app's own code
+        if: always()
+        shell: bash
+        run: |
+          grep -E "/ios/Relatives(Tests)?/.*warning:" build.log | sort -u | head -80 || true

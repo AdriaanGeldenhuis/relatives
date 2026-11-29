@@ -36,6 +36,15 @@ final class TrackingEngine {
         sessionStore.sessionToken == nil ? .signedOut : .disabled
     }
 
+    /// What a silent Wake push can do on this phone, sent with the push registration
+    /// (Android `TrackingService.wakeCapability`): `paused`, `permission` or `silent_ready`.
+    /// iOS has no `notifications` state. Always `paused` until Phase 5, because nothing is shared.
+    var wakeCapability: String { "paused" }
+
+    /// Whether this phone can join a family live session from a push. False until Phase 6, so
+    /// the server sends this phone no live-start pushes.
+    let familyLiveAvailable = false
+
     /// Whether the phone can notice zone crossings and movement while the app is closed
     /// (Android `FamilyBoundaryMonitor.eligible`): Always access with Precise Location.
     var backgroundDetectionAvailable: Bool {

@@ -220,22 +220,36 @@ Done when: the build installs from TestFlight, signs in, and passes the Phase 1 
 Goal: every alert Android shows arrives on iPhone, taps open the right page, and the server can
 register the phone.
 
+**Status: code in place.** The Swift code, the project changes and server group B are in the
+repository. What is left is on your side: the Firebase file, deploying the server, and the checks.
+
 Server first: Group B, deployed and checked with its test list. Check both new payload shapes with
-Firebase's `validate_only` before the first real send.
+Firebase's `validate_only` before the first real send (server checklist, "Push").
 
-In Xcode
-1. File → Add Package Dependencies → `https://github.com/firebase/firebase-ios-sdk` (version 13) → add product **FirebaseMessaging** to the app target.
-2. Add `GoogleService-Info.plist` to `Relatives/`.
-3. Signing & Capabilities → add **Push Notifications**; add **Background Modes** → Remote notifications.
-4. `Info.plist`: `FirebaseAppDelegateProxyEnabled` = `NO`.
+Already done in the project (nothing to click)
+- Swift package `https://github.com/firebase/firebase-ios-sdk`, version 13.2.0 up to the next major, products **FirebaseCore** and **FirebaseMessaging**.
+- Push Notifications: `Relatives/Relatives.entitlements` (`aps-environment`), set as the target's entitlements file. Xcode switches it to production when it signs an upload.
+- Background Modes → Remote notifications (`UIBackgroundModes` in `Info.plist`).
+- `Info.plist`: `FirebaseAppDelegateProxyEnabled` = `NO`.
 
-Add
-- `Push/`: `PushManager`, `PushRouter`, `NotificationPresenter`, `PushReceipts`
-- `AppDelegate`: APNs token and remote-notification callbacks
-- Bridge: real answers for `notifications`, `notification_status`, `notification_settings`, `messages_visible`, `messages_hidden`, `messages_read:`
+Your steps
+1. Phase 0 Firebase items: the iOS app in project `relatives-6f029`, and the APNs key uploaded under Cloud Messaging.
+2. Download `GoogleService-Info.plist` and put it in `ios/Relatives/` (Finder is enough: the folder is synchronised). Commit it, as `google-services.json` is for Android. Without it the app runs, but push stays off and the notification settings page says notifications are not available.
+3. Open the project. Xcode fetches the Firebase package the first time (File → Packages → Resolve Package Versions if it does not). Commit the `Package.resolved` it writes under `Relatives.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`, so every build uses the same versions.
+4. Signing & Capabilities should now list Push Notifications and Background Modes. With automatic signing Xcode turns Push on for the App ID.
+5. Deploy server group B (merge to `main`), then run "Phase 4 — Push" in the test checklist on a real iPhone. The simulator receives pushes too, but test on a phone.
+
+Added
+- `Push/`: `PushManager` (APNs and FCM tokens, registration with back-off), `PushRouter` (the rules for each push), `NotificationPresenter` (alerts on screen, taps, **Mark as read**, removing read chat alerts), `PushReceipts` (`receipt.php`)
+- `AppDelegate`: APNs token and background-push callbacks
+- Bridge: real answers for `notification_status` (`supported` is false without the Firebase file) and `messages_read:`; `notifications`, `notification_settings`, `messages_visible` and `messages_hidden` were already live
+- After the first sign-in has registered the phone, the app asks once for notification permission
+- `shared/js/push-settings.js`: iPhone wording on the settings page (part of A5)
 
 Behaviour to port: section 5 of the parity file. In this phase `wake_tracking` and
-`family_live_start` are received and logged only.
+`family_live_start` are received and logged only. The phone registers with `wake_capability`
+`paused` and `family_live: false`, so the server sends it no Wake or live-start pushes until
+Phases 5 and 6 change those values (and group C lets `ios` devices in).
 
 Done when: "Phase 4 — Push" in the test checklist is ticked, including the Android regression line.
 

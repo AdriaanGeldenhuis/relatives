@@ -23,7 +23,7 @@ Points that could not be confirmed there are marked "to confirm" and have a test
 | Language | Swift, Swift 5 language mode | Swift 6 mode turns many concurrency warnings into errors; move once the app is stable |
 | App lifecycle | UIKit with scenes (`AppDelegate` + `SceneDelegate`) | Apps built with the iOS 27 SDK must use the scene-based life cycle or they do not launch. iOS also relaunches the app in the background for location and push; that work starts in `AppDelegate` |
 | UI | Code only, no storyboards; SwiftUI for the purchase screen | One web view, one offline view, one purchase screen |
-| Dependencies | Swift Package Manager: Firebase 13 (`FirebaseMessaging`; it brings `FirebaseCore`). Nothing else | Firebase 13 needs iOS 15 and Xcode 26.2 or later and is no longer published for CocoaPods. Analytics is not required for messaging |
+| Dependencies | Swift Package Manager: Firebase 13 (products `FirebaseCore` and `FirebaseMessaging`, from 13.2.0). Nothing else | Firebase 13 needs iOS 15 and Xcode 26.2 or later and is no longer published for CocoaPods. Analytics is not required for messaging |
 | Signing | Automatic, one team | |
 
 ### Capabilities (Signing & Capabilities tab)
@@ -497,10 +497,19 @@ again. This replaces Android's notice from the check-in alarm.
 Firebase has marked registration tokens as deprecated in favour of Firebase installation ids, on
 both platforms and in the send API, with no removal date. Android and the server use tokens today,
 so the iOS app uses the token calls too (leave `FirebaseMessagingInstallationIdEnabled` unset) and
-fits the existing `fcm_tokens` table. Moving all three to installation ids is one later task.
+fits the existing `fcm_tokens` table. Moving all three to installation ids is one later task. Since
+Firebase 12.18 the token calls (`token(completion:)`, `messaging(_:didReceiveRegistrationToken:)`)
+carry deprecation warnings; those two warnings are expected.
 
-The alert permission prompt is separate: asked once after the first sign-in, and from the
-**Enable** button on `/profile/notifications.php` (`notifications` command).
+As built (Phase 4): the registration sends `wake_capability: "paused"` and
+`device_info.family_live: false` until Phases 5 and 6 can act on Wake and live-start pushes. The
+24-hour fingerprint has Android's input when `family_live` is true. Without
+`GoogleService-Info.plist` in the app, Firebase is not started and push stays off; nothing else
+changes.
+
+The alert permission prompt is separate: asked once, while the app is on screen, after the first
+sign-in has been registered for push, and from the **Enable** button on
+`/profile/notifications.php` (`notifications` command).
 
 ### 9.2 What happens to each push
 
@@ -519,9 +528,11 @@ Tap: read `action_url`, resolve it like Android `loadDeepLink`, load it, post th
 read** on chat alerts is a notification action without the foreground option: iOS starts the app in
 the background, it posts `{receipt, action: "mark_read"}` and removes the alert on 204.
 
-A remote alert's identifier is its `apns-collapse-id` (`relatives-<notification id>`), which is what
-`removeDeliveredNotifications` needs when the page reports messages as read. Chat alerts share the
-thread id `message`, which groups them like Android's "Family Chat" summary.
+Alerts carry `apns-collapse-id` `relatives-<notification id>`, so a resent alert replaces the
+earlier one. When the page reports messages as read, the app looks through the delivered alerts and
+removes those whose `message_id` matches (as Android reads its notification extras), so it does not
+depend on how iOS names the alert. Chat alerts share the thread id `message`, which groups them like
+Android's "Family Chat" summary.
 
 Silent pushes are a bonus, not the mechanism: Apple advises at most two or three an hour per
 device. The server therefore rations them (server change B5) and the engine relies on upload

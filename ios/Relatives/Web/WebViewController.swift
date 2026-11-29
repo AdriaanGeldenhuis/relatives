@@ -2,8 +2,7 @@ import UIKit
 import WebKit
 
 /// The app's one screen: the site in a web view, and the native offline screen.
-/// Port of the web view parts of the Android `MainActivity`. Later phases add push and location
-/// sharing.
+/// Port of the web view parts of the Android `MainActivity`. Phase 5 adds location sharing.
 final class WebViewController: UIViewController {
     private let services: AppServices
     private var webView: WKWebView!
@@ -94,6 +93,7 @@ final class WebViewController: UIViewController {
                                         preferences: services.preferences)
         sessionSync.currentPage = { [weak self] in self?.currentTrustedPage }
         sessionSync.onSessionCleared = { [weak self] hadSession in self?.nativeSessionCleared(hadSession: hadSession) }
+        sessionSync.onSessionStarted = { [weak self] in self?.services.push.sessionStarted() }
 
         downloads.presenter = self
         downloads.onResult = { [weak self] saved in
@@ -105,7 +105,8 @@ final class WebViewController: UIViewController {
             self.retryAfterOffline()
         }
 
-        if let action = pendingActionURL {
+        services.notifications.screen = self
+        if let action = pendingActionURL ?? services.notifications.takePendingActionURL() {
             pendingActionURL = nil
             open(actionURL: action)
         } else {
@@ -116,6 +117,8 @@ final class WebViewController: UIViewController {
     /// The app came to the foreground (Android `onResume`).
     func sceneDidBecomeActive() {
         guard isViewLoaded else { return }
+        services.notifications.clearBadge()
+        services.push.appBecameActive()
         geolocation.resume()
         if let url = pendingRecoveryURL {
             pendingRecoveryURL = nil
@@ -124,6 +127,7 @@ final class WebViewController: UIViewController {
         }
         guard let page = currentTrustedPage else { return }
         sessionSync.sync(pageURL: page)
+        dispatchEvent("relativesnotification")
         dispatchEvent("relativesappresume")
         if WebRoutes.isTrackingMap(page) { dispatchEvent("relativestrackingresume") }
     }
@@ -242,12 +246,15 @@ final class WebViewController: UIViewController {
 
     // MARK: Session
 
-    /// Android `clearNativeSession`: the map forgets the family it showed.
+    /// Android `clearNativeSession`: the map forgets the family it showed, chat alerts go, and
+    /// push registration for the old sign-in stops.
     private func nativeSessionCleared(hadSession: Bool) {
         if hadSession && WebRoutes.isTrackingMap(webView.url) {
             dispatchEvent("relativesfamilyclear")
         }
         setChatVisible(false)
+        services.push.sessionCleared()
+        if hadSession { services.notifications.clearChatAlerts() }
         services.trackingStore.clearFamily()
     }
 
@@ -344,6 +351,14 @@ final class WebViewController: UIViewController {
 }
 
 // MARK: - Page host for the bridges
+
+extension WebViewController: PushScreen {
+    /// Android `refreshVisibleNotifications`: only a trusted page on screen hears about it.
+    func notificationsChanged() {
+        guard isViewLoaded, isActive, currentTrustedPage != nil else { return }
+        dispatchEvent("relativesnotification")
+    }
+}
 
 extension WebViewController: WebPageHost {
     var trustedPage: URL? { currentTrustedPage }

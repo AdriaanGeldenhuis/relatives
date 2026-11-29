@@ -112,14 +112,16 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         case .openNotificationSettings:
             NotificationPermission.openSettings()
         case .notificationStatus:
+            // `supported`: this build can receive pushes (Android: Google Play services present).
+            let supported = services.push.configured
             NotificationPermission.isEnabled { [weak self] enabled in
-                self?.reply(["type": "notification_status", "supported": true, "enabled": enabled], pageLoad: pageLoad)
+                self?.reply(["type": "notification_status", "supported": supported, "enabled": enabled],
+                            pageLoad: pageLoad)
             }
         case .chatVisible(let visible):
             host?.setChatVisible(visible)
-        case .chatRead:
-            // Phase 4 removes the alerts for these messages.
-            break
+        case .chatRead(let ids):
+            services.notifications.markMessagesRead(ids)
         case .stopSharing:
             services.tracking.stop()
         case .weatherLocation:

@@ -4,9 +4,13 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Later phases restore location sharing and register for push here, because iOS also
-        // launches the app in the background for those.
-        _ = AppServices.shared
+        let services = AppServices.shared
+        // Before launch finishes, so a tapped alert that launched the app reaches the presenter.
+        services.notifications.install()
+        services.push.onRegistered = { NotificationPermission.requestOnceAfterSignIn(services.preferences) }
+        services.push.configure()
+        // Phase 5 restores location sharing here, because iOS also launches the app in the
+        // background for it.
         return true
     }
 
@@ -17,5 +21,22 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                                                  sessionRole: connectingSceneSession.role)
         configuration.delegateClass = SceneDelegate.self
         return configuration
+    }
+
+    // MARK: Push
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        AppServices.shared.push.apnsTokenReceived(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        AppServices.shared.push.apnsRegistrationFailed(error)
+    }
+
+    /// Background pushes (`content-available`): Wake and family live start.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        AppServices.shared.push.receivedBackgroundPush(userInfo)
+        completionHandler(.noData)
     }
 }

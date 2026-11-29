@@ -15,6 +15,8 @@ final class SessionCookieSync: NSObject {
 
     /// Called after the native session was cleared, with whether one existed.
     var onSessionCleared: ((_ hadSession: Bool) -> Void)?
+    /// Called after a new session value was stored.
+    var onSessionStarted: (() -> Void)?
     /// The page on screen, used when the cookie store reports a change.
     var currentPage: (() -> URL?)?
 
@@ -49,6 +51,7 @@ final class SessionCookieSync: NSObject {
         guard sessionStore.sessionToken != value else { return }
         clearNativeSession()
         sessionStore.sessionToken = value
+        if value != nil { onSessionStarted?() }
     }
 
     /// The session cookie for `host`, when it has an accepted value and has not expired.

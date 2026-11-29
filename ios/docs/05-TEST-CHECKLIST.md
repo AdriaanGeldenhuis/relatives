@@ -86,6 +86,9 @@ Useful tools:
 
 ## Phase 4 — Push
 
+Before: server group B deployed, `GoogleService-Info.plist` in `ios/Relatives/`, the APNs key in
+Firebase.
+
 - [ ] After sign-in a row appears in `fcm_tokens` with `device_type = 'ios'`, an `installation_id`, a `wake_capability` and a `wake_session_hash`
 - [ ] Notification settings → **Test**: the alert arrives with the app open, in the background, and swiped away
 - [ ] The settings page reads "Received on this device" after a test with the app open, and "Accepted by provider" after one with the app closed (expected: no receipt without the app running)
@@ -103,7 +106,10 @@ Useful tools:
 - [ ] Sign out: no further alerts; old chat alerts are removed
 - [ ] Sign in as another member on the same phone: only that member's alerts arrive
 - [ ] App badge clears when the app opens
+- [ ] First sign-in on a fresh install: the app asks once for notification permission
 - [ ] Deny notification permission: the app works; the settings page says alerts are off and offers Settings
+- [ ] The settings page on iPhone never says "Android" (button reads **Open Settings**)
+- [ ] A build without `GoogleService-Info.plist` runs normally; the settings page says notifications are not available
 - [ ] Android phone in the same family: all of the above still behave as before
 
 ## Phase 5 — Location sharing

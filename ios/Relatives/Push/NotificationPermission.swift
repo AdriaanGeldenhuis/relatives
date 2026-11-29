@@ -3,7 +3,7 @@ import UserNotifications
 
 /// The notification permission, as the notification settings page uses it. Port of
 /// `requestNotificationPermission`, `openNotificationSettings` and `canShowMessageAlerts` in
-/// the Android `MainActivity`. Phase 4 adds push registration on top.
+/// the Android `MainActivity`. Push registration itself is `PushManager`.
 enum NotificationPermission {
     private static let enabledStates: [UNAuthorizationStatus] = [.authorized, .provisional, .ephemeral]
 
@@ -25,6 +25,19 @@ enum NotificationPermission {
                 } else {
                     openSettings()
                 }
+            }
+        }
+    }
+
+    /// Asks once, after the first sign-in has registered this phone for push, while the app is on
+    /// screen. Later the **Enable** button on the notification settings page asks or opens Settings.
+    static func requestOnceAfterSignIn(_ preferences: Preferences) {
+        guard !preferences.notificationPrompted, UIApplication.shared.applicationState == .active else { return }
+        preferences.notificationPrompted = true
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            DispatchQueue.main.async {
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
             }
         }
     }

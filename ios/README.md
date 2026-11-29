@@ -1,7 +1,7 @@
 # Relatives for iPhone
 
-This folder holds the iOS app and its plan. Phases 1 (the web shell) and 2 (the page bridge) are
-in place; see
+This folder holds the iOS app and its plan. Phases 1 (the web shell), 2 (the page bridge) and 4
+(push notifications) are in place; Phase 3 is the TestFlight upload you do in Xcode. See
 [PLAN.md](PLAN.md) for the phases still to come.
 
 | File | What it is |
@@ -23,8 +23,10 @@ You need a Mac with the current Xcode (see the App Store file, section 1).
    **RelativesTests** target: Signing & Capabilities → Team → your team. The simulator runs
    without a team; a real iPhone needs one. Xcode writes your Team ID into
    `project.pbxproj`. It is not a secret; commit it.
-3. Choose an iPhone simulator (or your iPhone) in the toolbar and press **Run** (⌘R). The app
-   opens the Relatives login page.
+3. The first time, Xcode downloads the Firebase package (a few minutes). Choose an iPhone
+   simulator (or your iPhone) in the toolbar and press **Run** (⌘R). The app opens the Relatives
+   login page. Push needs `GoogleService-Info.plist` in `ios/Relatives/` (PLAN.md, Phase 4); the
+   app runs without it.
 4. **Product → Test** (⌘U) runs the unit tests in `RelativesTests`.
 5. If the build fails, copy the error from the Issue navigator (⌘5) exactly as Xcode shows it.
    The same build runs on GitHub for every push (Actions → "iOS build and tests"); check that it
@@ -50,12 +52,15 @@ ios/
 │   │                           status bar colour, offline screen
 │   ├── Bridge/                 window.RelativesNative / window.TrackingBridge, page location
 │   ├── Tracking/               permission gate, family cache, sharing engine (stub until Phase 5)
-│   ├── Push/                   notification permission (push itself comes in Phase 4)
+│   ├── Push/                   Firebase registration, alert rules, taps and Mark as read,
+│   │                           receipts, notification permission
 │   ├── Storage/                Keychain (session, installation id), preferences, fingerprint
 │   ├── Network/                API client without cookie jar or redirects, network monitor
 │   ├── Resources/              assets (icon, colours), strings, privacy manifest
+│   ├── Relatives.entitlements  push (aps-environment)
+│   ├── GoogleService-Info.plist   you add it from the Firebase console (Phase 4)
 │   └── Info.plist
-├── RelativesTests/             unit tests for the URL, policy, cookie, file-name and bridge rules
+├── RelativesTests/             unit tests for the URL, policy, cookie, file-name, bridge and push rules
 └── tools/check-bridge-script.py   checks the embedded bridge script against the Android one
 ```
 

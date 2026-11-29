@@ -15,7 +15,7 @@ Apple and Firebase facts were checked against their documentation on 29 November
 | Group | What | Needed before |
 |---|---|---|
 | A | Recognise the iOS app, platform-neutral wording | First TestFlight build (A1–A4, **done in Phase 1**); App Review (wording) |
-| B | Push: register iPhones, send APNs-shaped payloads | Phase 4 (push) |
+| B | Push: register iPhones, send APNs-shaped payloads | Phase 4 (push); **done in Phase 4**, deploy before installing that build |
 | C | Tracking: treat `ios` like `android` | Phase 5–6 (sharing, Wake, live) |
 | D | Subscriptions: verify App Store purchases | Phase 7 (subscriptions) |
 | E | Universal Links and password AutoFill file | Phase 8 (polish) |
@@ -95,7 +95,7 @@ inside the app and name Android or Google Play. Make each one depend on the plat
 
 | File | Line | Text today |
 |---|---|---|
-| `shared/js/push-settings.js` | 14, 50, 53, 90 | "Android settings", "Android push needs Google Play services…", "…off in Android settings", "…in Android Settings" |
+| `shared/js/push-settings.js` | 14, 50, 53, 90 | "Android settings", "Android push needs Google Play services…", "…off in Android settings", "…in Android Settings" — **done in Phase 4**: iPhone wording when the agent has `RelativesIOS/` |
 | `shared/js/weather-hero.js` | 22, 35 | "Update Relatives and Android System WebView…", "…in Android Settings…" |
 | `tracking/app/index.php` | 1477, 1638 | "Update Android System WebView to enable live location sharing." |
 | `tracking/app/index.php` | 1635 | Setup text: "Allow location and the Location Tracking notification… Choose Allow all the time…" |
@@ -117,6 +117,10 @@ active. It is managed in the store where it was bought." with no store name and 
 ---
 
 ## Group B — Push
+
+**Done in Phase 4** (B1–B5). Deploy it before the Phase 4 app build. Until group C, the Wake and
+live-start queries still select Android devices only, so the B5 ration is in place before any
+iPhone can receive a silent push.
 
 ### B1. Let an iPhone register as a native installation
 
@@ -255,6 +259,10 @@ tapped (`mode: "manual"`), which is always sent.
 The skipped iPhone stays a target of the Wake or live session. It picks the request up from
 `pending_wake` or `family_live` in its next upload reply, which is how iPhones mostly join anyway.
 Android is untouched. Tune the gap with the numbers from Phase 6.
+
+As built: a held iPhone in a live session keeps its invitation (it is not "uninvited" for a retry
+at the next renewal), so the normal re-invitation cadence applies and the push goes out at the
+first invitation after the hold ends. `tracking/README.md` documents `TRACKING_IOS_SILENT_GAP`.
 
 ### B6. Already correct — no change
 
@@ -575,9 +583,9 @@ Group B
 - [ ] Registering the same installation under a second account moves the row; it does not duplicate
 - [ ] Notification settings **Test** on an iPhone: alert arrives with sound on; no sound when sound is off in preferences
 - [ ] Both payload shapes pass FCM with `"validate_only": true` before the first real send
-- [ ] Wake and live-start show nothing on the iPhone lock screen
 - [ ] The app badge does not stick at 1
-- [ ] Two automatic Wakes inside 20 minutes: the iPhone gets one push; a manual Wake is always sent; Android gets every push as before
+- [ ] After group C (iPhones become Wake and live targets): Wake and live-start show nothing on the iPhone lock screen
+- [ ] After group C: two automatic Wakes inside 20 minutes reach the iPhone once; a manual Wake is always sent; Android gets every push as before
 - [ ] Android phone on the current build: every push type still arrives and looks the same
 
 Group C
