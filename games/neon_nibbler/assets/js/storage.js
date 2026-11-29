@@ -1,107 +1,106 @@
-/**
- * NEON NIBBLER - Local Storage & Offline Queue
- */
-var NeonStorage = (function() {
-    'use strict';
+const NeonStorage = (() => {
+    const PREFIX = 'neon_nibbler_';
+    const LAST_PLAYER = PREFIX + 'last_player';
+    const LEGACY_OWNER = PREFIX + 'legacy_owner';
+    const memory = new Map();
+    let playerId;
 
-    var SCORES_KEY = 'neon_nibbler_scores';
-    var QUEUE_KEY = 'neon_nibbler_queue';
-    var PREFS_KEY = 'neon_nibbler_prefs';
-    var BEST_KEY = 'neon_nibbler_best';
+    function read(key) {
+        if (memory.has(key)) return memory.get(key);
+        try { return localStorage.getItem(key); } catch { return null; }
+    }
+
+    function write(key, value) {
+        try {
+            localStorage.setItem(key, value);
+            memory.delete(key);
+        } catch {
+            memory.set(key, value);
+        }
+    }
+
+    function parse(key, fallback) {
+        try { return JSON.parse(read(key)) ?? fallback; } catch { return fallback; }
+    }
+
+    function profileKey(key) {
+        return `${PREFIX}player_${playerId || 'offline'}_${key}`;
+    }
+
+    function init(accountId) {
+        playerId = accountId || read(LAST_PLAYER);
+        if (!accountId) return;
+        write(LAST_PLAYER, accountId);
+        if (read(LEGACY_OWNER)) return;
+
+        // Legacy installations used one best and queue for the whole browser.
+        saveBest(parse(PREFIX + 'best', {}));
+        const legacyQueue = parse(PREFIX + 'queue', []);
+        if (Array.isArray(legacyQueue)) {
+            for (const record of legacyQueue) {
+                if (record && Number.isFinite(record.score) && Number.isFinite(record.level_reached)) enqueue(record);
+            }
+        }
+        write(LEGACY_OWNER, accountId);
+    }
 
     function getPrefs() {
-        try {
-            var raw = localStorage.getItem(PREFS_KEY);
-            return raw ? JSON.parse(raw) : { sound: true, dpad: true, theme: 'dark' };
-        } catch (e) {
-            return { sound: true, dpad: true, theme: 'dark' };
-        }
+        const prefs = parse(PREFIX + 'prefs', {});
+        return { sound: prefs.sound !== false, theme: prefs.theme === 'light' ? 'light' : 'dark' };
     }
 
     function savePrefs(prefs) {
-        try {
-            localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-        } catch (e) {}
+        write(PREFIX + 'prefs', JSON.stringify(prefs));
     }
 
     function getBest() {
-        try {
-            var raw = localStorage.getItem(BEST_KEY);
-            return raw ? JSON.parse(raw) : { score: 0, level: 0 };
-        } catch (e) {
-            return { score: 0, level: 0 };
-        }
+        const data = parse(profileKey('best'), {});
+        return { score: Number(data.score) || 0, level: Number(data.level) || 0 };
     }
 
-    function saveBest(score, level) {
-        var current = getBest();
-        var updated = false;
-        if (score > current.score) {
-            current.score = score;
-            updated = true;
-        }
-        if (level > current.level) {
-            current.level = level;
-            updated = true;
-        }
-        if (updated) {
-            try {
-                localStorage.setItem(BEST_KEY, JSON.stringify(current));
-            } catch (e) {}
-        }
+    function saveBest({ score = 0, level = 0 }) {
+        const best = getBest();
+        const updated = { score: Math.max(score, best.score), level: Math.max(level, best.level) };
+        write(profileKey('best'), JSON.stringify(updated));
         return updated;
     }
 
-    function getQueue() {
+    function enqueue(run) {
+        const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        const key = profileKey('queue_' + id);
+        write(key, JSON.stringify({ ...run, expected_user_id: playerId }));
+        return key;
+    }
+
+    function queuedScores() {
+        const keys = new Set(memory.keys());
         try {
-            var raw = localStorage.getItem(QUEUE_KEY);
-            return raw ? JSON.parse(raw) : [];
-        } catch (e) {
-            return [];
+            for (let i = 0; i < localStorage.length; i++) keys.add(localStorage.key(i));
+        } catch {
+            // Storage may be unavailable in a restricted browsing session.
         }
+        const prefix = profileKey('queue_');
+        return [...keys].filter(key => key?.startsWith(prefix)).map(key => [key, parse(key, null)]);
     }
 
-    function addToQueue(scoreData) {
-        var queue = getQueue();
-        queue.push(scoreData);
-        try {
-            localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-        } catch (e) {}
-    }
-
-    function clearQueue() {
-        try {
-            localStorage.removeItem(QUEUE_KEY);
-        } catch (e) {}
-    }
-
-    function removeFromQueue(index) {
-        var queue = getQueue();
-        queue.splice(index, 1);
-        try {
-            localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-        } catch (e) {}
+    function removeQueuedScore(key) {
+        memory.delete(key);
+        try { localStorage.removeItem(key); } catch { /* In-memory scores were removed above. */ }
     }
 
     function getDeviceId() {
-        var key = 'neon_nibbler_device';
-        var id = localStorage.getItem(key);
+        const key = PREFIX + 'device';
+        let id = read(key);
         if (!id) {
-            id = 'dev_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-            try { localStorage.setItem(key, id); } catch (e) {}
+            id = `dev_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+            write(key, id);
         }
         return id;
     }
 
     return {
-        getPrefs: getPrefs,
-        savePrefs: savePrefs,
-        getBest: getBest,
-        saveBest: saveBest,
-        getQueue: getQueue,
-        addToQueue: addToQueue,
-        clearQueue: clearQueue,
-        removeFromQueue: removeFromQueue,
-        getDeviceId: getDeviceId
+        init, getPrefs, savePrefs, getBest, saveBest, enqueue, queuedScores, removeQueuedScore, getDeviceId,
+        hasPlayer: () => Boolean(playerId),
+        hasQueuedScore: key => Boolean(read(key))
     };
 })();

@@ -1,166 +1,107 @@
-/**
- * NEON NIBBLER - Main Game Orchestrator
- * Initializes all modules and handles UI flow
- */
-(function() {
-    'use strict';
+(() => {
+    const byId = id => document.getElementById(id);
+    const page = document.body.dataset;
+    const help = byId('help-dialog');
+    let visit = 0;
+    let resultKey = null;
 
-    var prefs;
+    NeonStorage.init(page.accountId);
+    const prefs = NeonStorage.getPrefs();
+    const best = NeonStorage.saveBest({ score: Number(page.bestScore), level: Number(page.bestLevel) });
+    NeonUI.showBest(best);
+    applyPreferences();
 
-    function init() {
-        prefs = NeonStorage.getPrefs();
+    NeonEngine.init(byId('game-canvas'), finishRun);
+    NeonInput.init({ steer: NeonEngine.steer, boost: NeonEngine.boost, pause: togglePause, start: startRun });
 
-        // Initialize modules
-        NeonUI.init();
-        NeonAudio.init();
-        NeonAudio.setEnabled(prefs.sound);
-        NeonInput.init();
-
-        var canvas = document.getElementById('game-canvas');
-        NeonEngine.init(canvas);
-
-        // Apply preferences
-        NeonUI.setTheme(prefs.theme);
-        updateToggleButtons();
-
-        // Button handlers
-        setupButtons();
-
-        // Input pause callback
-        NeonInput.onPause(function() {
-            if (NeonEngine.getState() === 'playing') {
-                NeonEngine.pause();
-            }
-        });
-
-        // Sync any queued scores
-        NeonAPI.syncQueue();
-
-        // Show start screen
-        NeonUI.showScreen('start');
-
-        // Update best scores from storage (may be higher than server)
-        var best = NeonStorage.getBest();
-        if (best.score > window.NEON_USER.bestScore) {
-            document.getElementById('start-best-score').textContent = best.score.toLocaleString();
-        }
-        if (best.level > window.NEON_USER.bestLevel) {
-            document.getElementById('start-best-level').textContent = best.level;
-        }
-    }
-
-    function setupButtons() {
-        // Play
-        document.getElementById('btn-play').addEventListener('click', function() {
-            NeonAudio.init();
-            NeonAudio.resume();
-            NeonAudio.menuSelect();
-            startGame();
-        });
-
-        // Pause
-        document.getElementById('btn-pause').addEventListener('click', function() {
-            NeonEngine.pause();
-        });
-
-        // Resume
-        document.getElementById('btn-resume').addEventListener('click', function() {
-            NeonAudio.menuSelect();
-            NeonEngine.resume();
-        });
-
-        // Quit
-        document.getElementById('btn-quit').addEventListener('click', function() {
-            NeonAudio.menuSelect();
-            NeonEngine.reset();
-            NeonUI.showScreen('start');
-        });
-
-        // Retry
-        document.getElementById('btn-retry').addEventListener('click', function() {
-            NeonAudio.menuSelect();
-            startGame();
-        });
-
-        // Home
-        document.getElementById('btn-home').addEventListener('click', function() {
-            NeonAudio.menuSelect();
-            NeonEngine.reset();
-            NeonUI.showScreen('start');
-            updateStartStats();
-        });
-
-        // Options
-        document.getElementById('btn-options').addEventListener('click', function() {
-            NeonAudio.menuSelect();
-            document.getElementById('screen-options').classList.add('active');
-        });
-
-        // Options close
-        document.getElementById('btn-options-close').addEventListener('click', function() {
-            NeonAudio.menuSelect();
-            document.getElementById('screen-options').classList.remove('active');
-        });
-
-        // Theme toggle
-        document.getElementById('btn-theme-toggle').addEventListener('click', function() {
-            prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark';
-            NeonStorage.savePrefs(prefs);
-            NeonUI.setTheme(prefs.theme);
-            updateToggleButtons();
-            NeonAudio.menuSelect();
-        });
-
-        // Sound toggle
-        document.getElementById('btn-sound-toggle').addEventListener('click', function() {
-            prefs.sound = !prefs.sound;
-            NeonStorage.savePrefs(prefs);
-            NeonAudio.setEnabled(prefs.sound);
-            updateToggleButtons();
-            if (prefs.sound) {
-                NeonAudio.init();
-                NeonAudio.menuSelect();
-            }
-        });
-
-    }
-
-    function startGame() {
-        NeonEngine.reset();
-        NeonUI.showScreen('game');
-        NeonEngine.startLevel(1);
-
-        // Small delay before starting movement
-        setTimeout(function() {
-            NeonEngine.start();
-        }, 500);
-    }
-
-    function updateToggleButtons() {
-        var themeBtn = document.getElementById('btn-theme-toggle');
-        var soundBtn = document.getElementById('btn-sound-toggle');
-
-        if (themeBtn) themeBtn.textContent = 'Theme: ' + (prefs.theme === 'dark' ? 'Dark' : 'Light');
-        if (soundBtn) soundBtn.textContent = 'Sound: ' + (prefs.sound ? 'On' : 'Off');
-    }
-
-    function updateStartStats() {
-        var best = NeonStorage.getBest();
-        document.getElementById('start-best-score').textContent = best.score.toLocaleString();
-        document.getElementById('start-best-level').textContent = best.level || 0;
-    }
-
-    // Visibility change - auto pause
-    document.addEventListener('visibilitychange', function() {
-        if (document.hidden && NeonEngine.getState() === 'playing') {
-            NeonEngine.pause();
-        }
+    byId('btn-play').addEventListener('click', startRun);
+    byId('btn-pause').addEventListener('click', togglePause);
+    byId('btn-resume').addEventListener('click', togglePause);
+    byId('btn-quit').addEventListener('click', NeonEngine.end);
+    byId('btn-retry').addEventListener('click', startRun);
+    byId('btn-home').addEventListener('click', () => {
+        visit++;
+        resultKey = null;
+        NeonAudio.menuSelect();
+        NeonEngine.home();
     });
 
-    // Init when DOM ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
+    byId('btn-help').addEventListener('click', () => {
+        NeonEngine.pause(false);
+        help.showModal();
+    });
+    byId('btn-theme-toggle').addEventListener('click', () => {
+        prefs.theme = prefs.theme === 'light' ? 'dark' : 'light';
+        savePreferences();
+    });
+    byId('btn-sound-toggle').addEventListener('click', () => {
+        prefs.sound = !prefs.sound;
+        savePreferences();
+        if (prefs.sound) enableAudio();
+    });
+
+    function applyPreferences() {
+        const light = prefs.theme === 'light';
+        document.documentElement.dataset.theme = prefs.theme;
+        byId('btn-theme-toggle').setAttribute('aria-pressed', String(light));
+        byId('btn-theme-toggle').textContent = light ? 'Light' : 'Dark';
+        byId('btn-sound-toggle').setAttribute('aria-pressed', String(prefs.sound));
+        byId('sound-label').textContent = prefs.sound ? 'Sound on' : 'Sound off';
+        NeonAudio.setEnabled(prefs.sound);
     }
+
+    function savePreferences() {
+        NeonStorage.savePrefs(prefs);
+        applyPreferences();
+    }
+
+    function enableAudio() {
+        if (!prefs.sound) return;
+        NeonAudio.init();
+        NeonAudio.resume();
+        NeonAudio.menuSelect();
+    }
+
+    function startRun() {
+        if (!['idle', 'results'].includes(NeonEngine.getState())) return false;
+        visit++;
+        resultKey = null;
+        enableAudio();
+        NeonEngine.begin();
+        return true;
+    }
+
+    function togglePause() {
+        if (NeonEngine.getState() === 'paused') return NeonEngine.resume();
+        return NeonEngine.pause();
+    }
+
+    async function finishRun(result) {
+        const finishedVisit = visit;
+        const newBest = result.score > NeonStorage.getBest().score;
+        NeonUI.showBest(NeonStorage.saveBest(result));
+        NeonUI.showResults(result, newBest);
+        const key = await NeonAPI.submitScore(result);
+        if (visit !== finishedVisit) return;
+        resultKey = key;
+        updateSyncStatus();
+    }
+
+    function updateSyncStatus() {
+        if (!resultKey) return;
+        NeonUI.setSyncStatus(NeonStorage.hasQueuedScore(resultKey) ? 'Saved on this device' : 'Score synced');
+    }
+
+    async function syncScores() {
+        await NeonAPI.syncQueue();
+        updateSyncStatus();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) NeonEngine.pause(false);
+    });
+    window.addEventListener('online', syncScores);
+    window.addEventListener('pageshow', syncScores);
+    if (!('serviceWorker' in navigator) || page.offline === 'true') return;
+    navigator.serviceWorker.register('/games/neon_nibbler/sw.js', { updateViaCache: 'none' }).catch(() => {});
 })();

@@ -1,82 +1,55 @@
-/**
- * NEON NIBBLER - Service Worker
- * Offline-first caching strategy
- */
-var CACHE_NAME = 'neon-nibbler-v3';
-var ASSETS = [
-    '/games/neon_nibbler/',
-    '/games/neon_nibbler/index.php',
-    '/games/neon_nibbler/assets/css/game.css',
-    '/games/neon_nibbler/assets/js/game.js',
-    '/games/neon_nibbler/assets/js/engine.js',
-    '/games/neon_nibbler/assets/js/levels.js',
-    '/games/neon_nibbler/assets/js/input.js',
-    '/games/neon_nibbler/assets/js/audio.js',
-    '/games/neon_nibbler/assets/js/storage.js',
-    '/games/neon_nibbler/assets/js/api.js',
-    '/games/neon_nibbler/assets/js/ui.js',
-    '/games/neon_nibbler/assets/js/particles.js',
-    '/games/neon_nibbler/manifest.json'
-];
+const GAME = '/games/neon_nibbler/';
+const VERSION = '2.0';
+const CACHE = 'neon-nibbler-cabinet-' + VERSION;
+const OFFLINE_SHELL = GAME + '?offline=1';
+const SCRIPTS = ['levels', 'particles', 'audio', 'input', 'storage', 'api', 'ui', 'renderer', 'engine', 'game'];
+const ASSETS = new Set([
+    GAME + 'assets/css/game.css?v=' + VERSION,
+    ...SCRIPTS.map(name => GAME + 'assets/js/' + name + '.js?v=' + VERSION),
+    GAME + 'assets/img/maze-cover.webp',
+    GAME + 'assets/img/nibbler-192.png',
+    GAME + 'assets/img/nibbler-512.png',
+    GAME + 'manifest.json?v=' + VERSION,
+    '/games/snake/assets/fonts/barlow-condensed-900-italic.woff2',
+    '/games/snake/assets/fonts/space-grotesk.woff2'
+]);
 
-self.addEventListener('install', function(event) {
-    event.waitUntil(
-        caches.open(CACHE_NAME).then(function(cache) {
-            return cache.addAll(ASSETS.map(function(url) { return new Request(url, { cache: 'reload' }); }));
-        })
-    );
-    self.skipWaiting();
+self.addEventListener('install', event => {
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE);
+        const requests = [...ASSETS, OFFLINE_SHELL].map(url => new Request(url, {
+            cache: 'reload', credentials: 'same-origin', redirect: 'error'
+        }));
+        await cache.addAll(requests);
+        await self.skipWaiting();
+    })());
 });
 
-self.addEventListener('activate', function(event) {
-    event.waitUntil(
-        caches.keys().then(function(keys) {
-            return Promise.all(
-                keys.filter(function(key) {
-                    return key.startsWith('neon-nibbler-') && key !== CACHE_NAME;
-                }).map(function(key) {
-                    return caches.delete(key);
-                })
-            );
-        })
-    );
-    self.clients.claim();
+self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+        for (const key of await caches.keys()) {
+            if (key.startsWith('neon-nibbler-') && key !== CACHE) await caches.delete(key);
+        }
+        await self.clients.claim();
+    })());
 });
 
-self.addEventListener('fetch', function(event) {
-    var url = new URL(event.request.url);
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-    // API requests: network first, no cache
-    if (url.pathname.indexOf('/api/') === 0) {
-        event.respondWith(
-            fetch(event.request).catch(function() {
-                return new Response(JSON.stringify({ ok: false, error: 'offline' }), {
-                    headers: { 'Content-Type': 'application/json' }
-                });
-            })
-        );
+    if (request.mode === 'navigate' && [GAME, GAME + 'index.php'].includes(url.pathname)) {
+        event.respondWith(fetch(request).catch(async () => {
+            const cache = await caches.open(CACHE);
+            return (await cache.match(OFFLINE_SHELL)) || Response.error();
+        }));
         return;
     }
-
-    // Assets: cache first, then network
-    event.respondWith(
-        caches.match(event.request).then(function(cached) {
-            if (cached) return cached;
-            return fetch(event.request).then(function(response) {
-                if (response.status === 200) {
-                    var clone = response.clone();
-                    caches.open(CACHE_NAME).then(function(cache) {
-                        cache.put(event.request, clone);
-                    });
-                }
-                return response;
-            }).catch(async function(error) {
-                if (url.pathname.startsWith('/games/neon_nibbler/assets/')) {
-                    const asset = await caches.match(event.request, { cacheName: CACHE_NAME, ignoreSearch: true });
-                    if (asset) return asset;
-                }
-                throw error;
-            });
-        })
-    );
+    if (ASSETS.has(url.pathname + url.search)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE);
+            return (await cache.match(request)) || fetch(request);
+        })());
+    }
 });

@@ -39,9 +39,16 @@ $familyId = isset($user['family_id']) ? (int) $user['family_id'] : null;
 $input = file_get_contents('php://input');
 $data = json_decode($input, true);
 
-if (json_last_error() !== JSON_ERROR_NONE) {
+if (!is_array($data) || json_last_error() !== JSON_ERROR_NONE) {
     http_response_code(400);
     echo json_encode(['error' => 'Invalid JSON']);
+    exit;
+}
+
+$expectedUser = $data['expected_user_id'] ?? null;
+if ($expectedUser !== null && $expectedUser !== $userId && $expectedUser !== (string) $userId) {
+    http_response_code(409);
+    echo json_encode(['error' => 'Score belongs to a different account']);
     exit;
 }
 

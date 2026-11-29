@@ -1,144 +1,135 @@
-/**
- * NEON NIBBLER - UI Manager
- * Screen transitions, HUD updates, score popups
- */
-var NeonUI = (function() {
-    'use strict';
+const NeonUI = (() => {
+    const byId = id => document.getElementById(id);
+    const screens = ['start', 'game', 'pause', 'results', 'level-complete'];
+    const scoreText = score => String(score).padStart(5, '0');
+    const levelText = level => String(level).padStart(2, '0');
 
-    var screens = {};
-    var scoreEl, levelEl, livesEl, comboEl, pulseTimer, pulseBar;
-
-    function init() {
-        screens.start = document.getElementById('screen-start');
-        screens.game = document.getElementById('screen-game');
-        screens.pause = document.getElementById('screen-pause');
-        screens.results = document.getElementById('screen-results');
-        screens.levelComplete = document.getElementById('screen-level-complete');
-
-        scoreEl = document.getElementById('hud-score-value');
-        levelEl = document.getElementById('hud-level-value');
-        livesEl = document.getElementById('hud-lives');
-        comboEl = document.getElementById('hud-combo');
-        pulseTimer = document.getElementById('pulse-timer');
-        pulseBar = document.getElementById('pulse-timer-bar');
-    }
-
-    function showScreen(name) {
-        for (var key in screens) {
-            if (screens[key]) {
-                screens[key].classList.remove('active');
-            }
+    function showScreen(name, moveFocus = true) {
+        byId('game-wrapper').dataset.screen = name;
+        for (const screen of screens) {
+            byId('screen-' + screen).hidden = screen !== name && !(screen === 'game' && name !== 'start');
         }
-        if (screens[name]) {
-            screens[name].classList.add('active');
-        }
-        // Game screen always stays active behind overlays
-        if (name === 'pause' || name === 'results' || name === 'levelComplete') {
-            screens.game.classList.add('active');
-        }
-    }
+        byId('screen-game').inert = name !== 'game';
+        byId('hud').hidden = name === 'start';
+        byId('touch-controls').hidden = name !== 'game';
+        byId('circuit-title').textContent = name === 'results' ? 'Last run' : 'Current run';
+        byId('boost-meter').hidden = name === 'results';
+        byId('arena-status').textContent = {
+            start: 'Ready to play',
+            game: 'Live run',
+            pause: 'Paused',
+            results: 'Run complete',
+            'level-complete': 'Maze cleared'
+        }[name];
 
-    function hideOverlay(name) {
-        if (screens[name]) {
-            screens[name].classList.remove('active');
-        }
+        const pause = byId('btn-pause');
+        pause.disabled = !['game', 'pause'].includes(name);
+        pause.title = name === 'pause' ? 'Resume run' : 'Pause run';
+        pause.setAttribute('aria-label', pause.title);
+        if (!moveFocus) return;
+        const target = { start: 'btn-play', game: 'game-canvas', pause: 'btn-resume', results: 'btn-retry' }[name];
+        if (target) byId(target).focus({ preventScroll: true });
     }
 
     function updateScore(score) {
-        if (scoreEl) {
-            scoreEl.textContent = score.toLocaleString();
-            scoreEl.classList.add('bump');
-            setTimeout(function() { scoreEl.classList.remove('bump'); }, 100);
-        }
+        byId('hud-score-value').textContent = scoreText(score);
     }
 
-    function updateLevel(level) {
-        if (levelEl) levelEl.textContent = level;
+    function updateLevel(level, name) {
+        byId('hud-level-value').textContent = levelText(level);
+        byId('maze-name').textContent = name;
     }
 
-    function updateLives(lives, maxLives) {
-        if (!livesEl) return;
-        var html = '';
-        for (var i = 0; i < maxLives; i++) {
-            html += '<div class="hud-life' + (i >= lives ? ' lost' : '') + '"></div>';
-        }
-        livesEl.innerHTML = html;
+    function updateLives(lives, maximum) {
+        const meter = byId('hud-lives');
+        const lights = Array.from({ length: maximum }, (_, index) => {
+            const dot = document.createElement('i');
+            if (index >= lives) dot.className = 'lost';
+            return dot;
+        });
+        meter.replaceChildren(...lights);
+        meter.setAttribute('aria-label', `${lives} ${lives === 1 ? 'life' : 'lives'} remaining`);
     }
 
-    function showCombo(multiplier) {
-        if (!comboEl) return;
-        document.getElementById('hud-combo-value').textContent = 'x' + multiplier;
-        comboEl.style.display = 'block';
-        setTimeout(function() { comboEl.style.display = 'none'; }, 1500);
+    function updateProgress(collected, total) {
+        const meter = byId('spark-meter');
+        meter.max = total || 1;
+        meter.value = collected;
+        meter.setAttribute('aria-valuetext', total ? `${collected} of ${total} collected` : 'No active run');
+        byId('spark-count').textContent = total ? `${collected} / ${total}` : '—';
     }
 
-    function showPulseTimer(show) {
-        if (pulseTimer) pulseTimer.style.display = show ? 'block' : 'none';
-        var wrapper = document.getElementById('game-wrapper');
-        if (wrapper) wrapper.classList.toggle('pulse-mode', show);
+    function updateBoost(state) {
+        const status = byId('boost-status');
+        status.textContent = state;
+        status.dataset.state = state;
+        const button = byId('btn-boost');
+        button.dataset.state = state;
+        button.setAttribute('aria-disabled', String(state !== 'Ready'));
+        byId('touch-boost-label').textContent = state;
     }
 
-    function updatePulseTimer(fraction) {
-        if (pulseBar) pulseBar.style.width = (fraction * 100) + '%';
+    function setMessage(message) {
+        byId('playfield-message').hidden = message !== 'ready';
+        byId('respawn-message').hidden = message !== 'respawn';
     }
 
-    function showScorePopup(x, y, text, color) {
-        var popup = document.createElement('div');
+    function showPulse(active) {
+        byId('pulse-timer').hidden = !active;
+        byId('screen-game').classList.toggle('pulse-mode', active);
+    }
+
+    function updatePulse(fraction) {
+        byId('pulse-timer-bar').style.width = `${fraction * 100}%`;
+    }
+
+    function showScorePopup(x, y, text) {
+        const popup = document.createElement('span');
         popup.className = 'score-popup';
         popup.textContent = text;
-        popup.style.left = x + 'px';
-        popup.style.top = y + 'px';
-        if (color) popup.style.color = color;
-        document.getElementById('game-wrapper').appendChild(popup);
-        setTimeout(function() { popup.remove(); }, 800);
+        popup.style.left = `${x}px`;
+        popup.style.top = `${y}px`;
+        byId('score-effects').append(popup);
+        popup.addEventListener('animationend', () => popup.remove(), { once: true });
     }
 
-    function showResults(data) {
-        document.getElementById('results-title').textContent = data.title || 'GAME OVER';
-        document.getElementById('result-score').textContent = data.score.toLocaleString();
-        document.getElementById('result-level').textContent = data.level;
-        document.getElementById('result-dots').textContent = data.dots;
+    function clearScoreEffects() {
+        byId('score-effects').replaceChildren();
+    }
 
-        var secs = Math.floor(data.duration / 1000);
-        var mins = Math.floor(secs / 60);
-        secs = secs % 60;
-        document.getElementById('result-time').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
+    function showBest(best) {
+        byId('start-best-score').textContent = scoreText(best.score);
+        byId('start-best-level').textContent = best.level ? levelText(best.level) : '—';
+    }
 
-        var bestEl = document.getElementById('result-new-best');
-        bestEl.style.display = data.newBest ? 'block' : 'none';
-
-        var syncEl = document.getElementById('result-sync-status');
-        syncEl.textContent = data.synced ? 'Score synced' : 'Saved locally';
-
+    function showResults(result, newBest) {
+        const seconds = Math.floor(result.duration / 1000);
+        byId('results-title').textContent = result.allCleared ? 'All levels cleared' : 'Run complete';
+        const score = byId('result-score');
+        score.textContent = scoreText(result.score);
+        score.setAttribute('aria-label', `Final score ${result.score}`);
+        byId('result-level').textContent = levelText(result.level);
+        byId('result-dots').textContent = String(result.dots);
+        byId('result-time').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        byId('result-new-best').hidden = !newBest;
+        setSyncStatus('Saving score…');
         showScreen('results');
     }
 
-    function showLevelComplete(levelBonus, timeBonus, nextLevel) {
-        document.getElementById('level-bonus-value').textContent = '+' + levelBonus;
-        document.getElementById('time-bonus-value').textContent = '+' + timeBonus;
-        document.getElementById('next-level-text').textContent = 'Get ready for Level ' + nextLevel + '...';
-        showScreen('levelComplete');
+    function setSyncStatus(message) {
+        byId('result-sync-status').textContent = message;
     }
 
-    function setTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-        var btn = document.getElementById('btn-theme-toggle');
-        if (btn) btn.textContent = 'Theme: ' + (theme === 'dark' ? 'Dark' : 'Light');
+    function showLevelComplete(level, bonus, timeBonus, next) {
+        byId('level-cleared').textContent = `Level ${levelText(level)}`;
+        byId('level-bonus-value').textContent = '+' + bonus;
+        byId('time-bonus-value').textContent = '+' + timeBonus;
+        byId('next-level-text').textContent = next ? `Next up · ${next}` : 'All levels cleared';
+        showScreen('level-complete');
     }
 
     return {
-        init: init,
-        showScreen: showScreen,
-        hideOverlay: hideOverlay,
-        updateScore: updateScore,
-        updateLevel: updateLevel,
-        updateLives: updateLives,
-        showCombo: showCombo,
-        showPulseTimer: showPulseTimer,
-        updatePulseTimer: updatePulseTimer,
-        showScorePopup: showScorePopup,
-        showResults: showResults,
-        showLevelComplete: showLevelComplete,
-        setTheme: setTheme
+        showScreen, updateScore, updateLevel, updateLives, updateProgress, updateBoost, setMessage,
+        showPulse, updatePulse, showScorePopup, clearScoreEffects, showBest, showResults, setSyncStatus, showLevelComplete
     };
 })();

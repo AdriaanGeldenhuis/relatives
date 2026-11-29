@@ -3,248 +3,214 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../core/session_boot.php';
 
-if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
-    header('Location: /login.php', true, 302);
+header('Cache-Control: private, no-store');
+header('CDN-Cache-Control: no-store');
+
+if (empty($_SESSION['user_id'])) {
+    header('Location: /login.php?redirect=' . urlencode('/games/neon_nibbler/'), true, 302);
     exit;
 }
 
-require_once __DIR__ . '/../../core/bootstrap.php';
-
-try {
-    $auth = new Auth($db);
-    $user = $auth->getCurrentUser();
-    if (!$user) {
-        header('Location: /login.php?session_expired=1', true, 302);
-        exit;
-    }
-} catch (Exception $e) {
-    error_log('Neon Nibbler error: ' . $e->getMessage());
-    header('Location: /login.php?error=1', true, 302);
-    exit;
-}
-
-// Get user's best Neon Nibbler score
+$accountId = (int) $_SESSION['user_id'];
+$offlineShell = ($_GET['offline'] ?? '') === '1';
 $bestScore = 0;
 $bestLevel = 0;
-try {
-    $stmt = $db->prepare("SELECT MAX(score) as best_score, MAX(level_reached) as best_level FROM neon_scores WHERE user_id = ?");
-    $stmt->execute([$user['id']]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    if ($row) {
-        $bestScore = (int)($row['best_score'] ?? 0);
-        $bestLevel = (int)($row['best_level'] ?? 0);
+
+if (!$offlineShell) {
+    require_once __DIR__ . '/../../core/bootstrap.php';
+
+    try {
+        $auth = new Auth($db);
+        $user = $auth->getCurrentUser();
+        if (!$user) {
+            header('Location: /login.php?session_expired=1', true, 302);
+            exit;
+        }
+    } catch (Exception $error) {
+        error_log('Neon Nibbler: ' . $error->getMessage());
+        header('Location: /login.php?error=1', true, 302);
+        exit;
     }
-} catch (Exception $e) {
-    // Table may not exist yet
+
+    try {
+        $stmt = $db->prepare('SELECT MAX(score) AS best_score, MAX(level_reached) AS best_level FROM neon_scores WHERE user_id = ?');
+        $stmt->execute([$accountId]);
+        $best = $stmt->fetch(PDO::FETCH_ASSOC);
+        $bestScore = (int) ($best['best_score'] ?? 0);
+        $bestLevel = (int) ($best['best_level'] ?? 0);
+    } catch (PDOException $error) {
+        // The first submitted score can create the table on older installs.
+    }
 }
 
-$pageTitle = 'Neon Nibbler';
-$activePage = 'games';
-$cacheVersion = '1.0.0';
+session_write_close();
+$game = '/games/neon_nibbler/';
+$assets = $game . 'assets/';
+$version = '2.0';
 ?>
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="screen-orientation" content="landscape">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#0a0a1a">
-    <title>Neon Nibbler</title>
-    <link rel="manifest" href="/games/neon_nibbler/manifest.json">
-    <link rel="stylesheet" href="/games/neon_nibbler/assets/css/game.css?v=<?php echo $cacheVersion; ?>">
-    <style><?php readfile(__DIR__ . '/../../shared/css/arcade-frame.css'); ?></style>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Light up the maze in Neon Nibbler, a Relatives Arcade game. Collect sparks, outmaneuver Sentinels, and chase your personal best.">
+    <meta name="theme-color" content="#090b13">
+    <title>Neon Nibbler · Relatives Arcade</title>
+    <link rel="icon" href="<?= $assets ?>img/nibbler-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="<?= $assets ?>img/nibbler-192.png">
+    <link rel="manifest" href="<?= $game ?>manifest.json?v=<?= $version ?>">
+    <link rel="stylesheet" href="<?= $assets ?>css/game.css?v=<?= $version ?>">
+    <?php foreach (['levels', 'particles', 'audio', 'input', 'storage', 'api', 'ui', 'renderer', 'engine', 'game'] as $script): ?>
+    <script defer src="<?= $assets ?>js/<?= $script ?>.js?v=<?= $version ?>"></script>
+    <?php endforeach; ?>
 </head>
-<body>
-    <div id="game-wrapper">
-        <!-- Start Screen -->
-        <div id="screen-start" class="screen active">
-            <a href="/games/" class="back-btn" id="btn-back">&#8592; Back</a>
-            <div class="start-content">
-                <div class="game-logo">
-                    <div class="logo-orb"></div>
-                    <h1>NEON<br>NIBBLER</h1>
-                </div>
-                <div class="start-stats">
-                    <div class="start-stat">
-                        <span class="start-stat-label">Best Score</span>
-                        <span class="start-stat-value" id="start-best-score"><?php echo number_format($bestScore); ?></span>
-                    </div>
-                    <div class="start-stat">
-                        <span class="start-stat-label">Best Level</span>
-                        <span class="start-stat-value" id="start-best-level"><?php echo $bestLevel; ?></span>
-                    </div>
-                </div>
-                <button id="btn-play" class="neon-btn primary">
-                    <span class="btn-icon">&#9654;</span> PLAY
-                </button>
-                <button id="btn-options" class="neon-btn primary">
-                    Options
-                </button>
+<body data-account-id="<?= $offlineShell ? '' : $accountId ?>" data-best-score="<?= $bestScore ?>" data-best-level="<?= $bestLevel ?>" data-offline="<?= $offlineShell ? 'true' : 'false' ?>">
+    <header class="masthead">
+        <div class="masthead-inner">
+            <div class="masthead-nav">
+                <a class="back-link" href="/games/"><span aria-hidden="true">←</span> All games</a>
+                <span class="arcade-brand"><span class="arcade-mark" aria-hidden="true"></span><span>Relatives <strong>Arcade</strong></span></span>
+            </div>
+            <div class="masthead-actions">
+                <button class="header-button" id="btn-help" type="button" aria-haspopup="dialog"><span class="help-icon" aria-hidden="true">?</span><span>How to play</span></button>
+                <button class="header-button sound-button" id="btn-sound-toggle" type="button" aria-label="Sound" aria-pressed="true"><span class="sound-icon" aria-hidden="true">♪</span><span id="sound-label">Sound on</span></button>
             </div>
         </div>
+    </header>
 
-        <!-- Game Screen -->
-        <div id="screen-game" class="screen">
-            <!-- HUD -->
-            <div id="hud">
-                <div class="hud-left">
-                    <div class="hud-score">
-                        <span class="hud-label">SCORE</span>
-                        <span id="hud-score-value" class="hud-value">0</span>
-                    </div>
-                    <div class="hud-combo" id="hud-combo" style="display:none;">
-                        <span id="hud-combo-value">x2</span>
-                    </div>
-                </div>
-                <div class="hud-center">
-                    <span class="hud-label">LEVEL</span>
-                    <span id="hud-level-value" class="hud-value">1</span>
-                </div>
-                <div class="hud-right">
-                    <div class="hud-lives" id="hud-lives"></div>
-                    <button id="btn-pause" class="hud-btn">&#10074;&#10074;</button>
+    <main id="game-wrapper" class="arcade" data-screen="start">
+        <section class="cabinet" aria-label="Neon Nibbler game">
+            <div class="cabinet-bar">
+                <div class="arena-status"><span class="status-light" aria-hidden="true"></span><span id="arena-status">Ready to play</span></div>
+                <div class="maze-location"><span class="location-icon" aria-hidden="true"></span><span id="maze-name">Circuit Board</span></div>
+                <div id="hud" class="hud" hidden>
+                    <div class="hud-cell hud-score"><span>Score</span><strong id="hud-score-value">00000</strong></div>
+                    <div class="hud-cell"><span>Level</span><strong id="hud-level-value">01</strong></div>
+                    <div class="hud-cell"><span>Lives</span><span id="hud-lives" class="life-meter" role="img" aria-label="3 lives remaining"></span></div>
+                    <button class="pause-button" id="btn-pause" type="button" aria-label="Pause run" aria-keyshortcuts="Escape P" title="Pause run"><span class="pause-icon" aria-hidden="true"></span></button>
                 </div>
             </div>
 
-            <!-- Pulse Mode Timer -->
-            <div id="pulse-timer" class="pulse-timer" style="display:none;">
-                <div id="pulse-timer-bar" class="pulse-timer-bar"></div>
-            </div>
-
-            <!-- Canvas -->
-            <canvas id="game-canvas"></canvas>
-
-            <!-- Controls: Boost left, Joystick right -->
-            <div id="game-controls" class="game-controls">
-                <div class="ctrl-left">
-                    <button id="btn-boost" class="boost-btn">BOOST</button>
+            <div class="arena">
+                <div id="screen-start" class="attract">
+                    <img class="cover-art" src="<?= $assets ?>img/maze-cover.webp" width="1536" height="1024" fetchpriority="high" draggable="false" alt="">
+                    <div class="start-content">
+                        <p class="game-type"><span></span> Maze chase</p>
+                        <h1>Neon<br><span>Nibbler<span class="title-stop">.</span></span></h1>
+                        <p class="start-description">Collect every spark.<br> Outrun the Sentinels.</p>
+                        <button class="button primary" id="btn-play" type="button" aria-keyshortcuts="Enter"><span class="play-icon" aria-hidden="true"></span> Start run</button>
+                        <p class="start-shortcut keyboard-only">Press <kbd>Enter</kbd> to start</p>
+                    </div>
                 </div>
-                <div class="ctrl-right">
-                    <div id="joystick" class="joystick-zone">
-                        <div class="joystick-base">
-                            <div id="joystick-knob" class="joystick-knob"></div>
+
+                <div id="screen-game" class="playfield" hidden>
+                    <canvas id="game-canvas" tabindex="-1" aria-label="Neon Nibbler maze" aria-describedby="keyboard-guide">Your browser needs Canvas support to play Neon Nibbler.</canvas>
+                    <div id="playfield-message" class="playfield-message" role="status" hidden>
+                        <span class="keyboard-only">Use arrows or WASD to move</span><span class="touch-only">Swipe the maze or use the arrows</span>
+                    </div>
+                    <div id="respawn-message" class="playfield-message respawn-message" role="status" hidden>Life lost · Get ready</div>
+                    <div id="score-effects" class="score-effects" aria-hidden="true"></div>
+                    <div id="pulse-timer" class="pulse-timer" hidden>
+                        <span>Pulse active</span><div class="pulse-track" aria-hidden="true"><div id="pulse-timer-bar"></div></div>
+                    </div>
+                </div>
+
+                <div id="screen-pause" class="arena-overlay" role="region" aria-labelledby="pause-title" hidden>
+                    <div class="overlay-card">
+                        <h2 id="pause-title">Run paused</h2>
+                        <div class="overlay-actions">
+                            <button class="button primary" id="btn-resume" type="button"><span class="play-icon" aria-hidden="true"></span> Resume</button>
+                            <button class="button secondary" id="btn-quit" type="button">End run</button>
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
 
-        <!-- Pause Overlay -->
-        <div id="screen-pause" class="screen overlay">
-            <div class="overlay-box">
-                <h2>PAUSED</h2>
-                <button id="btn-resume" class="neon-btn primary">Resume</button>
-                <button id="btn-quit" class="neon-btn primary">Quit</button>
-            </div>
-        </div>
-
-        <!-- Game Over / Results -->
-        <div id="screen-results" class="screen overlay">
-            <div class="overlay-box results-box">
-                <h2 id="results-title">GAME OVER</h2>
-                <div class="results-grid">
-                    <div class="result-item">
-                        <span class="result-label">Score</span>
-                        <span id="result-score" class="result-value">0</span>
-                    </div>
-                    <div class="result-item">
-                        <span class="result-label">Level</span>
-                        <span id="result-level" class="result-value">1</span>
-                    </div>
-                    <div class="result-item">
-                        <span class="result-label">Dots</span>
-                        <span id="result-dots" class="result-value">0</span>
-                    </div>
-                    <div class="result-item">
-                        <span class="result-label">Time</span>
-                        <span id="result-time" class="result-value">0:00</span>
+                <div id="screen-results" class="arena-overlay" role="region" aria-labelledby="results-title" hidden>
+                    <div class="overlay-card results-card">
+                        <h2 id="results-title">Run complete</h2>
+                        <p id="result-new-best" class="new-best" hidden>New personal best</p>
+                        <strong id="result-score" class="result-score" aria-label="Final score">00000</strong>
+                        <dl class="result-grid">
+                            <div><dt>Level</dt><dd id="result-level">01</dd></div>
+                            <div><dt>Sparks</dt><dd id="result-dots">0</dd></div>
+                            <div><dt>Time</dt><dd id="result-time">0:00</dd></div>
+                        </dl>
+                        <p id="result-sync-status" class="result-sync" role="status"></p>
+                        <div class="overlay-actions">
+                            <button class="button primary" id="btn-retry" type="button"><span class="play-icon" aria-hidden="true"></span> Play again</button>
+                            <button class="button secondary" id="btn-home" type="button">Cabinet</button>
+                        </div>
                     </div>
                 </div>
-                <div id="result-new-best" class="result-new-best" style="display:none;">NEW BEST!</div>
-                <div id="result-sync-status" class="result-sync"></div>
-                <div class="results-actions">
-                    <button id="btn-retry" class="neon-btn primary">Play Again</button>
-                    <button id="btn-home" class="neon-btn secondary">Home</button>
-                </div>
-            </div>
-        </div>
 
-        <!-- Level Complete -->
-        <div id="screen-level-complete" class="screen overlay">
-            <div class="overlay-box">
-                <h2>LEVEL COMPLETE!</h2>
-                <div class="level-bonus">
-                    <span>Level Bonus: </span>
-                    <span id="level-bonus-value">+500</span>
-                </div>
-                <div class="level-bonus">
-                    <span>Time Bonus: </span>
-                    <span id="time-bonus-value">+0</span>
-                </div>
-                <p id="next-level-text">Get ready for Level 2...</p>
-            </div>
-        </div>
-
-        <!-- Options Overlay -->
-        <div id="screen-options" class="options-overlay">
-            <button id="btn-options-close" class="options-close-btn" aria-label="Close">&times;</button>
-            <div class="options-content">
-                <h2>OPTIONS</h2>
-                <div class="options-section">
-                    <div class="options-hint">
-                        Use the joystick to move, boost for speed bursts
-                    </div>
-                    <div class="options-buttons">
-                        <button id="btn-theme-toggle" class="neon-btn option-btn">Theme: Dark</button>
-                        <button id="btn-sound-toggle" class="neon-btn option-btn">Sound: On</button>
+                <div id="screen-level-complete" class="arena-overlay" role="status" hidden>
+                    <div class="overlay-card level-card">
+                        <p class="level-label" id="level-cleared"></p>
+                        <h2>Maze cleared</h2>
+                        <dl class="result-grid">
+                            <div><dt>Clear bonus</dt><dd id="level-bonus-value"></dd></div>
+                            <div><dt>Time bonus</dt><dd id="time-bonus-value"></dd></div>
+                        </dl>
+                        <p id="next-level-text" class="result-sync"></p>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Vignette -->
-        <div class="vignette"></div>
+            <div class="cabinet-footer">
+                <div id="keyboard-guide" class="shortcut-bar keyboard-only">
+                    <div><span>Move</span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><small>or</small><kbd>WASD</kbd></div>
+                    <div><span>Boost</span><kbd>Space</kbd></div>
+                    <div><span>Pause</span><kbd>Esc</kbd></div>
+                </div>
+                <div class="touch-only touch-hint">Swipe or use the directional pad to steer.</div>
+                <div id="touch-controls" class="touch-controls touch-only" hidden>
+                    <div class="dpad" role="group" aria-label="Steer">
+                        <button type="button" data-direction="up" aria-label="Move up">↑</button>
+                        <button type="button" data-direction="left" aria-label="Move left">←</button>
+                        <span class="dpad-center" aria-hidden="true"></span>
+                        <button type="button" data-direction="right" aria-label="Move right">→</button>
+                        <button type="button" data-direction="down" aria-label="Move down">↓</button>
+                    </div>
+                    <button id="btn-boost" class="boost-button" type="button"><span aria-hidden="true" class="bolt-icon"></span><span>Boost</span><small id="touch-boost-label">Ready</small></button>
+                </div>
+            </div>
+        </section>
 
-        <!-- Rotate Phone Overlay (portrait only) -->
-        <div id="rotate-overlay" class="rotate-overlay">
-            <div class="rotate-icon">&#x1F4F1;&#x21BB;</div>
-            <p>Draai jou foon landscape</p>
-        </div>
-    </div>
+        <aside class="sidebar" aria-label="Records and game guide">
+            <section class="panel record-panel" aria-labelledby="record-title">
+                <div class="panel-heading"><h2 id="record-title">Personal best</h2><span class="record-emblem" aria-hidden="true">✦</span></div>
+                <p class="best-score" id="start-best-score"><?= str_pad((string) $bestScore, 5, '0', STR_PAD_LEFT) ?></p>
+                <p class="record-level"><span>Furthest level</span><strong id="start-best-level"><?= $bestLevel ? str_pad((string) $bestLevel, 2, '0', STR_PAD_LEFT) : '—' ?></strong></p>
+            </section>
 
-    <!-- User data for JS -->
-    <script>
-        window.NEON_USER = {
-            id: <?php echo (int)$user['id']; ?>,
-            name: <?php echo json_encode($user['full_name'] ?? 'Player'); ?>,
-            familyId: <?php echo (int)($user['family_id'] ?? 0); ?>,
-            bestScore: <?php echo $bestScore; ?>,
-            bestLevel: <?php echo $bestLevel; ?>
-        };
-    </script>
-    <script src="/games/neon_nibbler/assets/js/levels.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/particles.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/audio.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/input.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/storage.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/api.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/ui.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/engine.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script src="/games/neon_nibbler/assets/js/game.js?v=<?php echo $cacheVersion; ?>"></script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/games/neon_nibbler/sw.js');
-        }
-        // Force landscape orientation
-        (function() {
-            try {
-                if (screen.orientation && screen.orientation.lock) {
-                    screen.orientation.lock('landscape').catch(function(){});
-                }
-            } catch(e) {}
-        })();
-    </script>
+            <section class="panel circuit-panel" aria-labelledby="circuit-title">
+                <div class="panel-heading"><h2 id="circuit-title">Current run</h2><span class="circuit-mark" aria-hidden="true"></span></div>
+                <div class="meter-row"><label for="spark-meter">Sparks collected</label><strong id="spark-count">—</strong></div>
+                <progress id="spark-meter" class="spark-meter" value="0" max="1" aria-valuetext="No active run"></progress>
+                <div id="boost-meter" class="boost-status"><span class="bolt-icon" aria-hidden="true"></span><span>Boost</span><strong id="boost-status">Ready</strong></div>
+            </section>
+
+            <section class="panel guide-panel" aria-labelledby="guide-title">
+                <div class="panel-heading"><h2 id="guide-title">Field guide</h2></div>
+                <ul class="guide-list">
+                    <li><span class="game-symbol spark-symbol" aria-hidden="true"></span><div><strong>Spark</strong><span>Collect them all to clear the maze</span></div><span class="guide-points">+10</span></li>
+                    <li><span class="game-symbol pulse-symbol" aria-hidden="true"></span><div><strong>Power Pulse</strong><span>Makes Sentinels vulnerable</span></div><span class="guide-points">+50</span></li>
+                    <li><span class="game-symbol sentinel-symbol" aria-hidden="true"></span><div><strong>Sentinel</strong><span>Dodge, or tag during a pulse</span></div></li>
+                </ul>
+            </section>
+        </aside>
+    </main>
+
+    <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+        <div class="dialog-header"><h2 id="help-title">How to play</h2><form method="dialog"><button class="close-button" type="submit" aria-label="Close guide" autofocus>×</button></form></div>
+        <p>Clear the maze by collecting every spark and Power Pulse. The Sentinels get faster with each level.</p>
+        <dl class="help-list">
+            <div><dt>Steer</dt><dd>Use the arrow keys or WASD. On a touch screen, swipe the maze or use the directional pad.</dd></div>
+            <div><dt>Boost</dt><dd>Press Space or tap Boost for a burst of speed. Give it a moment to recharge.</dd></div>
+            <div><dt>Power Pulse</dt><dd>Grab a violet diamond to turn the tables. Tag vulnerable Sentinels for bonus points.</dd></div>
+            <div><dt>Pause</dt><dd>Press Esc or P, or use the pause button above the maze.</dd></div>
+        </dl>
+        <div class="dialog-settings"><span>Cabinet theme</span><button id="btn-theme-toggle" class="button secondary" type="button" aria-label="Light cabinet theme" aria-pressed="false">Dark</button></div>
+    </dialog>
 </body>
 </html>
