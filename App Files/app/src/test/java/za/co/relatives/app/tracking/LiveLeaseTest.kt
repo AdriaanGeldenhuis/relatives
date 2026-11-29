@@ -23,13 +23,18 @@ class LiveLeaseTest {
     fun aStartPushOpensAShortLeaseAndNeverExtendsIt() {
         assertEquals(Decision.JOIN, lease.fromPush(first))
         assertFalse(lease.confirmed)
-        assertEquals(now + LiveLease.PROVISIONAL_MS + LiveLease.GIVE_UP_MS, lease.giveUpAt)
+        // An offline phone that got the push stops 30 s after the provisional lease, not two minutes.
+        assertEquals(now + LiveLease.PROVISIONAL_MS + LiveLease.UNCONFIRMED_GIVE_UP_MS, lease.giveUpAt)
         val giveUp = lease.giveUpAt
         now += 10_000
         assertEquals(Decision.NONE, lease.fromPush(first))
         assertEquals(giveUp, lease.giveUpAt)
         assertEquals(Decision.CHECK_STATUS, lease.fromPush(second))
         assertEquals(first, lease.id)
+        // The first server answer confirms it and grants the full allowance.
+        assertEquals(Decision.RENEW, lease.fromReply(reply(info(first, remaining = 40_000))))
+        assertTrue(lease.confirmed)
+        assertEquals(now + 40_000 + LiveLease.GIVE_UP_MS, lease.giveUpAt)
     }
 
     @Test

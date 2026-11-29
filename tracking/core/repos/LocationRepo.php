@@ -24,13 +24,16 @@ class LocationRepo
         $scopeColumn = $quality ? ', consent_scope' : '';
         $scopeValue = $quality ? ', ?' : '';
         $clearCandidate = $quality ? ', pending_fix_json = NULL, consent_scope = VALUES(consent_scope)' : '';
+        // A check-in time belongs to the phone that sent it: a pin taken over by another phone drops it.
+        // MariaDB applies these assignments in order, so this must come before device_id changes.
+        $resetSeen = $this->hasCheckIns() ? 'seen_ms = IF(device_id <=> VALUES(device_id), seen_ms, NULL),' : '';
         $stmt = $this->db->prepare("
             INSERT INTO tracking_current
                 (user_id, family_id, lat, lng, accuracy_m, speed_mps, bearing_deg, altitude_m,
                  motion_state, recorded_at, device_id, platform, app_version$captureColumn$scopeColumn)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?$captureValue$scopeValue)
             ON DUPLICATE KEY UPDATE
-                family_id = VALUES(family_id), lat = VALUES(lat), lng = VALUES(lng),
+                $resetSeen family_id = VALUES(family_id), lat = VALUES(lat), lng = VALUES(lng),
                 accuracy_m = VALUES(accuracy_m), speed_mps = VALUES(speed_mps),
                 bearing_deg = VALUES(bearing_deg), altitude_m = VALUES(altitude_m),
                 motion_state = VALUES(motion_state), recorded_at = VALUES(recorded_at),

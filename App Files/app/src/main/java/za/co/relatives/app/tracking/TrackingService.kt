@@ -376,11 +376,17 @@ class TrackingService : Service() {
             return hasBackgroundLocation(context) && safeStart(context, ACTION_REVIVE)
         }
 
-        /** Shown when Android stopped sharing and would not let it restart by itself. */
+        /**
+         * Shown when Android stopped sharing and would not let it restart by itself; once per pause, so
+         * a notice the person swiped away does not return every check-in. Cleared when sharing runs again.
+         */
         internal fun showSharingPaused(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
+            val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            if (state.getBoolean("paused_notice", false)) return
+            state.edit().putBoolean("paused_notice", true).apply()
             val open = PendingIntent.getActivity(context, PAUSED_NOTIFICATION_ID,
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -664,6 +670,7 @@ class TrackingService : Service() {
         }
         isRunning = true
         getSystemService(NotificationManager::class.java)?.cancel(PAUSED_NOTIFICATION_ID)
+        getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit().remove("paused_notice").apply()
         val wake = FamilyWake.from(intent)
         if (intent?.action == ACTION_FAMILY_WAKE && wake != null) {
             captureFamilyWake(wake)

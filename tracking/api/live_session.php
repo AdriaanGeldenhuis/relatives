@@ -69,13 +69,16 @@ if ($lease !== null && $result['targets']) {
     } catch (Throwable $error) {
         error_log('Tracking: family live start dispatch failed');
     }
+    // When no send was accepted (Firebase unreachable, sign-in token unavailable, time budget spent),
+    // the next renewal would only fail again: the normal invitation cadence applies instead.
+    $anyAccepted = (bool) array_filter($dispatch, static fn(array $result): bool => ($result['state'] ?? '') === 'accepted');
     try {
         foreach ($result['targets'] as $index => $target) {
             $state = $dispatch[$index]['state'] ?? 'temporary';
             if ($state === 'invalid_token') {
                 $db->prepare('DELETE FROM fcm_tokens WHERE id = ? AND BINARY token = BINARY ?')
                     ->execute([$target['token_id'], $target['token']]);
-            } elseif ($state === 'temporary' && (int) ($dispatch[$index]['retry_after'] ?? 0) === 0) {
+            } elseif ($anyAccepted && $state === 'temporary' && (int) ($dispatch[$index]['retry_after'] ?? 0) === 0) {
                 // Only a plain transient failure is retried at the next renewal. Throttling, rejection
                 // and configuration errors keep the normal invitation cadence.
                 $live->uninvite($ctx->familyId, (int) $target['user_id'], $target['installation_id']);

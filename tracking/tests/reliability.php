@@ -138,7 +138,8 @@ check($grace['live_session']['id'] === $liveId && $grace['live_session']['remain
     && $grace['family_live']['remaining_ms'] <= 30000 && $grace['family_live']['joinable'] === false
     && $live->presence(1)[2]['state'] === 'live',
     'A short grace keeps phones joined long enough for a 30-second pulse, without inviting new phones');
-check($live->active(1)['joinable'] === false, 'Session status tells updated phones not to join during the grace');
+check($live->active(1, 2)['joinable'] === false, 'Session status tells updated phones not to join during the grace');
+check($live->active(1, 99) === null, 'During the grace only a member whose phone already reports sees the session');
 $resumed = $live->view($sender, $viewerA, true);
 check($resumed['session']['id'] === $liveId && array_column($resumed['targets'], 'installation_id') === [$secondDevice],
     'Returning within the grace keeps the session and invites only the phone that is not in it');
@@ -175,7 +176,7 @@ check($live->view($sender, $viewerA, true)['targets'] === [], 'A phone that need
 $age->execute([100000, $deviceId]);
 check(array_column($live->view($sender, $viewerA, true)['targets'], 'installation_id') === [$deviceId],
     'A phone that needs opening is reminded every 5 minutes');
-$floor = $live->active(1);
+$floor = $live->active(1, 2);
 check($floor['id'] === $liveId && $floor['remaining_ms'] >= 45000, 'Session status gives an installed phone time to reach its next pulse');
 $live->view($sender, $viewerA, false);
 $db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
@@ -186,7 +187,7 @@ check($ingest->process($recipient, [], $pulse)['live_session'] === null && $live
 $newSession = $live->view($sender, $viewerA, true);
 check($newSession['session']['id'] !== $liveId, 'Reopening after expiry creates a new session');
 $db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
-check($live->active(1) === null, 'Lease expires when all viewers disappear');
+check($live->active(1, 2) === null, 'Lease expires when all viewers disappear');
 
 $db->beginTransaction();
 check($wake->acknowledge($otherSession, $id, $deviceId, 'received') === null, 'Session is bound to installation');
@@ -377,6 +378,8 @@ $db->prepare('UPDATE tracking_current SET recorded_ms = ?, recorded_at = ? WHERE
 $ingest->process($otherSession, [], null, ['device_id' => $secondDevice]);
 check($step($recipient, ['client_event_id' => 'spare-takes-old', 'recorded_at_ms' => Time::nowMs(), 'speed_mps' => 0] + $androidFix)
     === 'advance', 'Check-ins cannot keep a 40-minute-old position on the map for ever');
+check($db->query('SELECT seen_ms FROM tracking_current WHERE user_id = 2')->fetchColumn() === null,
+    "A pin taken over by another phone drops the old phone's check-in time");
 check($db->query('SELECT motion_state FROM tracking_current WHERE user_id = 2')->fetchColumn() === 'unknown',
     "A pin taken from another phone is not marked moving just because the phones are far apart");
 

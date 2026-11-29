@@ -45,6 +45,8 @@ internal class LiveLease(private val clock: () -> Long) {
         const val PROVISIONAL_MS = 45_000L
         /** Without any successful server answer, the phone keeps sampling this long past its lease. */
         const val GIVE_UP_MS = 120_000L
+        /** The same for a lease no server answer has confirmed yet (a start push), so an offline phone stops sooner. */
+        const val UNCONFIRMED_GIVE_UP_MS = 30_000L
     }
 
     var id: String? = null
@@ -141,13 +143,12 @@ internal class LiveLease(private val clock: () -> Long) {
     private fun adopt(lease: LeaseInfo, confirmed: Boolean, at: Long) {
         id = lease.id
         adoptedAt = at
-        renew(lease)
-        this.confirmed = confirmed
+        renew(lease, confirmed)
     }
 
-    private fun renew(lease: LeaseInfo) {
+    private fun renew(lease: LeaseInfo, confirmed: Boolean = true) {
         sampleMs = lease.sampleMs
-        giveUpAt = clock() + lease.remainingMs + GIVE_UP_MS
-        confirmed = true
+        giveUpAt = clock() + lease.remainingMs + if (confirmed) GIVE_UP_MS else UNCONFIRMED_GIVE_UP_MS
+        this.confirmed = confirmed
     }
 }

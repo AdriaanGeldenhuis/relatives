@@ -190,12 +190,22 @@ final class FamilyLive
             'sample_ms' => self::sampleMs(), 'server_time_ms' => $now];
     }
 
-    public function active(int $family): ?array
+    public function active(int $family, int $user): ?array
     {
         // joinable tells updated apps not to join during the grace after the last viewer left.
         $lease = $this->family($family);
         if ($lease === null) {
             return null;
+        }
+        if (!$lease['joinable']) {
+            // App 1.9.5 cannot read joinable: during the grace only a member whose phone already
+            // reports in the session sees it, so a late invitation does not start reporting for nobody.
+            $joined = $this->db->prepare("SELECT 1 FROM tracking_live_phones
+                WHERE family_id = ? AND user_id = ? AND state = 'live' LIMIT 1");
+            $joined->execute([$family, $user]);
+            if ($joined->fetchColumn() === false) {
+                return null;
+            }
         }
         // Same floor as pulse(): a 1.9.5 phone reading this during the grace must reach its next pulse.
         $lease['remaining_ms'] = max($lease['remaining_ms'], self::PULSE_LEASE_FLOOR_MS);
