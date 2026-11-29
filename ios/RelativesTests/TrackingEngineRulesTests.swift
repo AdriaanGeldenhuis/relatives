@@ -1,4 +1,5 @@
 import CoreLocation
+import CoreMotion
 import XCTest
 @testable import Relatives
 
@@ -130,5 +131,30 @@ final class TrackingEngineRulesTests: XCTestCase {
         XCTAssertNil(unknown.speed, "a negative speed means unknown")
         XCTAssertNil(unknown.bearing)
         XCTAssertNil(unknown.speedKmh)
+    }
+}
+
+/// Core Motion activities as Android's activity transitions.
+final class MotionSignalTests: XCTestCase {
+    private func signal(automotive: Bool = false, walking: Bool = false, running: Bool = false, cycling: Bool = false,
+                        stationary: Bool = false, confidence: CMMotionActivityConfidence = .high) -> MotionActivityMonitor.Signal? {
+        MotionActivityMonitor.signal(automotive: automotive, walking: walking, running: running, cycling: cycling,
+                                     stationary: stationary, confidence: confidence)
+    }
+
+    func testActivitiesMapToAndroidTransitions() {
+        XCTAssertEqual(signal(automotive: true), .driving)
+        XCTAssertEqual(signal(walking: true), .onFoot)
+        XCTAssertEqual(signal(running: true), .onFoot)
+        XCTAssertEqual(signal(cycling: true), .onFoot)
+        XCTAssertEqual(signal(stationary: true), .still)
+        XCTAssertNil(signal())
+    }
+
+    func testDrivingWinsAndLowConfidenceIsIgnored() {
+        // Core Motion can report stationary and automotive together at traffic lights.
+        XCTAssertEqual(signal(automotive: true, stationary: true), .driving)
+        XCTAssertNil(signal(automotive: true, confidence: .low))
+        XCTAssertEqual(signal(walking: true, confidence: .medium), .onFoot)
     }
 }

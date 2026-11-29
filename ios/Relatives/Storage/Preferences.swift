@@ -22,6 +22,7 @@ final class Preferences {
         static let checkInScope = "tracking_checkin_scope"
         static let checkIn = "tracking_checkin"
         static let checkInRefusedAt = "tracking_checkin_refused_at"
+        static let zoneSignature = "tracking_zone_signature"
     }
 
     /// Consent to share location, bound to one sign-in (Android `TrackingConsent`).
@@ -197,9 +198,15 @@ final class Preferences {
         defaults.set(Double(refusedAtMs), forKey: Key.checkInRefusedAt)
     }
 
+    /// What the system watches for family zones (Android's geofence signature).
+    var zoneSignature: String? {
+        get { defaults.string(forKey: Key.zoneSignature) }
+        set { defaults.set(newValue, forKey: Key.zoneSignature) }
+    }
+
     /// The engine's saved state, cleared when sharing stops (Android clears `STATE_PREFS`).
     func clearTrackingState() {
-        for key in [Key.goodFix, Key.goodScope, Key.checkInScope, Key.checkIn, Key.checkInRefusedAt] {
+        for key in [Key.goodFix, Key.goodScope, Key.checkInScope, Key.checkIn, Key.checkInRefusedAt, Key.zoneSignature] {
             defaults.removeObject(forKey: key)
         }
     }

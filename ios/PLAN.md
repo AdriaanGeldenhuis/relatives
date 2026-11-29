@@ -284,10 +284,11 @@ Step 5c — sharing in the foreground — **code in place**
 - As built: the engine (`TrackingEngine`) is the Android service's foreground logic: per-state stream settings, the movement, driving and interval gates, the first-fix rule, urgent sends, the routine drain with back-off, check-ins (a one-minute timer stands in for Android's alarm), the zone window near family zones (zones downloaded from `monitor_regions.php`), **Refresh** for this phone, policy changes and sign-out. Sharing that is on resumes at launch and on return to the app. The 5b shake menu is gone.
 - Not yet: the background (5d) and Wake/live (6). Until Phase 6 the phone registers `wake_capability: "paused"`, so the server does not count on it for a Wake; it still shares and checks in normally.
 
-Step 5d — the background
-- Signing & Capabilities → Background Modes → **Location updates** and **Background fetch**
+Step 5d — the background — **code in place**
+- Signing & Capabilities → Background Modes → **Location updates** and **Background fetch** (already in `Info.plist`, with the refresh task identifier `za.co.relatives.app.refresh`; nothing to click)
 - `Tracking/`: `MotionActivityMonitor`, the `CLMonitor` part of `FamilyBoundaryMonitor`, `BackgroundWork`; the always-authorization service session; significant-change and visit monitoring; restore-at-launch in `AppDelegate`; the check-in rule; the "paused" notice
 - Done when: "Phase 5 — Location sharing" in the test checklist is ticked, including the Survival block on a real phone carried for a day.
+- As built: the stream keeps running in the background (`allowsBackgroundLocationUpdates`), so the one-minute check-in timer and uploads go on while the phone is in a pocket. Core Motion walking/driving/still feed the same triggers as Android's activity transitions; the idle anchor (200 m) and the 19 nearest zones are one `CLMonitor` (`FamilyBoundaryMonitor.SystemMonitor`), registered only with Always and Precise Location and only when the set changed; significant changes and visit departures count as movement and choose the zones again. Every launch restores sharing first, so a background relaunch is caught. A background refresh drains the queue and checks in; uploads and check-ins hold a short background task. Closing the app schedules "Location sharing paused · Tap to resume sharing with your family."; it is removed when sharing runs again.
 
 **Measure and decide in 5d:** how often a still iPhone checks in over a night. If the gaps exceed
 the map's 25-minute "offline" limit, make server change C5.

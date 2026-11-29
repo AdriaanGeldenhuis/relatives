@@ -9,10 +9,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         services.notifications.install()
         services.push.onRegistered = { NotificationPermission.requestOnceAfterSignIn(services.preferences) }
         services.push.configure()
-        // Sharing that is switched on resumes at every launch. Phase 5d adds the launches iOS
-        // makes in the background for location.
+        BackgroundWork.register { task in services.tracking.backgroundRefresh(task) }
+        // Sharing that is switched on resumes at every launch, also when iOS launches the app in
+        // the background for a significant change, a visit or a zone. Core Location keeps a
+        // relaunched app's sessions for only a few seconds, so this runs before launch ends.
         services.tracking.restoreIfEnabled()
         return true
+    }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        AppServices.shared.tracking.appWillTerminate()
     }
 
     func application(_ application: UIApplication,

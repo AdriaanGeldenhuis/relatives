@@ -9,6 +9,7 @@
     "If you choose Always Allow, Relatives can keep sharing and answer a family member’s refresh request while the app is closed. Without it, your location is shared while you use the app.": {},
     "Keep family location sharing available": {},
     "Location Sharing": {},
+    "Location sharing paused": {},
     "Mark as read": {},
     "Not Now": {},
     "OK": {},
@@ -17,6 +18,7 @@
     "Share while using the app": {},
     "Subscriptions": {},
     "Subscriptions are not available in this test version yet.": {},
+    "Tap to resume sharing with your family.": {},
     "Try again": {},
     "You’re offline. Reconnect to see family activity and open apps.": {}
   },

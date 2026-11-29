@@ -411,8 +411,8 @@ mode and thins the stream with the gates from `TrackingMotion`.
 | Battery below 10% | 1 km class | 200 m | – | 300 s floor, no GPS |
 
 For every running state: `allowsBackgroundLocationUpdates = true` (needs the `location` background
-mode, or the app crashes) and `pausesLocationUpdatesAutomatically = false`. Phase 5c runs in the
-foreground only, so it sets the second and leaves the first to 5d with the background mode.
+mode, or the app crashes) and `pausesLocationUpdatesAutomatically = false`. Both are set from 5d,
+which adds the background mode.
 
 As built (5c): a still phone's distance filter means no updates at all, so a one-minute timer
 asks for one balanced fix whenever the idle interval is due (the role of Android's check-in alarm),

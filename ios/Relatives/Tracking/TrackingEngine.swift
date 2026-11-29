@@ -1,5 +1,7 @@
+import BackgroundTasks
 import CoreLocation
 import UIKit
+import UserNotifications
 
 /// The sharing states the map understands (`getTrackingMode()` in the Android bridge).
 enum TrackingMode: String {
@@ -19,11 +21,13 @@ enum TrackingMode: String {
 
 /// Family location sharing. Port of `TrackingService.kt`.
 ///
-/// Phase 5c: sharing while the app is open. The engine keeps a position stream per state (idle,
-/// moving, driving, near a zone), thins it with the `TrackingMotion` gates, queues fixes and uploads
-/// them, checks in while still, follows the server's policy, and answers **Refresh** from the map.
-/// Phase 5d adds the background (Always, zone monitoring, Core Motion, relaunch); Phase 6 adds Wake
-/// and family live. Call from the main thread.
+/// The engine keeps a position stream per state (idle, moving, driving, near a zone), thins it with
+/// the `TrackingMotion` gates, queues fixes and uploads them, checks in while still, follows the
+/// server's policy, and answers **Refresh** from the map. In the background the stream keeps the
+/// app running; Core Motion, the idle anchor, family zones (`CLMonitor`), significant changes and
+/// visits report movement; iOS relaunches the app for those after it was closed (with Always), and
+/// a background refresh drains the queue. Phase 6 adds Wake and family live.
+/// Call from the main thread.
 final class TrackingEngine {
     enum Mode: Equatable { case idle, moving }
 
@@ -35,6 +39,7 @@ final class TrackingEngine {
     private static let wakeCooldownMs: Int64 = 18_000
     private static let boundaryWindowMs: Int64 = 40_000
     private static let regionSyncMs: Int64 = 3 * 60_000
+    static let pausedNoticeId = "sharing-paused"
 
     private let sessionStore: SessionStore
     private let permissions: PermissionGate
@@ -45,6 +50,8 @@ final class TrackingEngine {
     private let reachability: Reachability
     private let provider = LocationProvider()
     private let battery = BatteryMonitor()
+    private let motion = MotionActivityMonitor()
+    private let zones: FamilyBoundaryMonitor.SystemMonitor
 
     /// The sender, looked up when needed: it holds this engine as its reply handler.
     var uploader: () -> LocationUploader? = { nil }
@@ -82,6 +89,12 @@ final class TrackingEngine {
     private var checkInRunning = false
     private var regions: [FamilyBoundaryMonitor.Region] = []
     private var nextRegionSync: Int64 = 0
+    /// Where the system's zones were last chosen, and how far the farthest chosen edge was.
+    private var zonesChosenAt: CLLocation?
+    private var zonesReach = 0.0
+    /// Triggers that arrived before sampling began (Android `pendingTrigger`).
+    private var pendingTrigger = PendingTrigger.empty
+    private var pendingHint: CLLocation?
     private var lastWakeMs: Int64?
     private var wakeRunning = false
     private var idleWork: DispatchWorkItem?
@@ -102,10 +115,15 @@ final class TrackingEngine {
         self.queue = queue
         self.transport = transport
         self.reachability = reachability
+        zones = FamilyBoundaryMonitor.SystemMonitor(preferences: preferences)
         clock.restore(preferences.clockAnchor(currentBootAtMs: Self.bootAtMs()))
         provider.onLocation = { [weak self] location in self?.onLocationReceived(location) }
         provider.onAuthorizationChange = { [weak self] in self?.authorizationChanged() }
+        provider.onSignificantChange = { [weak self] location in self?.significantChange(location) }
+        provider.onDeparture = { [weak self] in self?.trigger(PendingTrigger(movement: true)) }
         battery.onChange = { [weak self] _ in self?.batteryChanged() }
+        motion.onSignal = { [weak self] signal in self?.motionSignal(signal) }
+        zones.onEvent = { [weak self] event in self?.zoneEvent(event) }
     }
 
     // MARK: State the bridge reads
@@ -144,9 +162,10 @@ final class TrackingEngine {
     let familyLiveAvailable = false
 
     /// Whether the phone can notice zone crossings and movement while the app is closed
-    /// (Android `FamilyBoundaryMonitor.eligible`): Always access with Precise Location.
+    /// (Android `FamilyBoundaryMonitor.eligible`): Always access with Precise Location, and
+    /// Background App Refresh on.
     var backgroundDetectionAvailable: Bool {
-        permissions.authorizationStatus == .authorizedAlways && permissions.hasPreciseLocation
+        permissions.hasAlwaysLocation && permissions.hasPreciseLocation && BackgroundWork.refreshAvailable
     }
 
     /// The consent in force for the current sign-in.
@@ -189,10 +208,45 @@ final class TrackingEngine {
         preferences.clearTrackingState()
         if let previous { queue.deleteScope(previous) }
         shutdown()
+        zones.removeAll()
+        BackgroundWork.cancelRefresh()
+        clearPausedNotice()
         regions = []
+        zonesChosenAt = nil
         lastGood = nil
         serverAcceptsCheckIn = false
         onRegistrationChanged?()
+    }
+
+    /// iOS is about to end the app (Android's "Location sharing paused" notice). With Always, the
+    /// next significant movement relaunches it and the notice is removed.
+    func appWillTerminate() {
+        guard consent != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Location sharing paused")
+        content.body = String(localized: "Tap to resume sharing with your family.")
+        content.userInfo = ["action_url": "/tracking/app/"]
+        let request = UNNotificationRequest(identifier: Self.pausedNoticeId, content: content,
+                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    /// A background refresh (Android's upload and restart workers): resume, drain the queue, check
+    /// in when due, drain again.
+    func backgroundRefresh(_ task: BGAppRefreshTask) {
+        BackgroundWork.scheduleRefresh()
+        restoreIfEnabled()
+        let work = Task { @MainActor [weak self] in
+            guard let self, let consent = self.consent, self.canCapture(consent) else { return }
+            await self.drain()
+            await self.checkInIfDue(consent)
+            await self.drain()
+        }
+        task.expirationHandler = { work.cancel() }
+        Task { @MainActor in
+            await work.value
+            task.setTaskCompleted(success: true)
+        }
     }
 
     /// Re-reads the server policy (`session_status.php`), then calls back.
@@ -243,6 +297,11 @@ final class TrackingEngine {
         onRegistrationChanged?()
         battery.start()
         observeApp()
+        clearPausedNotice()
+        provider.startRelaunchServices(always: permissions.hasAlwaysLocation)
+        // The first start asks for Motion & Fitness (after the location prompts, as on Android).
+        motion.start()
+        zones.start()
         // Sample at once from the saved policy; the server's answer can still stop it.
         if policy.canCollect { beginSampling() }
         Task { @MainActor [weak self] in
@@ -270,6 +329,11 @@ final class TrackingEngine {
         applyMode(currentMode, force: true)
         checkInTimer?.invalidate()
         checkInTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.checkInTick() }
+        let pending = pendingTrigger
+        let hint = pendingHint
+        pendingTrigger = .empty
+        pendingHint = nil
+        runTrigger(pending, hint: hint)
         onStateChanged?()
     }
 
@@ -280,6 +344,9 @@ final class TrackingEngine {
         sampling = false
         requireFirstFix = false
         provider.stop()
+        provider.stopRelaunchServices()
+        motion.stop()
+        zones.removeAnchor()
         battery.stop()
         idleWork?.cancel()
         retryWork?.cancel()
@@ -305,9 +372,13 @@ final class TrackingEngine {
         observers.append(center.addObserver(forName: Reachability.changed, object: nil, queue: .main) { [weak self] _ in
             self?.networkChanged()
         })
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
+            if self?.consent != nil { BackgroundWork.scheduleRefresh() }
+        })
     }
 
-    /// Back on screen: iOS paused the stream while the app was in the background (until Phase 5d).
+    /// Back on screen: a fresh fix and the queue.
     private func appBecameActive() {
         guard sampling else { return }
         requireFirstFix = true
@@ -341,9 +412,74 @@ final class TrackingEngine {
             return
         }
         if sampling {
+            provider.startRelaunchServices(always: permissions.hasAlwaysLocation)
             applyMode(currentMode, force: true)
+            updateSystemZones()
         } else {
             restoreIfEnabled()
+        }
+    }
+
+    // MARK: Triggers
+
+    /// A zone, driving or movement trigger: run now, or merge until sampling begins (Android `trigger`).
+    private func trigger(_ event: PendingTrigger, hint: CLLocation? = nil) {
+        guard started else { return }
+        if sampling { return runTrigger(event, hint: hint) }
+        pendingTrigger = pendingTrigger.merge(event)
+        if let hint, hint.timestamp > (pendingHint?.timestamp ?? .distantPast) { pendingHint = hint }
+    }
+
+    private func runTrigger(_ event: PendingTrigger, hint: CLLocation?) {
+        let now = Self.now()
+        for action in event.actions() {
+            switch action {
+            case .boundary: captureBoundary(hint: hint)
+            case .driving: movementStarted(now, driving: true)
+            case .movement: movementStarted(now, driving: false)
+            }
+        }
+    }
+
+    /// A discrete start of movement (Android `movementStarted`).
+    private func movementStarted(_ now: Int64, driving: Bool) {
+        let wasIdle = currentMode == .idle
+        if driving {
+            recordDriving(now)
+        } else {
+            recordMovement(now)
+        }
+        if wasIdle { probeNearZone(now, coarse: false) }
+    }
+
+    /// Core Motion (Android `ActivityTransitionsReceiver`).
+    private func motionSignal(_ signal: MotionActivityMonitor.Signal) {
+        guard started else { return }
+        switch signal {
+        case .driving:
+            trigger(PendingTrigger(driving: true))
+        case .onFoot:
+            // Walking, running or cycling: the drive is over.
+            if driving {
+                driving = false
+                applyMode(currentMode, force: true)
+            }
+            trigger(PendingTrigger(movement: true))
+        case .still:
+            if Self.now() - lastMovementMs >= TrackingMotion.stillDebounceMs { switchToIdle() }
+        }
+    }
+
+    private func significantChange(_ location: CLLocation) {
+        guard started else { return }
+        trigger(PendingTrigger(movement: true), hint: location)
+        updateSystemZones(near: location)
+    }
+
+    private func zoneEvent(_ event: FamilyBoundaryMonitor.SystemMonitor.Event) {
+        switch event {
+        case .anchorExit: trigger(PendingTrigger(movement: true))
+        case .zone: trigger(PendingTrigger(boundary: true))
         }
     }
 
@@ -366,6 +502,15 @@ final class TrackingEngine {
         if changed && mode == .idle { idleSince = Self.now() }
         currentMode = mode
         provider.apply(LocationProvider.settings(for: providerState()), force: force || changed)
+        if mode == .idle, let last = lastLocation, LocationProvider.isFresh(last) { setIdleAnchor(last) }
+        if changed && mode == .moving { zones.removeAnchor() }
+    }
+
+    /// Android `addIdleGeofence`: once per rest, with Always and a fix within 100 m.
+    private func setIdleAnchor(_ location: CLLocation) {
+        guard !zones.anchorSet, permissions.hasAlwaysLocation, permissions.hasPreciseLocation,
+              location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 100 else { return }
+        zones.setAnchor(lat: location.coordinate.latitude, lng: location.coordinate.longitude)
     }
 
     /// Android `intervalFor`. A still phone starting to move is noticed by the stream's distance
@@ -459,6 +604,8 @@ final class TrackingEngine {
             recordMovement(now)
         }
         if !good && currentMode == .moving { probeNearZone(now, coarse: true) }
+        if currentMode == .idle { setIdleAnchor(location) }
+        if currentMode == .moving { rechooseZonesIfFar(location) }
         if moved && battery.bucket != .critical && nearBoundary(location) {
             captureBoundary(hint: location)
         } else if boundaryUntil != 0 && now >= boundaryUntil {
@@ -599,6 +746,33 @@ final class TrackingEngine {
         guard reply.success, let rows = reply.data?["regions"] as? [Any] else { return }
         regions = FamilyBoundaryMonitor.parseRegions(rows)
         nextRegionSync = now + Self.regionSyncMs
+        updateSystemZones()
+    }
+
+    /// Registers the 19 zones nearest to `location` (or the last position) with the system, when
+    /// Always and Precise Location allow zone monitoring; otherwise removes them.
+    private func updateSystemZones(near location: CLLocation? = nil) {
+        guard let consent else { return }
+        guard permissions.hasAlwaysLocation, permissions.hasPreciseLocation else {
+            if preferences.zoneSignature != nil || zones.anchorSet { zones.removeAll() }
+            return
+        }
+        let at = location ?? lastLocation
+        let chosen = FamilyBoundaryMonitor.systemZones(regions, lat: at?.coordinate.latitude, lng: at?.coordinate.longitude)
+        zones.setZones(chosen, scope: consent.scope,
+                       position: at.map { (lat: $0.coordinate.latitude, lng: $0.coordinate.longitude) })
+        zonesChosenAt = at
+        zonesReach = at.map { place in
+            chosen.map { $0.boundaryDistance(lat: place.coordinate.latitude, lng: place.coordinate.longitude) }.max() ?? 0
+        } ?? 0
+    }
+
+    /// With more zones than the system watches, choose again once the phone has travelled half way
+    /// to the farthest chosen edge.
+    private func rechooseZonesIfFar(_ location: CLLocation) {
+        guard regions.count > FamilyBoundaryMonitor.systemZoneLimit else { return }
+        guard let chosenAt = zonesChosenAt else { return updateSystemZones(near: location) }
+        if location.distance(from: chosenAt) > max(500, zonesReach / 2) { updateSystemZones(near: location) }
     }
 
     // MARK: Check-ins
@@ -621,16 +795,29 @@ final class TrackingEngine {
               TrackingMotion.intervalGate(lastReportedMs: lastReportedMs, fixMs: now, intervalMs: Int64(policy.idleSeconds) * 1000) else {
             return signalUpload()
         }
+        Task { @MainActor [weak self] in await self?.checkInIfDue(consent) }
+    }
+
+    /// One balanced fix when the idle interval is due, or a position-less check-in when none comes.
+    @MainActor
+    private func checkInIfDue(_ consent: Preferences.TrackingConsent) async {
+        guard sampling, !checkInRunning,
+              TrackingMotion.intervalGate(lastReportedMs: lastReportedMs, fixMs: Self.now(),
+                                          intervalMs: Int64(policy.idleSeconds) * 1000) else { return }
         checkInRunning = true
-        provider.freshFix(since: Date(), timeout: 15, precise: false, target: nil) { [weak self] fix in
-            guard let self else { return }
-            self.checkInRunning = false
-            guard self.canCapture(consent) else { return }
-            if let fix {
-                self.onLocationReceived(fix)
-            } else {
-                Task { @MainActor in _ = await self.sendCheckIn(consent) }
-            }
+        let background = BackgroundWork.begin("relatives-check-in")
+        defer {
+            checkInRunning = false
+            BackgroundWork.end(background)
+        }
+        let fix: CLLocation? = await withCheckedContinuation { continuation in
+            provider.freshFix(since: Date(), timeout: 15, precise: false, target: nil) { continuation.resume(returning: $0) }
+        }
+        guard canCapture(consent) else { return }
+        if let fix {
+            onLocationReceived(fix)
+        } else {
+            _ = await sendCheckIn(consent)
         }
     }
 
@@ -714,6 +901,8 @@ final class TrackingEngine {
     private func sendUrgent(_ consent: Preferences.TrackingConsent, id: String) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let background = BackgroundWork.begin("relatives-upload")
+            defer { BackgroundWork.end(background) }
             if self.reachability.isOnline, let uploader = self.uploader() {
                 let first = await uploader.upload(consent, mode: .byId(id))
                 if first.result == .retry && self.reachability.isOnline {
@@ -747,6 +936,8 @@ final class TrackingEngine {
     @MainActor
     private func drain() async {
         guard let consent, reachability.isOnline, let uploader = uploader() else { return }
+        let background = BackgroundWork.begin("relatives-upload")
+        defer { BackgroundWork.end(background) }
         queue.deleteOlderThan(clock.now() - LocationQueue.maxAgeMs)
         for _ in 0..<3 {
             switch await uploader.upload(consent).result {
@@ -791,6 +982,7 @@ final class TrackingEngine {
         if !current.canCollect && started {
             if let consent { queue.deleteScope(consent.scope) }
             regions = []
+            zones.removeAll()
             shutdown()
         } else if sampling {
             applyMode(currentMode, force: true)
@@ -798,6 +990,12 @@ final class TrackingEngine {
     }
 
     // MARK: Helpers
+
+    private func clearPausedNotice() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.pausedNoticeId])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.pausedNoticeId])
+    }
 
     static func now() -> Int64 { TrackingClock.monotonicMs() }
 

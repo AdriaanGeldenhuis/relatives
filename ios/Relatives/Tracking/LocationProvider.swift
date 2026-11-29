@@ -5,7 +5,8 @@ import CoreLocation
 ///
 /// iOS cannot ask for "a fix every N seconds". Each state picks an accuracy and a distance filter;
 /// the engine thins the stream with the `TrackingMotion` gates and asks for one fix when a
-/// check-in is due. Phase 5d adds background updates (the `location` background mode).
+/// check-in is due. The stream keeps running in the background (the `location` background mode);
+/// significant-change and visit monitoring let iOS relaunch the app after it was closed.
 /// Call from the main thread.
 final class LocationProvider: NSObject {
     /// What the stream is asked for.
@@ -59,9 +60,18 @@ final class LocationProvider: NSObject {
     var onLocation: ((CLLocation) -> Void)?
     /// Location access or Location Services changed.
     var onAuthorizationChange: (() -> Void)?
+    /// A significant location change (about 500 m), also after iOS relaunched the app for it.
+    var onSignificantChange: ((CLLocation) -> Void)?
+    /// A visit ended: the phone left a place where it stayed.
+    var onDeparture: (() -> Void)?
 
     private let stream = CLLocationManager()
     private let oneOff = CLLocationManager()
+    /// Significant changes and visits: the services that relaunch an ended app.
+    private let relaunch = CLLocationManager()
+    private(set) var relaunchServicesRunning = false
+    /// `CLServiceSession` (iOS 18), held while sharing is on.
+    private var serviceSession: AnyObject?
     private(set) var running = false
     /// When the stream last (re)started. Fixes from before it are cached ones (Android only takes a
     /// first fix up to 5 seconds old).
@@ -82,8 +92,37 @@ final class LocationProvider: NSObject {
         super.init()
         stream.delegate = self
         stream.pausesLocationUpdatesAutomatically = false
+        // Needs the `location` background mode in Info.plist, or the app crashes.
+        stream.allowsBackgroundLocationUpdates = true
+        // With Always no blue indicator is shown, as in other family-location apps; While Using
+        // always shows it.
+        stream.showsBackgroundLocationIndicator = false
         oneOff.delegate = self
         oneOff.pausesLocationUpdatesAutomatically = false
+        oneOff.allowsBackgroundLocationUpdates = true
+        relaunch.delegate = self
+    }
+
+    /// Starts the relaunch services and the service session while sharing is on. Call at every
+    /// launch: iOS holds a relaunched app's earlier sessions for only a few seconds.
+    func startRelaunchServices(always: Bool) {
+        if #available(iOS 18.0, *) {
+            serviceSession = CLServiceSession(authorization: always ? .always : .whenInUse)
+        }
+        guard !relaunchServicesRunning else { return }
+        relaunchServicesRunning = true
+        if CLLocationManager.significantLocationChangeMonitoringAvailable() {
+            relaunch.startMonitoringSignificantLocationChanges()
+        }
+        relaunch.startMonitoringVisits()
+    }
+
+    func stopRelaunchServices() {
+        serviceSession = nil
+        guard relaunchServicesRunning else { return }
+        relaunchServicesRunning = false
+        relaunch.stopMonitoringSignificantLocationChanges()
+        relaunch.stopMonitoringVisits()
     }
 
     /// Starts the stream with `settings`, or changes them; `force` restarts it so the next fix is
@@ -158,10 +197,18 @@ extension LocationProvider: CLLocationManagerDelegate {
             guard let self else { return }
             if manager === self.oneOff {
                 locations.forEach(self.considerFresh)
+            } else if manager === self.relaunch {
+                if let last = locations.last { self.onSignificantChange?(last) }
             } else if self.running {
                 locations.forEach { self.onLocation?($0) }
             }
         }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        // A visit with a departure date has ended; `distantFuture` means the phone is still there.
+        guard visit.departureDate != .distantFuture else { return }
+        DispatchQueue.main.async { [weak self] in self?.onDeparture?() }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

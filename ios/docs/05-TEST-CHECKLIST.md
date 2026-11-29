@@ -141,6 +141,7 @@ Permissions
 - [ ] When iOS later asks whether to keep allowing background location: *Always Allow* keeps sharing; the other choice shows the right status on the map
 - [ ] Location Services off for the phone: status reads "Turn on location on this phone"
 - [ ] Location permission removed in Settings while sharing: sharing stops cleanly, `wake_capability` becomes `permission`
+- [ ] First **Enable live location**: after the location prompts, iOS asks for Motion & Fitness
 - [ ] Motion & Fitness declined: sharing still works (speed-based detection)
 
 Behaviour (compare each with the Android phone beside it)
@@ -164,6 +165,8 @@ Survival
 - [ ] Always granted; swipe the app away, travel 1 km: sharing resumes by itself; the "Location sharing paused" notice was shown and then cleared
 - [ ] While Using only; swipe the app away: the "Location sharing paused" notice appears; tapping it resumes sharing
 - [ ] Low Power Mode on for an hour while moving: record what changes
+- [ ] Xcode → Debug → Simulate Background Fetch with the app in the background and fixes queued: the queue drains
+- [ ] Settings → Privacy & Security → Location Services → System Services → Significant Locations on: note whether relaunches happen more often (it is an Apple setting the app cannot change)
 - [ ] All five ported unit-test files pass
 
 ## Phase 6 — Wake and family live
