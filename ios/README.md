@@ -12,6 +12,7 @@ in place; see
 | [docs/03-SERVER-CHANGES.md](docs/03-SERVER-CHANGES.md) | The PHP, SQL and page changes iOS needs, with file and line |
 | [docs/04-APP-STORE.md](docs/04-APP-STORE.md) | Apple accounts, keys, listing, privacy answers and review |
 | [docs/05-TEST-CHECKLIST.md](docs/05-TEST-CHECKLIST.md) | What to test in each phase |
+| [docs/06-TESTFLIGHT.md](docs/06-TESTFLIGHT.md) | Archiving, uploading and installing a TestFlight build |
 
 ## Open and run
 
@@ -26,6 +27,10 @@ You need a Mac with the current Xcode (see the App Store file, section 1).
    opens the Relatives login page.
 4. **Product → Test** (⌘U) runs the unit tests in `RelativesTests`.
 5. If the build fails, copy the error from the Issue navigator (⌘5) exactly as Xcode shows it.
+   The same build runs on GitHub for every push (Actions → "iOS build and tests"); check that it
+   is green for the commit you pulled.
+
+To put a build on your phone through TestFlight, follow [docs/06-TESTFLIGHT.md](docs/06-TESTFLIGHT.md).
 
 On a real iPhone, the first run asks you to trust the developer: Settings → General → VPN &
 Device Management → your Apple ID → Trust.
@@ -63,9 +68,10 @@ The project uses Xcode's synchronized folders: a Swift file added inside `Relati
   line references point there.
 - Apple's and Firebase's rules were checked against their own documentation on 29 November 2026.
   They change; re-check anything that matters before you rely on it.
-- The Swift code was written and reviewed without a Mac. The first build in Xcode is its first
-  compile. Points that need a device to settle are marked "to confirm" or "measure", and each has a
-  line in the test checklist.
+- The Swift code is written without a Mac. Every push that touches `ios/` is compiled and
+  unit-tested on a GitHub macOS runner (repository → Actions → "iOS build and tests"); a green run
+  means it builds. Behaviour on a device still needs the test checklist: points that need a phone
+  to settle are marked "to confirm" or "measure".
 
 `App Files/APP_ANALYSIS_AND_IOS_GUIDE.md` is an older iOS note. It describes an earlier Android app
 (notification polling, a different service and user agent) and is replaced by this folder.

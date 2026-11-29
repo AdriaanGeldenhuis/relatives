@@ -13,6 +13,7 @@ Detail lives in five reference files. This file is the order of work.
 | [docs/03-SERVER-CHANGES.md](docs/03-SERVER-CHANGES.md) | Every PHP, SQL and page change the iOS app needs, with file and line |
 | [docs/04-APP-STORE.md](docs/04-APP-STORE.md) | Apple accounts, keys, store listing, privacy answers, review |
 | [docs/05-TEST-CHECKLIST.md](docs/05-TEST-CHECKLIST.md) | What to test in each phase |
+| [docs/06-TESTFLIGHT.md](docs/06-TESTFLIGHT.md) | Archiving, uploading and installing a TestFlight build |
 
 ---
 
@@ -95,10 +96,11 @@ deployed ahead of the app phase that needs them; each is safe for Android and th
 
 **How each phase is delivered.** Swift only compiles on a Mac, and this plan was written from a
 Linux session. So each phase works like this: the complete Swift files for the phase are written
-into `ios/Relatives/…` in this repository; you pull, open the project in Xcode (new files in the
-folder appear by themselves), build, run the phase's checks, and report any compiler error back
-exactly as Xcode prints it. If the Mac is connected to the session, the build and tests can be run
-from there directly. Commit after each green phase.
+into `ios/Relatives/…` in this repository. Every push that touches `ios/` is built and unit-tested
+on a GitHub macOS runner (`.github/workflows/ios.yml`, repository → Actions → "iOS build and
+tests"), so compiler errors are found and fixed before you pull. You then pull, open the project in
+Xcode (new files in the folder appear by themselves), run the app and the phase's checks, and
+report anything that misbehaves. Commit after each green phase.
 
 ---
 
@@ -201,11 +203,15 @@ the wrong page does nothing, and granting location for directions leaves family 
 
 Goal: prove the signing, upload and install path early, with a build that is only a shell.
 
-1. Target → General: Version 1.0.0, Build 1.
-2. Product → Archive → Distribute App → App Store Connect. (`ITSAppUsesNonExemptEncryption` = `NO` is already in `Info.plist`, so no export compliance question.)
-3. App Store Connect → TestFlight → add yourself as an internal tester; install with the TestFlight app.
+Step by step, with troubleshooting and the "What to Test" text: [docs/06-TESTFLIGHT.md](docs/06-TESTFLIGHT.md).
 
-Done when: the build installs from TestFlight and signs in. Raise the build number for every later upload.
+1. The GitHub "iOS build and tests" run for the commit is green.
+2. Target → General: Version 1.0.0, Build 1.
+3. Destination **Any iOS Device (arm64)** → Product → Archive.
+4. Organizer → Distribute App → **TestFlight Internal Only** → Upload. (`ITSAppUsesNonExemptEncryption` = `NO` is already in `Info.plist`, so there is no export compliance question.)
+5. App Store Connect → TestFlight → internal group with yourself; install with the TestFlight app.
+
+Done when: the build installs from TestFlight, signs in, and passes the Phase 1 and 2 checks. Raise the build number for every later upload.
 
 ---
 
