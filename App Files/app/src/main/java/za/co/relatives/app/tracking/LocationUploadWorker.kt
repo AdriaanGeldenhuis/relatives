@@ -48,6 +48,7 @@ class LocationUploadWorker(context: Context, params: WorkerParameters) : Corouti
         val store = TrackingStore(applicationContext)
         store.expireOlderThan(TrackingClock.now() - 7L * 24 * 60 * 60 * 1000)
         repeat(3) {
+            if (TrackingService.liveActive) return Result.success()
             when (LocationUploader.send(applicationContext, consent)) {
                 UploadResult.EMPTY, UploadResult.BLOCKED -> return Result.success()
                 UploadResult.RETRY -> return Result.retry()

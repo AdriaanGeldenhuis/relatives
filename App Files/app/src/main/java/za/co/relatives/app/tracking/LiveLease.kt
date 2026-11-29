@@ -13,7 +13,8 @@ internal data class LeaseInfo(val id: String, val remainingMs: Long, val sampleM
             return LeaseInfo(
                 id = id,
                 remainingMs = (json.number("remaining_ms") ?: 0L).coerceIn(0L, 75_000L),
-                sampleMs = (json.number("sample_ms") ?: DEFAULT_SAMPLE_MS).coerceIn(2_000L, 30_000L),
+                // A server that sends no sample_ms cannot store fixes every few seconds sensibly.
+                sampleMs = (json.number("sample_ms") ?: json.number("pulse_ms") ?: 30_000L).coerceIn(2_000L, 30_000L),
                 joinable = json.flag("joinable") ?: true,
             )
         }
@@ -55,10 +56,13 @@ internal class LiveLease(private val clock: () -> Long) {
     var giveUpAt = 0L
         private set
     private var adoptedAt = Long.MIN_VALUE
+    /** When the phone last left a session; older answers cannot bring it back. */
+    private var endedAt = Long.MIN_VALUE
 
     val active: Boolean get() = id != null
 
     fun clear() {
+        if (id != null) endedAt = clock()
         id = null
         sampleMs = LeaseInfo.DEFAULT_SAMPLE_MS
         confirmed = false
@@ -73,7 +77,7 @@ internal class LiveLease(private val clock: () -> Long) {
         id == sessionId -> Decision.NONE
         active -> Decision.CHECK_STATUS
         else -> {
-            adopt(LeaseInfo(sessionId, PROVISIONAL_MS, LeaseInfo.DEFAULT_SAMPLE_MS, true), confirmed = false)
+            adopt(LeaseInfo(sessionId, PROVISIONAL_MS, LeaseInfo.DEFAULT_SAMPLE_MS, true), confirmed = false, at = clock())
             Decision.JOIN
         }
     }
@@ -85,8 +89,8 @@ internal class LiveLease(private val clock: () -> Long) {
         if (reply.hasFamilyKey) {
             val family = reply.family
             if (current == null) {
-                return if (family != null && family.joinable) {
-                    adopt(family, confirmed = true)
+                return if (family != null && family.joinable && reply.sentAt >= endedAt) {
+                    adopt(family, confirmed = true, at = reply.sentAt)
                     Decision.JOIN
                 } else Decision.NONE
             }
@@ -97,7 +101,7 @@ internal class LiveLease(private val clock: () -> Long) {
             }
             if (stale) return Decision.NONE
             return if (family.joinable) {
-                adopt(family, confirmed = true)
+                adopt(family, confirmed = true, at = reply.sentAt)
                 Decision.SWITCH
             } else Decision.END
         }
@@ -116,25 +120,27 @@ internal class LiveLease(private val clock: () -> Long) {
         val stale = current != null && sentAt < adoptedAt
         return when {
             lease == null -> if (current == null || stale) Decision.NONE else Decision.END
-            current == null -> {
-                adopt(lease, confirmed = true)
+            current == null -> if (lease.joinable && sentAt >= endedAt) {
+                adopt(lease, confirmed = true, at = sentAt)
                 Decision.JOIN
-            }
+            } else Decision.NONE
             lease.id == current -> {
                 if (!stale) renew(lease)
                 Decision.RENEW
             }
             stale -> Decision.NONE
-            else -> {
-                adopt(lease, confirmed = true)
+            lease.joinable -> {
+                adopt(lease, confirmed = true, at = sentAt)
                 Decision.SWITCH
             }
+            else -> Decision.END
         }
     }
 
-    private fun adopt(lease: LeaseInfo, confirmed: Boolean) {
+    /** [at] is when the answer that started this lease was requested (or now, for a push). */
+    private fun adopt(lease: LeaseInfo, confirmed: Boolean, at: Long) {
         id = lease.id
-        adoptedAt = clock()
+        adoptedAt = at
         renew(lease)
         this.confirmed = confirmed
     }

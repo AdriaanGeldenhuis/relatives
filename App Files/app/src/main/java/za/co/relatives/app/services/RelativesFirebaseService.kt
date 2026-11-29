@@ -90,6 +90,7 @@ class RelativesFirebaseService : FirebaseMessagingService() {
         val running = TrackingService.isRunning
         val starting = TrackingService.joinFamilyLive(this, message.priority == RemoteMessage.PRIORITY_HIGH, id)
         if (starting && running) return
+        // When a cold start succeeds, the service cancels this prompt once the server confirms the phone.
 
         if (!starting) {
             WakeReceiptWorker.enqueue(this, id, "open_required", maxOf(expiry, TrackingClock.now() + 60_000), live = true)

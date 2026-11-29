@@ -192,12 +192,12 @@ final class FamilyLive
 
     public function active(int $family): ?array
     {
-        $row = $this->row($family);
-        if (!$row || (int) $row['expires_ms'] <= Time::nowMs()) {
+        // joinable tells updated apps not to join during the grace after the last viewer left.
+        $lease = $this->family($family);
+        if ($lease === null) {
             return null;
         }
         // Same floor as pulse(): a 1.9.5 phone reading this during the grace must reach its next pulse.
-        $lease = $this->lease($row['session_id'], (int) $row['expires_ms']);
         $lease['remaining_ms'] = max($lease['remaining_ms'], self::PULSE_LEASE_FLOOR_MS);
         return $lease;
     }

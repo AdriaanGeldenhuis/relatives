@@ -96,6 +96,28 @@ class LiveLeaseTest {
     }
 
     @Test
+    fun anAnswerSentBeforeTheSessionEndedCannotBringItBack() {
+        val statusSent = now
+        lease.fromReply(reply(info(first)))
+        now += 1_000
+        assertEquals(Decision.END, lease.fromReply(reply(null)))
+        lease.clear()
+        now += 1_000
+        assertEquals(Decision.NONE, lease.fromStatus(statusSent, info(first)))
+        assertEquals(Decision.NONE, lease.fromReply(reply(info(first), sentAt = statusSent)))
+        assertNull(lease.id)
+        assertEquals(Decision.JOIN, lease.fromStatus(now, info(first)))
+    }
+
+    @Test
+    fun sessionStatusDoesNotJoinASessionNobodyIsWatching() {
+        assertEquals(Decision.NONE, lease.fromStatus(now, info(first, joinable = false)))
+        assertEquals(Decision.JOIN, lease.fromStatus(now, info(first)))
+        now += 1
+        assertEquals(Decision.END, lease.fromStatus(now, info(second, joinable = false)))
+    }
+
+    @Test
     fun withoutAnyServerAnswerThePhoneGivesUpAfterTheGrace() {
         lease.fromReply(reply(info(first, remaining = 30_000)))
         now += 30_000 + LiveLease.GIVE_UP_MS - 1
@@ -115,7 +137,8 @@ class LiveLeaseTest {
         assertEquals(2_000, parsed.sampleMs)
         assertFalse(parsed.joinable)
         assertNull(LeaseInfo.from(com.google.gson.JsonParser.parseString("""{"id":"not-a-session"}""").asJsonObject))
-        assertEquals(LeaseInfo.DEFAULT_SAMPLE_MS,
-            LeaseInfo.from(com.google.gson.JsonParser.parseString("""{"id":"$first","remaining_ms":5000}""").asJsonObject)!!.sampleMs)
+        // An older server sends pulse_ms and no sample_ms.
+        assertEquals(30_000,
+            LeaseInfo.from(com.google.gson.JsonParser.parseString("""{"id":"$first","remaining_ms":5000,"pulse_ms":30000}""").asJsonObject)!!.sampleMs)
     }
 }

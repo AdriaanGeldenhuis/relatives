@@ -138,6 +138,7 @@ check($grace['live_session']['id'] === $liveId && $grace['live_session']['remain
     && $grace['family_live']['remaining_ms'] <= 30000 && $grace['family_live']['joinable'] === false
     && $live->presence(1)[2]['state'] === 'live',
     'A short grace keeps phones joined long enough for a 30-second pulse, without inviting new phones');
+check($live->active(1)['joinable'] === false, 'Session status tells updated phones not to join during the grace');
 $resumed = $live->view($sender, $viewerA, true);
 check($resumed['session']['id'] === $liveId && array_column($resumed['targets'], 'installation_id') === [$secondDevice],
     'Returning within the grace keeps the session and invites only the phone that is not in it');

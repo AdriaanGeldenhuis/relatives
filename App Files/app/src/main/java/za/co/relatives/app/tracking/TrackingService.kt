@@ -436,6 +436,9 @@ class TrackingService : Service() {
     private var liveLoop: Job? = null
     private var liveStatusCheck: Job? = null
     private var refusedSession: String? = null
+    private var joinPromptCleared = false
+    private var liveSampleApplied = 0L
+    private var lastLiveStatusCheck = Long.MIN_VALUE / 2
     private val liveSignals = Channel<Unit>(Channel.CONFLATED)
     private var liveWakeLock: PowerManager.WakeLock? = null
     private var platformLiveRegistered = false
@@ -787,9 +790,13 @@ class TrackingService : Service() {
     private fun actOnLive(decision: LiveLease.Decision) {
         when (decision) {
             LiveLease.Decision.JOIN, LiveLease.Decision.SWITCH -> enterLive()
-            LiveLease.Decision.RENEW -> holdLiveWakeLock()
+            LiveLease.Decision.RENEW -> {
+                holdLiveWakeLock()
+                if (sampling && lease.sampleMs != liveSampleApplied) applyMode(currentMode, force = true)
+            }
             LiveLease.Decision.REFUSED -> {
                 holdLiveWakeLock()
+                if (sampling && lease.sampleMs != liveSampleApplied) applyMode(currentMode, force = true)
                 // The server bound this installation to another sign-in; register the push token again
                 // once so the next invitation rebinds it to the current one.
                 val id = lease.id
@@ -800,14 +807,17 @@ class TrackingService : Service() {
                 }
             }
             LiveLease.Decision.END -> leaveLive()
-            LiveLease.Decision.CHECK_STATUS -> requestLiveStatus()
+            LiveLease.Decision.CHECK_STATUS -> requestLiveStatus(rateLimited = true)
             LiveLease.Decision.NONE -> Unit
         }
     }
 
     /** Read session_status.php once; its answer joins, renews or ends the session. */
-    private fun requestLiveStatus() {
+    private fun requestLiveStatus(rateLimited: Boolean = false) {
         if (liveStatusCheck?.isActive == true || !connected()) return
+        val now = SystemClock.elapsedRealtime()
+        if (rateLimited && now - lastLiveStatusCheck < 30_000) return
+        lastLiveStatusCheck = now
         val consent = liveConsent() ?: return
         liveStatusCheck = serviceScope.launch { refreshServerPolicy(this@TrackingService, consent.sessionCookie) }
     }
@@ -815,6 +825,7 @@ class TrackingService : Service() {
     private fun enterLive() {
         if (!started || !lease.active) return
         liveActive = true
+        joinPromptCleared = false
         holdLiveWakeLock()
         getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
         updateTrackingNotification()
@@ -873,9 +884,13 @@ class TrackingService : Service() {
                         if (outcome.live != null) {
                             failures = 0
                             lastAccepted = SystemClock.elapsedRealtime()
-                            val quick = lastAccepted - now < 2_000
+                            if (!joinPromptCleared) {
+                                // The server confirmed this phone: any "open to join" prompt is stale.
+                                getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
+                                joinPromptCleared = true
+                            }
                             val current = lease.id
-                            if (unsent > LIVE_BATCH && quick && current != null && lastAccepted - lastBacklog >= LIVE_BACKLOG_EVERY_MS) {
+                            if (unsent > LIVE_BATCH && current != null && lastAccepted - lastBacklog >= LIVE_BACKLOG_EVERY_MS) {
                                 lastBacklog = lastAccepted
                                 LocationUploader.upload(this@TrackingService, consent, UploadMode.All(LIVE_BATCH), current, timeoutSeconds = 15)
                             }
@@ -1265,6 +1280,7 @@ class TrackingService : Service() {
     private fun applyMode(mode: Mode, force: Boolean = false) {
         if (!sampling || (currentMode == mode && !force)) return
         val modeChanged = currentMode != mode
+        if (lease.active) liveSampleApplied = lease.sampleMs
         if (modeChanged) Log.d(TAG, "Mode=$mode interval_ms=${intervalFor(mode)}")
         currentMode = mode
         stopLocationUpdates()
@@ -1280,8 +1296,8 @@ class TrackingService : Service() {
                             requestPlatformLocationUpdates(mode)
                         }
                     }
-                // While live the fused request stays; the one-shot platform loop cannot keep up.
-                if (requireFirstFix && !lease.active) {
+                // While live the platform fallback registers continuous updates, not one-shot requests.
+                if (requireFirstFix) {
                     firstFixFallback = Runnable {
                         if (sampling && requireFirstFix && generation == locationRequestGeneration) {
                             Log.d(TAG, "Fused provider gave no initial fix; trying platform location")
@@ -1309,15 +1325,18 @@ class TrackingService : Service() {
         val network = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         val gps = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
         if (lease.active) {
-            // Continuous updates at the live interval instead of one-shot requests.
-            val interval = intervalFor(mode)
-            val providers = listOfNotNull(
-                LocationManager.GPS_PROVIDER.takeIf { gps && shouldSamplePrecisely() },
-                LocationManager.NETWORK_PROVIDER.takeIf { network },
-            )
-            for (provider in providers) {
-                manager.requestLocationUpdates(provider, interval, 0f, platformLiveListener, mainLooper)
+            // Continuous updates at the live interval from one provider, so precise and coarse fixes do not alternate.
+            val provider = when {
+                gps && hasPreciseLocation(this) && (shouldSamplePrecisely() || !network) -> LocationManager.GPS_PROVIDER
+                network -> LocationManager.NETWORK_PROVIDER
+                else -> return
+            }
+            try {
+                manager.requestLocationUpdates(provider, intervalFor(mode), 0f, platformLiveListener, mainLooper)
                 platformLiveRegistered = true
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Location permission missing", e)
+                shutdown()
             }
             return
         }
