@@ -650,9 +650,11 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             }
             element.appendChild(inner);
             var popup = popupContent(group.members.length === 1 ? first : null);
+            var mapPopup = new mapboxgl.Popup({ offset: 24, maxWidth: '260px' }).setDOMContent(popup.content);
+            mapPopup.on('open', updateLocationAges);
             markers[key] = new mapboxgl.Marker({ element: element, anchor: 'center' })
                 .setLngLat(group.coordinates)
-                .setPopup(new mapboxgl.Popup({ offset: 24, maxWidth: '260px' }).setDOMContent(popup.content))
+                .setPopup(mapPopup)
                 .addTo(map);
             markers[key].popupDetails = popup.details;
             setPopupDetails(markers[key], popupHTML);
@@ -708,6 +710,11 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         return Date.parse(value) || 0;
     }
 
+    // A lease that renewals failed to extend counts as ended.
+    function liveLeaseActive() {
+        return !!(liveViewer && liveViewer.lease && performance.now() < (liveViewer.expiresAt || 0));
+    }
+
     // A position is "live" only while it is under 20 seconds old.
     function positionFresh(member) {
         return !!member.has_location && serverNow() - captureTime(member) < 20000;
@@ -730,7 +737,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
     }
 
     function getStatusClass(m) {
-        var phone = liveViewer?.lease && m.location_sharing ? m.live_phone : null;
+        var phone = liveLeaseActive() && m.location_sharing ? m.live_phone : null;
         if (phone) {
             if (phone.state === 'open_required') return 'offline';
             if (phone.last_seen_ms && serverNow() - phone.last_seen_ms < 60000) return positionFresh(m) ? 'online' : 'idle';
@@ -763,16 +770,17 @@ require_once __DIR__ . '/../../shared/components/footer.php';
 
     function memberAgeText(member) {
         var captured = captureTime(member);
-        var text = (liveViewer?.lease ? 'Location ' : (getStatusClass(member) === 'offline' ? 'Last known · ' : '')) + formatTimeAgo(captured)
+        var live = liveLeaseActive();
+        var text = (live ? 'Location ' : (getStatusClass(member) === 'offline' ? 'Last known · ' : '')) + formatTimeAgo(captured)
             + (member.approximate ? ' · Approximate' : '');
-        if (!liveViewer?.lease && member.seen_at_ms && member.seen_at_ms - captured > 60000) {
+        if (!live && member.seen_at_ms && member.seen_at_ms - captured > 60000) {
             text += ' · checked in ' + formatTimeAgo(member.seen_at_ms);
         }
         return text;
     }
 
     function livePhoneText(member) {
-        if (!liveViewer?.lease || !member.location_sharing) return '';
+        if (!liveLeaseActive() || !member.location_sharing) return '';
         var phone = member.live_phone;
         var update = needsAppUpdate(member) ? ' · Update the app for real-time' : '';
         if (phone?.state === 'open_required') return 'Open the app on this phone to join' + update;
@@ -1675,15 +1683,24 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         // discarded every newer one, so a moving user uploaded a stale point.
         if (pos && (!latestPos || pos.timestamp >= latestPos.timestamp)) latestPos = pos;
         if (!latestPos) return;
-        if (window.TrackingConfig.liveAvailable && liveViewer && liveViewer.lease) {
-            // Live: send a new fix at the session's sample rate, not only on the 30-second check-in.
-            var lastPulse = lastBrowserPulse?.session === liveViewer.lease.id ? lastBrowserPulse.sentAt : -Infinity;
-            if (pos && performance.now() - lastPulse >= (liveViewer.lease.sample_ms || 5000)) {
-                clearTimeout(liveViewer.browserTimer);
-                liveViewer.browserTimer = null;
-                pulseBrowser(liveViewer);
+        if (window.TrackingConfig.liveAvailable && liveLeaseActive()) {
+            // Live: send each new fix at the session's sample rate, not only on the 30-second check-in.
+            var viewer = liveViewer;
+            var lastPulse = lastBrowserPulse?.session === viewer.lease.id ? lastBrowserPulse.sentAt : -Infinity;
+            var due = lastPulse + (viewer.lease.sample_ms || 5000) - performance.now();
+            clearTimeout(viewer.browserTimer);
+            viewer.browserTimer = null;
+            if (due <= 0) {
+                pulseBrowser(viewer);
+                scheduleBrowserPulse(viewer);
+            } else {
+                viewer.browserTimer = setTimeout(function() {
+                    viewer.browserTimer = null;
+                    if (liveViewer !== viewer || performance.now() >= viewer.expiresAt) return;
+                    pulseBrowser(viewer);
+                    scheduleBrowserPulse(viewer);
+                }, due);
             }
-            scheduleBrowserPulse(liveViewer);
             return;
         }
         // Without a live lease (paused, refused or not yet answered) keep sharing the normal way.
@@ -1956,7 +1973,6 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         liveViewer = viewer;
         viewer.timer = setInterval(function() { renewViewer(viewer, 0); }, 30000);
         renewViewer(viewer, 0);
-        keepScreenOn(true);
     }
 
     function releaseLiveViewer() {
@@ -1972,12 +1988,15 @@ require_once __DIR__ . '/../../shared/components/footer.php';
 
     // A failed renewal is retried after 5, 10 and 20 seconds instead of waiting 30 seconds.
     function renewViewer(viewer, attempt) {
-        if (liveViewer !== viewer || document.hidden) return;
+        if (liveViewer !== viewer || document.hidden || viewer.pending) return;
         clearTimeout(viewer.retryTimer);
         var before = viewer.expiresAt || 0;
         renewLiveViewer(viewer).then(function() {
-            if (liveViewer !== viewer || document.hidden || (viewer.expiresAt || 0) > before) return;
-            if (mapPolicy?.mode === 0 || attempt >= 3) return;
+            if (liveViewer !== viewer || document.hidden) return;
+            // The screen stays on only while a live session is actually granted.
+            keepScreenOn(liveLeaseActive());
+            if ((viewer.expiresAt || 0) > before || mapPolicy?.mode === 0 || attempt >= 3) return;
+            clearTimeout(viewer.retryTimer);
             viewer.retryTimer = setTimeout(function() { renewViewer(viewer, attempt + 1); }, 5000 * Math.pow(2, attempt));
         });
     }
@@ -1992,7 +2011,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             await fetchMembers();
             if (!memberPollTimer || document.hidden) return;
             scheduleMemberPoll();
-        }, liveViewer?.lease ? 2000 : (recentMovement ? 5000 : 15000));
+        }, liveLeaseActive() ? 2000 : (recentMovement ? 5000 : 15000));
     }
 
     // A map left open and untouched would keep every family phone on GPS. After 30 minutes
@@ -2012,7 +2031,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
 
     function checkLiveIdle() {
         if (_navActive) lastInput = performance.now();
-        if (!liveViewer || livePaused || performance.now() - lastInput < LIVE_IDLE_MS) return;
+        if (!liveViewer?.lease || livePaused || performance.now() - lastInput < LIVE_IDLE_MS) return;
         livePaused = true;
         releaseLiveViewer();
         if (livePause) livePause.hidden = false;
