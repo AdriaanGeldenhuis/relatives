@@ -1,0 +1,23 @@
+# Xcode user state and build output
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+
+# Swift Package Manager working folders (Package.resolved stays tracked)
+.build/
+.swiftpm/
+
+# Signing material and Apple/Firebase keys never belong in Git
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# macOS
+.DS_Store
