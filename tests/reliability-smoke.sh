@@ -16,7 +16,7 @@ sql() {
     docker exec -i -e MYSQL_PWD=release-fixture "$db_container" mariadb -uroot relatives_release_ci "$@"
 }
 sql < tests/reliability-fixture.sql
-for migration in 001_tracking_tables 002_place_state 003_tracking_reliability 004_tracking_evidence 005_family_live_sessions; do
+for migration in 001_tracking_tables 002_place_state 003_tracking_reliability 004_tracking_evidence 005_family_live_sessions 006_live_invites; do
     sql < "tracking/migrations/$migration.sql"
 done
 sql < migrations/app-reliability-v1.sql
@@ -260,11 +260,19 @@ live_pulse() {
 }
 live_pulse | php -r '
     $r=json_decode(stream_get_contents(STDIN), true)["data"];
-    exit($r["live_session"]["pulse_ms"] === 30000 && $r["stored"] === 0 ? 0 : 1);'
+    exit($r["live_session"]["pulse_ms"] === 30000 && $r["live_session"]["sample_ms"] === 5000 && $r["stored"] === 0
+        && $r["family_live"]["id"] === $argv[1] && $r["family_live"]["joinable"] === true ? 0 : 1);' "$live_session"
 curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" | php -r '
     $r=json_decode(stream_get_contents(STDIN), true);
     foreach ($r["data"] as $m) if ($m["user_id"] === 2) exit($m["live_phone"]["state"] === "live" && $m["has_location"] ? 0 : 1);
     exit(1);'
 live_view leave >/dev/null
-live_pulse | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["data"]["live_session"] === null ? 0 : 1);'
+live_pulse | php -r '
+    $r=json_decode(stream_get_contents(STDIN), true)["data"];
+    exit($r["live_session"]["id"] === $argv[1] && $r["live_session"]["remaining_ms"] <= 45000
+        && $r["family_live"]["remaining_ms"] <= 30000 && $r["family_live"]["joinable"] === false ? 0 : 1);' "$live_session"
+sql -e 'UPDATE tracking_live_sessions SET expires_ms = 0'
+live_pulse | php -r '
+    $r=json_decode(stream_get_contents(STDIN), true)["data"];
+    exit($r["live_session"] === null && array_key_exists("family_live", $r) && $r["family_live"] === null ? 0 : 1);'
 printf 'Authenticated family live start, pulse, presence and leave checks passed.\n'

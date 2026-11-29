@@ -5,12 +5,36 @@ final class FamilyLive
 {
     public const PULSE_MS = 30000;
     public const VIEWER_TTL_MS = 75000;
+    /** A viewer who steps away briefly keeps the session and every phone in it. */
+    public const LEAVE_GRACE_MS = 30000;
+    /** App 1.9.5 sleeps until its lease ends, so a pulse must carry it to its next 30-second pulse. */
+    private const PULSE_LEASE_FLOOR_MS = 45000;
+    /** A phone that checked in within this window counts as live and is not invited again. */
+    private const LIVE_WINDOW_MS = 60000;
+    private const RECENT_MS = 300000;
+    private const FIRST_RETRY_MS = 30000;
+    private const RECENT_RETRY_MS = 90000;
+    private const RETRY_MS = 180000;
+    private const OPEN_RETRY_MS = 300000;
 
     public function __construct(private PDO $db) {}
 
     public static function available(PDO $db): bool
     {
         return TrackingPolicy::hasTable($db, 'tracking_live_phones');
+    }
+
+    /** Fix interval for phones that can sample in real time while the family session is live. */
+    public static function sampleMs(): int
+    {
+        $value = (int) ($_ENV['TRACKING_LIVE_SAMPLE_MS'] ?? 5000);
+        return min(30000, max(2000, $value ?: 5000));
+    }
+
+    private function invitesAvailable(): bool
+    {
+        return ($_ENV['TRACKING_LIVE_REINVITE'] ?? '1') !== '0'
+            && TrackingPolicy::hasColumn($this->db, 'tracking_live_phones', 'invited_ms');
     }
 
     private function row(int $familyId, string $lock = ''): ?array
@@ -22,7 +46,7 @@ final class FamilyLive
 
     private function eligiblePhones(SiteContext $ctx): array
     {
-        $stmt = $this->db->prepare("SELECT f.token, f.installation_id, f.user_id, f.wake_session_hash
+        $stmt = $this->db->prepare("SELECT f.id AS token_id, f.token, f.installation_id, f.user_id, f.wake_session_hash
             FROM fcm_tokens f JOIN users u ON u.id = f.user_id
             JOIN sessions s ON s.user_id = u.id AND s.session_token = f.wake_session_hash AND s.expires_at > NOW()
             WHERE u.family_id = ? AND u.status = 'active' AND u.location_sharing = 1
@@ -54,16 +78,23 @@ final class FamilyLive
             $now = Time::nowMs();
             $session = $row['session_id'];
             $targets = [];
+            $invites = $this->invitesAvailable();
             if ($visible && (int) $row['expires_ms'] <= $now) {
                 $session = TrackingWake::newId();
                 $db->prepare('DELETE FROM tracking_live_viewers WHERE family_id = ?')->execute([$family]);
                 $db->prepare('DELETE FROM tracking_live_phones WHERE family_id = ?')->execute([$family]);
                 $targets = $this->eligiblePhones($ctx);
-                $insert = $db->prepare("INSERT INTO tracking_live_phones (family_id, user_id, device_id, auth_session, state)
-                    VALUES (?, ?, ?, ?, 'starting')");
+                $insert = $db->prepare($invites
+                    ? "INSERT INTO tracking_live_phones (family_id, user_id, device_id, auth_session, state, invited_ms, invites)
+                        VALUES (?, ?, ?, ?, 'starting', ?, 1)"
+                    : "INSERT INTO tracking_live_phones (family_id, user_id, device_id, auth_session, state)
+                        VALUES (?, ?, ?, ?, 'starting')");
                 foreach ($targets as $target) {
-                    $insert->execute([$family, $target['user_id'], $target['installation_id'], $target['wake_session_hash']]);
+                    $values = [$family, $target['user_id'], $target['installation_id'], $target['wake_session_hash']];
+                    $insert->execute($invites ? [...$values, $now] : $values);
                 }
+            } elseif ($visible && $invites) {
+                $targets = $this->reinvite($ctx, $now);
             }
             $viewerKey = [$family, $ctx->userId, $ctx->sessionHash(), $viewer];
             if ($visible) {
@@ -78,8 +109,10 @@ final class FamilyLive
             $expiry = $db->prepare('SELECT MAX(expires_ms) FROM tracking_live_viewers WHERE family_id = ?');
             $expiry->execute([$family]);
             $expires = (int) $expiry->fetchColumn();
+            // When the last viewer leaves, phones stay joined for a short grace so a quick return restarts nothing.
+            $sessionExpiry = $expires ?: min((int) $row['expires_ms'], $now + self::LEAVE_GRACE_MS);
             $db->prepare('UPDATE tracking_live_sessions SET session_id = ?, expires_ms = ? WHERE family_id = ?')
-                ->execute([$session, $expires ?: $now, $family]);
+                ->execute([$session, $sessionExpiry, $family]);
             $db->commit();
             return ['session' => $expires ? $this->lease($session, $expires) : null, 'targets' => $targets];
         } catch (Throwable $error) {
@@ -88,11 +121,71 @@ final class FamilyLive
         }
     }
 
+    /**
+     * Invite eligible phones that are not live in the running session. Called with the session row
+     * locked. A phone that never answered is retried after 30 seconds and then every 3 minutes, which
+     * stays within Firebase's refill of one collapsible message per 3 minutes per device.
+     */
+    private function reinvite(SiteContext $ctx, int $now): array
+    {
+        $rows = $this->db->prepare('SELECT user_id, device_id, state, last_seen_ms, invited_ms, invites
+            FROM tracking_live_phones WHERE family_id = ?');
+        $rows->execute([$ctx->familyId]);
+        $phones = [];
+        foreach ($rows->fetchAll() as $phone) {
+            $phones[$phone['user_id'] . ':' . $phone['device_id']] = $phone;
+        }
+        $upsert = $this->db->prepare("INSERT INTO tracking_live_phones
+                (family_id, user_id, device_id, auth_session, state, invited_ms, invites)
+            VALUES (?, ?, ?, ?, 'starting', ?, 1)
+            ON DUPLICATE KEY UPDATE auth_session = VALUES(auth_session), invited_ms = VALUES(invited_ms),
+                invites = LEAST(invites + 1, 255), state = IF(state = 'live', 'starting', state)");
+        $targets = [];
+        foreach ($this->eligiblePhones($ctx) as $target) {
+            $phone = $phones[$target['user_id'] . ':' . $target['installation_id']] ?? null;
+            if ($phone !== null && !$this->inviteDue($phone, $now)) {
+                continue;
+            }
+            $upsert->execute([$ctx->familyId, $target['user_id'], $target['installation_id'],
+                $target['wake_session_hash'], $now]);
+            $targets[] = $target;
+        }
+        return $targets;
+    }
+
+    private function inviteDue(array $phone, int $now): bool
+    {
+        $seen = $phone['last_seen_ms'] === null ? null : (int) $phone['last_seen_ms'];
+        if ($seen !== null && $seen > $now - self::LIVE_WINDOW_MS) {
+            return false;
+        }
+        if ($phone['invited_ms'] === null) {
+            return true;
+        }
+        $interval = match (true) {
+            $phone['state'] === 'open_required' => self::OPEN_RETRY_MS,
+            $seen === null => (int) $phone['invites'] <= 1 ? self::FIRST_RETRY_MS : self::RETRY_MS,
+            $seen > $now - self::RECENT_MS => self::RECENT_RETRY_MS,
+            default => self::RETRY_MS,
+        };
+        return $now - (int) $phone['invited_ms'] >= $interval;
+    }
+
+    /** A start push that was not accepted is retried at the next viewer renewal. */
+    public function uninvite(int $family, int $user, string $device): void
+    {
+        if (!$this->invitesAvailable()) {
+            return;
+        }
+        $this->db->prepare('UPDATE tracking_live_phones SET invited_ms = NULL, invites = GREATEST(invites, 1) - 1
+            WHERE family_id = ? AND user_id = ? AND device_id = ?')->execute([$family, $user, $device]);
+    }
+
     private function lease(string $session, int $expires): array
     {
         $now = Time::nowMs();
         return ['id' => $session, 'remaining_ms' => max(0, $expires - $now), 'pulse_ms' => self::PULSE_MS,
-            'server_time_ms' => $now];
+            'sample_ms' => self::sampleMs(), 'server_time_ms' => $now];
     }
 
     public function active(int $family): ?array
@@ -100,6 +193,24 @@ final class FamilyLive
         $row = $this->row($family);
         return $row && (int) $row['expires_ms'] > Time::nowMs()
             ? $this->lease($row['session_id'], (int) $row['expires_ms']) : null;
+    }
+
+    /**
+     * The family's session as reported to every sharing member's upload. Phones that are not in it
+     * join only while a viewer is present, not during the grace after the last viewer leaves.
+     */
+    public function family(int $family): ?array
+    {
+        $now = Time::nowMs();
+        $stmt = $this->db->prepare('SELECT s.session_id, s.expires_ms, EXISTS (
+                SELECT 1 FROM tracking_live_viewers v WHERE v.family_id = s.family_id AND v.expires_ms > ?
+            ) AS watched FROM tracking_live_sessions s WHERE s.family_id = ?');
+        $stmt->execute([$now, $family]);
+        $row = $stmt->fetch();
+        if (!$row || (int) $row['expires_ms'] <= $now) {
+            return null;
+        }
+        return $this->lease($row['session_id'], (int) $row['expires_ms']) + ['joinable' => (bool) $row['watched']];
     }
 
     public function end(int $family): void
@@ -129,15 +240,33 @@ final class FamilyLive
             VALUES (?, ?, ?, ?, 'live', ?) ON DUPLICATE KEY UPDATE auth_session = VALUES(auth_session),
                 state = 'live', last_seen_ms = VALUES(last_seen_ms)")
             ->execute([...$key, $ctx->sessionHash(), $now]);
-        return $this->lease($session, (int) $row['expires_ms']);
+        $lease = $this->lease($session, (int) $row['expires_ms']);
+        $lease['remaining_ms'] = max($lease['remaining_ms'], self::PULSE_LEASE_FLOOR_MS);
+        return $lease;
     }
 
+    /**
+     * Record that a phone could not start in the background. Reads the session row before the phone
+     * row, the same lock order as view(). A phone that was live but has gone quiet qualifies too.
+     */
     public function requireOpen(SiteContext $ctx, string $session, string $device): void
     {
-        $this->db->prepare("UPDATE tracking_live_phones p JOIN tracking_live_sessions s USING (family_id)
-            SET p.state = 'open_required' WHERE p.family_id = ? AND p.user_id = ? AND p.device_id = ?
-                AND p.auth_session = ? AND p.state = 'starting' AND s.session_id = ? AND s.expires_ms > ?")
-            ->execute([$ctx->familyId, $ctx->userId, $device, $ctx->sessionHash(), $session, Time::nowMs()]);
+        $db = $this->db;
+        $db->beginTransaction();
+        try {
+            $row = $this->row($ctx->familyId, ' LOCK IN SHARE MODE');
+            $now = Time::nowMs();
+            if ($row && $row['session_id'] === $session && (int) $row['expires_ms'] > $now) {
+                $db->prepare("UPDATE tracking_live_phones SET state = 'open_required', last_seen_ms = NULL
+                    WHERE family_id = ? AND user_id = ? AND device_id = ? AND auth_session = ?
+                      AND (state = 'starting' OR last_seen_ms IS NULL OR last_seen_ms <= ?)")
+                    ->execute([$ctx->familyId, $ctx->userId, $device, $ctx->sessionHash(), $now - self::LIVE_WINDOW_MS]);
+            }
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
+        }
     }
 
     public function presence(int $family): array

@@ -22,6 +22,7 @@ foreach (['tests/reliability-fixture.sql', 'tracking/migrations/001_tracking_tab
     'tracking/migrations/003_tracking_reliability.sql', 'tracking/migrations/003_tracking_reliability.sql',
     'tracking/migrations/004_tracking_evidence.sql', 'tracking/migrations/004_tracking_evidence.sql',
     'tracking/migrations/005_family_live_sessions.sql', 'tracking/migrations/005_family_live_sessions.sql',
+    'tracking/migrations/006_live_invites.sql', 'tracking/migrations/006_live_invites.sql',
     'migrations/app-reliability-v1.sql'] as $migration) {
     // The shared migration's stored trigger section requires the mysql CLI.
     // The push tables used by this fixture precede the delimiter.
@@ -103,11 +104,19 @@ $started = $live->view($sender, $viewerA, true);
 $liveId = $started['session']['id'];
 check($started['session']['pulse_ms'] === 30000 && count($started['targets']) === 2,
     'Opening Tracking schedules one 30-second session for every eligible phone');
+check($started['session']['sample_ms'] === 5000, 'The lease asks capable phones for a fix every 5 seconds');
+check((int) $db->query('SELECT COUNT(*) FROM tracking_live_phones WHERE invited_ms IS NOT NULL AND invites = 1')->fetchColumn() === 2,
+    'Start pushes are recorded as invitations');
 $joined = $live->view($recipient, $viewerB, true);
 check($joined['session']['id'] === $liveId && $joined['targets'] === [], 'Second viewer joins without a second start push');
+$watching = $ingest->process($recipient, [])['family_live'];
+check($watching['id'] === $liveId && $watching['joinable'] === true, 'Any upload from a sharing member reveals the family session');
+check($ingest->process($other, [])['family_live'] === null, 'Another family learns nothing about this session');
 $pulse = ['session_id' => $liveId, 'device_id' => $deviceId];
 check($ingest->process($other, [], $pulse)['live_session'] === null, 'A foreign family cannot pulse');
-check($ingest->process($otherSession, [], $pulse)['live_session'] === null, 'An installation is bound to its sign-in');
+$refused = $ingest->process($otherSession, [], $pulse);
+check($refused['live_session'] === null && $refused['family_live']['id'] === $liveId,
+    'An installation is bound to its sign-in, and a refused check-in still sees the session');
 $live->requireOpen($recipient, $liveId, $deviceId);
 $db->prepare("DELETE FROM tracking_live_phones WHERE device_id = ?")->execute([$secondDevice]);
 check($live->presence(1)[2]['state'] === 'open_required', 'The map can show an Android startup fallback');
@@ -121,8 +130,43 @@ $db->prepare('DELETE FROM sessions WHERE session_token = ?')->execute([$browserL
 check($ingest->process($recipient, [], $browserPulse)['live_session']['id'] === $liveId,
     'A phone can rejoin from a new sign-in after its previous sign-in ends');
 check($live->view($sender, $viewerA, false)['session']['id'] === $liveId, 'Leaving preserves the other viewer');
-check($live->view($recipient, $viewerB, false)['session'] === null, 'Last viewer ends the family session');
-check($ingest->process($recipient, [], $pulse)['live_session'] === null && $live->presence(1) === [],
+check($live->view($recipient, $viewerB, false)['session'] === null, 'The last viewer to leave gets no session');
+$grace = $ingest->process($recipient, [], $pulse);
+check($grace['live_session']['id'] === $liveId && $grace['live_session']['remaining_ms'] >= 45000
+    && $grace['family_live']['remaining_ms'] <= 30000 && $grace['family_live']['joinable'] === false
+    && $live->presence(1)[2]['state'] === 'live',
+    'A short grace keeps phones joined long enough for a 30-second pulse, without inviting new phones');
+$resumed = $live->view($sender, $viewerA, true);
+check($resumed['session']['id'] === $liveId && array_column($resumed['targets'], 'installation_id') === [$secondDevice],
+    'Returning within the grace keeps the session and invites only the phone that is not in it');
+check($live->view($sender, $viewerA, true)['targets'] === [], 'An invited phone is not pushed again at once');
+$age = $db->prepare('UPDATE tracking_live_phones SET invited_ms = invited_ms - ? WHERE device_id = ?');
+$age->execute([31000, $secondDevice]);
+check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A phone that never answered is invited again after 30 seconds');
+$age->execute([31000, $secondDevice]);
+check($live->view($sender, $viewerA, true)['targets'] === [], 'Later invitations slow to the Firebase refill rate');
+$age->execute([150000, $secondDevice]);
+check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A silent phone is invited every 3 minutes');
+$live->uninvite(1, 2, $secondDevice);
+check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A push that was not accepted is retried at the next renewal');
+$db->prepare('UPDATE tracking_live_phones SET last_seen_ms = ?, invited_ms = NULL WHERE device_id = ?')
+    ->execute([Time::nowMs() - 61000, $deviceId]);
+$stale = $live->view($sender, $viewerA, true);
+$phoneRow = $db->prepare('SELECT state, last_seen_ms FROM tracking_live_phones WHERE device_id = ?');
+$phoneRow->execute([$deviceId]);
+$phone = $phoneRow->fetch();
+check(array_column($stale['targets'], 'installation_id') === [$deviceId] && $phone['state'] === 'starting'
+    && $phone['last_seen_ms'] !== null, 'A phone that stopped checking in is invited again and keeps its last check-in time');
+$db->prepare("UPDATE tracking_live_phones SET state = 'live' WHERE device_id = ?")->execute([$deviceId]);
+$live->requireOpen($recipient, $liveId, $deviceId);
+$phoneRow->execute([$deviceId]);
+$phone = $phoneRow->fetch();
+check($phone['state'] === 'open_required' && $phone['last_seen_ms'] === null,
+    'A quiet phone that cannot start in the background is shown as needing the app opened');
+$live->view($sender, $viewerA, false);
+$db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
+check($ingest->process($recipient, [], $pulse)['live_session'] === null && $live->presence(1) === []
+    && $ingest->process($recipient, [])['family_live'] === null,
     'An ended session rejects old pulses and clears live presence');
 $newSession = $live->view($sender, $viewerA, true);
 check($newSession['session']['id'] !== $liveId, 'Reopening after expiry creates a new session');

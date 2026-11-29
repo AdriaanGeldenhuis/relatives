@@ -46,8 +46,8 @@ $result = $live->view($ctx, $viewer, $action === 'view');
 $lease = $result['session'];
 if ($lease !== null && $result['targets']) {
     $jobs = [];
-    foreach ($result['targets'] as $target) {
-        $jobs[] = [
+    foreach ($result['targets'] as $index => $target) {
+        $jobs[$index] = [
             'token' => $target['token'],
             'data' => [
                 'type' => 'family_live_start',
@@ -56,16 +56,32 @@ if ($lease !== null && $result['targets']) {
                 'installation_id' => $target['installation_id'],
                 'expires_at_ms' => (string) ($lease['server_time_ms'] + $lease['remaining_ms']),
             ],
-            'android' => ['ttl' => (int) ceil($lease['remaining_ms'] / 1000) . 's',
-                'collapse_key' => 'family_live_start', 'priority' => 'high'],
+            // A phone that regains signal within 3 minutes still receives the invitation.
+            'android' => ['ttl' => '180s', 'collapse_key' => 'family_live_start', 'priority' => 'high'],
         ];
     }
+    $dispatch = [];
     try {
         $dispatch = (new FirebaseMessaging())->sendBatch($jobs, 2700);
         TrackingPolicy::metric('family_live_start', ['targets' => count($jobs),
             'accepted' => count(array_filter($dispatch, static fn(array $result): bool => $result['state'] === 'accepted'))]);
     } catch (Throwable $error) {
         error_log('Tracking: family live start dispatch failed');
+    }
+    try {
+        foreach ($result['targets'] as $index => $target) {
+            $state = $dispatch[$index]['state'] ?? 'temporary';
+            if ($state === 'accepted') {
+                continue;
+            }
+            if ($state === 'invalid_token') {
+                $db->prepare('DELETE FROM fcm_tokens WHERE id = ? AND BINARY token = BINARY ?')
+                    ->execute([$target['token_id'], $target['token']]);
+            }
+            $live->uninvite($ctx->familyId, (int) $target['user_id'], $target['installation_id']);
+        }
+    } catch (Throwable $error) {
+        error_log('Tracking: family live invitation bookkeeping failed');
     }
 }
 Response::success(['session' => $lease]);

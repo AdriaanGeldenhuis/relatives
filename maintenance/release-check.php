@@ -94,7 +94,10 @@ try {
         }
     }
     echo "Notes photo storage column is ready.\n";
-    foreach (['004' => 'RELATIVES_TRACKING_EVIDENCE_SQL', '005' => 'RELATIVES_TRACKING_LIVE_SQL'] as $number => $variable) {
+    foreach ([
+        '004' => 'RELATIVES_TRACKING_EVIDENCE_SQL', '005' => 'RELATIVES_TRACKING_LIVE_SQL',
+        '006' => 'RELATIVES_TRACKING_INVITES_SQL',
+    ] as $number => $variable) {
         $trackingSql = getenv($variable);
         if ($trackingSql === false) {
             continue;
@@ -121,7 +124,7 @@ try {
         'tracking_geofences' => ['revision_ms'],
         'tracking_live_sessions' => ['session_id', 'expires_ms'],
         'tracking_live_viewers' => ['viewer_id', 'expires_ms'],
-        'tracking_live_phones' => ['device_id', 'last_seen_ms'],
+        'tracking_live_phones' => ['device_id', 'last_seen_ms', 'invited_ms', 'invites'],
     ] as $table => $columns) {
         $lookup->execute([$table]);
         if (array_diff($columns, $lookup->fetchAll(PDO::FETCH_COLUMN))) {

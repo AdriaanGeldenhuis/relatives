@@ -141,12 +141,18 @@ final class LocationIngest
             'duration_ms' => Time::nowMs() - $commitStart, 'processed' => count($inputs), 'stored' => $stored,
             'wake_fixes' => $wakeFixes, 'held_fixes' => $held, 'approximate_fixes' => $approximate, 'oldest_capture_age_ms' => $oldestMs,
         ]);
-        return [
+        $reply = [
             'processed' => count($inputs), 'stored' => $stored,
             'results' => array_values($results), 'server_settings' => $policy,
             'pending_wake' => $wakeDevice && !$wakeFixes ? $wake?->pending($ctx, $wakeDevice) : null,
             'live_session' => $liveSession,
         ];
+        // Every upload tells a sharing phone whether the family session is running, so a phone that
+        // missed its start push joins from its own traffic. The key is omitted, never null, when off.
+        if (($_ENV['TRACKING_FAMILY_LIVE_REPLY'] ?? '1') !== '0' && FamilyLive::available($db)) {
+            $reply['family_live'] = (new FamilyLive($db))->family($ctx->familyId);
+        }
+        return $reply;
     }
 
     private function previousReceipt(array $key): ?array
