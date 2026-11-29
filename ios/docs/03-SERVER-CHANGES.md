@@ -16,7 +16,7 @@ Apple and Firebase facts were checked against their documentation on 29 November
 |---|---|---|
 | A | Recognise the iOS app, platform-neutral wording | First TestFlight build (A1–A4, **done in Phase 1**); App Review (wording) |
 | B | Push: register iPhones, send APNs-shaped payloads | Phase 4 (push); **done in Phase 4**, deploy before installing that build |
-| C | Tracking: treat `ios` like `android` | Phase 5–6 (sharing, Wake, live) |
+| C | Tracking: treat `ios` like `android` | Phase 5–6 (sharing, Wake, live); C1–C4 **done in Phase 5a** |
 | D | Subscriptions: verify App Store purchases | Phase 7 (subscriptions) |
 | E | Universal Links and password AutoFill file | Phase 8 (polish) |
 | F | Privacy policy and help text | App Review |
@@ -275,6 +275,9 @@ first invitation after the hold ends. `tracking/README.md` documents `TRACKING_I
 ---
 
 ## Group C — Tracking
+
+**C1–C4 done in Phase 5a.** `tracking/tests/reliability.php` passes with the member's second phone
+registered as an iPhone (checked locally on MariaDB 10.11). C5 waits for the Phase 5 measurements.
 
 ### C1. Treat `ios` like `android`
 

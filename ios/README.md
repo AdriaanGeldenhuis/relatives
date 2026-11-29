@@ -1,7 +1,8 @@
 # Relatives for iPhone
 
 This folder holds the iOS app and its plan. Phases 1 (the web shell), 2 (the page bridge) and 4
-(push notifications) are in place; Phase 3 is the TestFlight upload you do in Xcode. See
+(push notifications) are in place, and step 5a (the location sharing rules) of Phase 5; Phase 3 is
+the TestFlight upload you do in Xcode. See
 [PLAN.md](PLAN.md) for the phases still to come.
 
 | File | What it is |
@@ -51,7 +52,8 @@ ios/
 │   ├── Web/                    the web view screen, navigation rules, cookie sync, downloads,
 │   │                           status bar colour, offline screen
 │   ├── Bridge/                 window.RelativesNative / window.TrackingBridge, page location
-│   ├── Tracking/               permission gate, family cache, sharing engine (stub until Phase 5)
+│   ├── Tracking/               sharing rules (policy, motion, clock, live lease, zones), permission
+│   │                           gate, family cache, sharing engine (stub until Phase 5c)
 │   ├── Push/                   Firebase registration, alert rules, taps and Mark as read,
 │   │                           receipts, notification permission
 │   ├── Storage/                Keychain (session, installation id), preferences, fingerprint
@@ -60,7 +62,8 @@ ios/
 │   ├── Relatives.entitlements  push (aps-environment)
 │   ├── GoogleService-Info.plist   you add it from the Firebase console (Phase 4)
 │   └── Info.plist
-├── RelativesTests/             unit tests for the URL, policy, cookie, file-name, bridge and push rules
+├── RelativesTests/             unit tests for the URL, policy, cookie, file-name, bridge, push and
+│                               tracking rules (the tracking ones are ported from the Android tests)
 └── tools/check-bridge-script.py   checks the embedded bridge script against the Android one
 ```
 

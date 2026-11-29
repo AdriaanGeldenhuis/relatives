@@ -262,12 +262,13 @@ cadence and under the same rules as Android.
 
 This is the largest phase. Build it in four steps and test each before the next.
 
-Server first: Group C1–C4.
+Server first: Group C1–C4 (**done**, in the repository with 5a; deploy before installing a 5c build).
 
-Step 5a — rules (no device needed)
-- `Tracking/`: `TrackingPolicy`, `TrackingMotion`, `TrackingClock`, `LiveLease`, `PendingTrigger`, geometry part of `FamilyBoundaryMonitor`
+Step 5a — rules (no device needed) — **done**
+- `Tracking/`: `TrackingPolicy`, `TrackingMotion`, `TrackingClock`, `LiveLease`, `PendingTrigger`, geometry part of `FamilyBoundaryMonitor`; also `UploadReceipts` (the upload-reply rule the reliability test covers) and `JSONValues` (reads server JSON the way Android's `text`/`number`/`flag` do)
 - All five ported test files and `BoundaryGeometryTests`
-- Done when: Product → Test is green.
+- Done when: Product → Test is green (the GitHub build runs the same tests).
+- iOS differences: capture times are milliseconds on `CLOCK_MONOTONIC` instead of Android's nanoseconds, "none yet" is `nil` instead of `Long.MIN_VALUE`, and the zone signature takes a boot identifier instead of Android's boot count.
 
 Step 5b — queue and upload
 - `Tracking/`: `LocationQueue`, `TrackingTransport`, `LocationUploader`

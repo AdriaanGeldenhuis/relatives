@@ -107,6 +107,8 @@ ios/
 │   │   ├── TrackingMotion.swift                                                             TrackingMotion.kt
 │   │   ├── TrackingClock.swift                                                              TrackingFix.kt (TrackingClock)
 │   │   ├── LiveLease.swift                                                                  LiveLease.kt
+│   │   ├── UploadReceipts.swift           which fixes a reply settled                       LocationUploadWorker.kt (UploadReceipts)
+│   │   ├── JSONValues.swift               server JSON read like Android's text/number/flag  TrackingTransport.kt (helpers)
 │   │   ├── PendingTrigger.swift                                                             PendingTrigger.kt
 │   │   ├── FamilyWake.swift                                                                 FamilyWake.kt
 │   │   ├── FamilyBoundaryMonitor.swift    zones, 20-condition budget (CLMonitor)            FamilyBoundaryMonitor.kt, GeofenceReceiver.kt
@@ -464,9 +466,10 @@ Android "signature" idea is kept: if the chosen set is unchanged, nothing is re-
 ### 8.6 The clock
 
 `TrackingClock` keeps a pair (server time, monotonic time) from every reply that carries
-`server_time_ms`. The monotonic side is `ContinuousClock`, which keeps counting while the phone
-sleeps, like Android's `elapsedRealtime`. A fix's capture time is
-`server now − (Date() − location.timestamp)`. The server rejects capture times more than 10 seconds
+`server_time_ms`. The monotonic side is `CLOCK_MONOTONIC` (the clock behind `ContinuousClock`),
+which keeps counting while the phone sleeps, like Android's `elapsedRealtime`. A fix's capture time
+is `server now − (Date() − location.timestamp)`: Core Location stamps fixes with the wall clock
+only, so the age is measured on it and placed on the monotonic line. The server rejects capture times more than 10 seconds
 in the future and discards fixes older than 7 days.
 
 ### 8.7 Battery
