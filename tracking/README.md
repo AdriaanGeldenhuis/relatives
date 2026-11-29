@@ -5,7 +5,7 @@ Real-time family location tracking with geofences, alerts, and events.
 ## Features
 
 - **Live Location Tracking** - Real-time family member locations
-- **Family live sessions** - Opening Tracking starts a shared session. Participating phones check in every 30 seconds while a viewer stays on the map.
+- **Family live sessions** - Opening Tracking starts a shared session. Android 1.9.6 phones send a GPS fix every 5 seconds while a viewer stays on the map; older apps check in every 30 seconds.
 - **Android tracking policy** with Off, Normal and Active. Normal and Active use movement-based tracking with low-power stationary check-ins.
 - **Geofences** - Define zones with enter/exit alerts
 - **Places** - Mark important locations (home, work, school)
@@ -134,11 +134,17 @@ Fetch `data.tracking_policy` from `session_status.php` on activation and reconne
 
 ### Family live sessions
 
-Apply migration 005 before enabling the new map and phone protocol. A visible map renews its viewer lease every 30 seconds. Each viewer has its own lease. The server ends the session when the last viewer leaves or the last 75-second lease expires. The first viewer starts one session for the family and dispatches one start push to each eligible Android installation.
+Apply migrations 005 and 006 before enabling the map and phone protocol. The deploy workflow applies both through `maintenance/release-check.php`.
 
-Android 1.9.5 advertises support through FCM registration. On startup, reconnect, or a live start push, it validates the active lease in `session_status.php` and sends `live_pulse` with `session_id` and `device_id` through `batch.php` every 30 seconds. The `locations` array can be empty. The pulse response contains the current lease, and the next pulse or local lease expiry ends live reporting after the last viewer leaves. Phones using the website participate while their Tracking tab is visible and location sharing is enabled. Locked-screen iPhone participation requires a native iOS client.
+A visible map renews its viewer lease every 30 seconds. Each viewer lease lasts 75 seconds. The first viewer starts one session for the family and sends one start push to each eligible Android installation. When the last viewer leaves, the session stays joinable for a 30-second grace, so a quick app switch does not end it. While a viewer stays, the server invites phones that have not checked in again: 30 seconds after an unanswered first invitation, then every 90 seconds for a phone that was live in the last 5 minutes, every 3 minutes otherwise, and every 5 minutes for a phone that must be opened first.
 
-The map keeps a phone's last check-in and a fix's original capture time separately. Verify live start, stationary pulses, reconnect, and exit with two viewers and multiple physical phones, including Battery Saver and a phone with its location service stopped.
+Every lease carries `id`, `remaining_ms`, `pulse_ms` (30000) and `sample_ms` (5000 by default, `TRACKING_LIVE_SAMPLE_MS`). Every accepted `batch.php` reply carries `family_live`: the family's active lease plus `joinable` and `server_time_ms`, or null when no session is running. `joinable` is false during the leave grace. Set `TRACKING_FAMILY_LIVE_REPLY=0` to leave it out.
+
+Android 1.9.6 joins from a start push, from `family_live` in any upload reply, or from `session_status.php`. While live it takes a fix every `sample_ms` and sends each one at once with `live_pulse` (`session_id`, `device_id`). It checks in at least every 15 seconds and leaves only when the server says the session is over, or two minutes after its lease without any successful answer. Android 1.9.5 sends `live_pulse` every 30 seconds and sleeps until its lease ends, so a pulse reply always grants at least 45 seconds.
+
+With nobody watching, a still phone sends `check_in: {device_id}` with an empty `locations` array about every 10 minutes when its new fix adds nothing to its last good position. The reply's `checked_in` is true when the contact was recorded. Older servers answer 422, and the phone sends the fix instead. The policy's `driving_interval` (5 seconds by default, `TRACKING_DRIVING_INTERVAL`, 3-30) sets the fix interval while driving.
+
+`current.php` returns `seen_at_ms` (latest contact, including check-ins) and `app_version` for each member. The map keeps a phone's last contact and a fix's capture time separately, polls every 2 seconds while it holds a live lease, and labels phones below 1.9.6 "Update the app for real-time". Phones using the website participate while their Tracking tab is visible and location sharing is enabled. Locked-screen iPhone participation requires a native iOS client.
 
 ### Location and Wake acknowledgements
 
@@ -150,4 +156,4 @@ Migration 004 adds evidence timestamps and boundary versions. An upload near an 
 
 ### Verification
 
-Run `node --test tracking/tests/wake-ui.test.cjs` for silent map refreshes and automatic Wake. Run `php tracking/tests/reliability.php` with `RELATIVES_TRACKING_TEST_DSN` pointed at an empty, disposable MariaDB/MySQL database named `relatives_tracking_test`. Set `RELATIVES_TRACKING_TEST_USER` and `RELATIVES_TRACKING_TEST_PASSWORD` for that fixture database if needed. See the Android release checks for rollout switches, migration order, and physical-device acceptance.
+Run `node --test tracking/tests/wake-ui.test.cjs` for silent map refreshes, automatic Wake and a compile check of the map page's scripts. Run `php tracking/tests/reliability.php` with `RELATIVES_TRACKING_TEST_DSN` pointed at an empty, disposable MariaDB/MySQL database named `relatives_tracking_test`. Set `RELATIVES_TRACKING_TEST_USER` and `RELATIVES_TRACKING_TEST_PASSWORD` for that fixture database if needed. `tests/reliability-smoke.sh` runs the authenticated live start, pulse, presence, leave and check-in checks over HTTP. From `App Files`, `./gradlew :app:testDebugUnitTest` runs the Android live-lease, clock and still-phone rules. See the Android release checks for rollout switches, migration order, and physical-device acceptance.

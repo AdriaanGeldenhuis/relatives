@@ -1,6 +1,6 @@
 # Relatives Android release checks
 
-The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.4, version code 14, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
+The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.6, version code 16, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
 
 ## Build and deploy
 
@@ -47,3 +47,47 @@ Use two accounts and at least two Android phones. Include a Huawei or Honor devi
 5. Replay at least 100 known circle and polygon crossings and repeat representative routes with phones locked. For supported, well-observed crossings require 99% detection and zero duplicates. For phones online and actively tracking, aim for 95% of alerts within 45 seconds. Record OS-only delays separately. Verify quick re-entry, boundary jitter, small zones, edits, delayed uploads and muted preferences. Tap a notification to open the exact event.
 6. Run three matched battery tests per phone against sharing off and the previous build. Use a median budget of one additional percentage point over eight stationary hours and two points per moving hour. Record GPS active time and retries. Widen the Android rollout once these phone checks pass.
 7. To pause specific changes, set `TRACKING_SILENT_WAKE=0`, `TRACKING_LOCATION_QUALITY=0`, `TRACKING_DRIVING_ACCURACY=0`, or `TRACKING_GEOFENCE_DELIVERY=0` independently. The silent Wake switch pauses remote refreshes. Leave the additive columns in place.
+
+## Family live tracking (1.9.6)
+
+### Deploy order
+
+1. Deploy the website first. A push to `main` runs the deploy workflow. It tests the tracking server, applies `tracking/migrations/006_live_invites.sql` through `maintenance/release-check.php`, and deploys. Wait for the run to pass.
+2. Then build the signed 1.9.6 bundle from `main` with the Play upload key and release it on the internal track. Phones on 1.9.5 keep working against the new server, but they check in every 30 seconds and the map labels them "Update the app for real-time".
+3. Ask each family member to open the app once after updating. This registers the phone for live invitations even where Android refuses to restart tracking in the background.
+
+### What changes on phones
+
+- While anyone has the Tracking map open, every sharing phone joins the family session by itself and sends a GPS fix every 5 seconds. The map refreshes every 2 seconds and keeps the viewer's screen on. A map left untouched for 30 minutes pauses live mode.
+- With nobody watching, a still phone checks in about every 10 minutes, also in deep sleep. A driving phone reports about every 5 seconds and a walking phone about every 30 seconds.
+- Phone geofences no longer expire. Movement near a zone opens a short GPS window, so arrivals and departures are noticed quickly. Crossings uploaded up to 10 minutes late still notify.
+- Battery Saver alone no longer slows tracking. Below 20% and below 10% battery tracking slows down as before.
+- If Android stops sharing and does not allow it to restart, the phone shows "Location sharing paused · Tap to resume".
+
+### Server switches
+
+All are optional environment variables. Leave them unset for the defaults.
+
+- `TRACKING_LIVE_SAMPLE_MS` (default 5000, range 2000-30000): fix interval while anyone watches.
+- `TRACKING_LIVE_REINVITE` (default on, `0` turns it off): invite phones that have not joined again while a viewer stays on the map.
+- `TRACKING_FAMILY_LIVE_REPLY` (default on, `0` turns it off): report the live session in every upload reply, which also lets phones send position-less check-ins.
+- `TRACKING_DRIVING_INTERVAL` (default 5, range 3-30 seconds): fix interval while driving with nobody watching.
+
+### Play Console
+
+After the internal track has run for a few days, check Android vitals for excessive partial wake locks. The app holds two named wake locks: `Relatives:FamilyLive` while a family member watches the map, and `Relatives:Upload` for at most 45 seconds while a trigger or position is handled.
+
+### Phone checklist
+
+Use at least three phones on 1.9.6 in one family, plus one phone on 1.9.5. Include a phone without Google Play services if the family uses one.
+
+1. Open Tracking. Every phone shows Live within 12 seconds. A moving phone's position stays under 10 seconds old for 5 minutes with its screen off. A still phone shows checked in under 20 seconds ago. The viewer's screen stays on.
+2. Use aeroplane mode for 20 seconds while Tracking opens, and for 40 seconds mid-session. The phone rejoins by itself.
+3. The viewer switches to another app for 10 seconds: no phone leaves Live. The viewer closes Tracking: phones return to normal within about 40 seconds. Leave the map untouched for 30 minutes: it pauses with a banner, and a tap resumes.
+4. The 1.9.5 phone still appears, labelled "Update the app for real-time".
+5. Swipe the app away from recent apps, with and without "Allow all the time" location, and leave it for 30 minutes. Restart a phone without opening the app: sharing resumes, or "Location sharing paused" appears. Android's **Force stop** in app settings halts every alarm and geofence until the app is opened again; record it separately.
+6. Nobody watching: leave a phone untouched for 2 hours, and run `adb shell dumpsys deviceidle force-idle`. Check-ins arrive every 10-15 minutes and the phone never shows offline.
+7. Tracking closed: drive out of a 200 m zone after resting; pick the phone up, wait 4 minutes, then drive out; walk into a 100 m zone. Repeat with the app swiped away for 15 minutes, and after switching Location off and on. Record the seconds to each notification.
+8. Driving with nobody watching: about one position every 5 seconds. Walking: about one every 30 seconds.
+9. Battery Saver alone (no slow-down), below 20%, below 10%; Location off and on mid-session; sign in again mid-session.
+10. After a day: compare battery drop and `adb shell dumpsys batterystats` wake-lock time with 1.9.5. Check server row counts and the prune jobs.
