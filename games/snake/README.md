@@ -1,6 +1,6 @@
-# Snake Classic Game Module
+# Snake Arcade
 
-A Nokia 3310 style snake game with offline-first architecture and multi-scope leaderboards (Solo, Family, Global).
+Relatives' Snake game with ranked Classic, wraparound Zen practice, offline play, and Family and Global leaderboards. Each game mode keeps its own personal best.
 
 ## Folder Structure
 
@@ -13,9 +13,11 @@ games/snake/
 ├── README.md              # This file
 └── assets/
     ├── css/
-    │   └── snake.css      # Game styles (mobile-first)
+    │   └── snake.css      # Responsive cabinet and controls
     └── js/
-        ├── snake.js       # Game engine (canvas, controls, game loop)
+        ├── snake.js       # Game loop, controls, sound, and interface
+        ├── engine.js      # Turns, collisions, fruit, pace, and win conditions
+        ├── renderer.js    # Canvas rendering and theme palettes
         ├── storage.js     # Local storage management
         └── api.js         # Server communication layer
 
@@ -67,7 +69,7 @@ $_SESSION['family_id'] = 55;          // Optional: Family group ID
 Add a link to the snake game in your app navigation:
 
 ```html
-<a href="/games/snake/">Snake Classic</a>
+<a href="/games/snake/">Snake Arcade</a>
 ```
 
 For Android WebView, load the URL:
@@ -75,11 +77,9 @@ For Android WebView, load the URL:
 webView.loadUrl("https://yoursite.com/games/snake/");
 ```
 
-### 5. PWA Icons (Optional)
+### 5. Offline Assets
 
-For full PWA support, add icons at:
-- `/games/snake/assets/icon-192.png` (192x192)
-- `/games/snake/assets/icon-512.png` (512x512)
+After the first signed-in online visit, the service worker caches the game and its artwork for offline play. Update the matching asset version in `index.php` and `sw.js` when shipping changes to cached assets.
 
 ## Testing Checklist
 
@@ -93,6 +93,13 @@ For full PWA support, add icons at:
 - [ ] No layout issues in landscape orientation
 
 ### Gameplay Testing
+
+Run the turn, collision, wrapping, and scoring tests from the repository root.
+
+```bash
+node --test tests/snake.test.cjs
+```
+
 - [ ] Snake moves continuously after start
 - [ ] D-pad controls change direction correctly
 - [ ] Swipe controls change direction correctly
@@ -101,6 +108,7 @@ For full PWA support, add icons at:
 - [ ] Snake grows when eating food
 - [ ] Speed increases after eating multiple foods
 - [ ] Wall collision ends game
+- [ ] Zen wraps through the arena edges and keeps a local personal best
 - [ ] Self collision ends game
 - [ ] Pause/Resume works correctly
 - [ ] Restart works correctly
@@ -120,7 +128,6 @@ For full PWA support, add icons at:
 
 ### Scoring & Leaderboards
 - [ ] Personal best updates after high score
-- [ ] Today's best resets at midnight
 - [ ] Score submits to server when online
 - [ ] Leaderboards load and display correctly
 - [ ] Family leaderboard shows family members only
@@ -215,38 +222,12 @@ Get leaderboard data.
 
 ### Adjusting Game Speed
 
-Edit `CONFIG` in `snake.js`:
-
-```javascript
-const CONFIG = {
-    INITIAL_SPEED: 150,      // Starting speed (ms per move)
-    MIN_SPEED: 60,           // Fastest speed
-    SPEED_INCREASE: 5,       // How much faster per speedup
-    FOODS_PER_SPEEDUP: 3     // Foods needed for speedup
-};
-```
+The starting interval is defined in `engine.js`. Classic moves every 150 ms to start and gets 5 ms faster every three fruit, down to a 65 ms interval. Zen moves every 190 ms at a steady pace.
 
 ### Changing Grid Size
 
-```javascript
-const CONFIG = {
-    GRID_SIZE: 20  // 20x20 grid (default)
-};
-```
+The arena has 25 columns and 16 rows. The engine dimensions, CSS aspect ratio, and grid spacing should agree.
 
 ### Styling
 
-All colors are defined in `snake.js`:
-
-```javascript
-const COLORS = {
-    BACKGROUND: '#0a0a12',
-    GRID: '#151520',
-    SNAKE_HEAD: '#4ecca3',
-    SNAKE_BODY: '#3db892',
-    FOOD: '#e74c3c',
-    FOOD_GLOW: 'rgba(231, 76, 60, 0.3)'
-};
-```
-
-CSS variables can be modified in `snake.css` for UI theming.
+Edit the theme palettes in `renderer.js` and the cabinet and arena colors in `snake.css`.

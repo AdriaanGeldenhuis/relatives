@@ -41,14 +41,22 @@ if (!$user) {
 
 $userId = (int) $user['id'];
 $familyId = isset($user['family_id']) ? (int) $user['family_id'] : null;
+session_write_close();
 
 // Parse JSON body
 $input = file_get_contents('php://input');
 $data = json_decode($input, true);
 
-if (json_last_error() !== JSON_ERROR_NONE) {
+if (!is_array($data) || json_last_error() !== JSON_ERROR_NONE) {
     http_response_code(400);
     echo json_encode(['error' => 'Invalid JSON']);
+    exit;
+}
+
+$expectedUserId = $data['expected_user_id'] ?? null;
+if ($expectedUserId !== null && $expectedUserId !== $userId && $expectedUserId !== (string) $userId) {
+    http_response_code(409);
+    echo json_encode(['error' => 'Sign in as the player who recorded this score']);
     exit;
 }
 
@@ -171,6 +179,41 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
+    $startedAt = date('Y-m-d H:i:s', $runStartedAt);
+    $endedAt = date('Y-m-d H:i:s', $runEndedAt);
+
+    // Serialize submissions for this player so retrying a timed-out POST cannot add another play.
+    $db->beginTransaction();
+    $lockPlayer = $db->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+    $lockPlayer->execute([$userId]);
+    $lockPlayer->closeCursor();
+    $existing = $db->prepare("
+        SELECT id, flagged FROM snake_scores
+        WHERE user_id = :user_id AND device_id = :device_id AND mode = :mode
+          AND run_started_at = :run_started_at AND run_ended_at = :run_ended_at AND score = :score
+        LIMIT 1
+    ");
+    $runKey = [
+        'user_id' => $userId,
+        'device_id' => $deviceId,
+        'mode' => $mode,
+        'run_started_at' => $startedAt,
+        'run_ended_at' => $endedAt,
+        'score' => $score
+    ];
+    $existing->execute($runKey);
+    $previous = $existing->fetch(PDO::FETCH_ASSOC);
+    if ($previous) {
+        $db->commit();
+        echo json_encode([
+            'ok' => true,
+            'synced' => true,
+            'score_id' => (int) $previous['id'],
+            'flagged' => (bool) $previous['flagged']
+        ]);
+        exit;
+    }
+
     $stmt = $db->prepare("
         INSERT INTO snake_scores
             (user_id, family_id, score, mode, run_started_at, run_ended_at, duration_seconds, device_id, seed, flagged, flag_reason, created_at)
@@ -178,21 +221,16 @@ try {
             (:user_id, :family_id, :score, :mode, :run_started_at, :run_ended_at, :duration_seconds, :device_id, :seed, :flagged, :flag_reason, NOW())
     ");
 
-    $stmt->execute([
-        'user_id' => $userId,
+    $stmt->execute($runKey + [
         'family_id' => $familyId,
-        'score' => $score,
-        'mode' => $mode,
-        'run_started_at' => date('Y-m-d H:i:s', $runStartedAt),
-        'run_ended_at' => date('Y-m-d H:i:s', $runEndedAt),
         'duration_seconds' => $durationSeconds,
-        'device_id' => $deviceId,
         'seed' => $seed,
         'flagged' => $flagReason !== null ? 1 : 0,
         'flag_reason' => $flagReason
     ]);
 
     $scoreId = $db->lastInsertId();
+    $db->commit();
 
     // Return success
     echo json_encode([
@@ -203,8 +241,9 @@ try {
     ]);
 
 } catch (PDOException $e) {
+    if ($db->inTransaction()) $db->rollBack();
     error_log('Snake score submission error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['error' => 'Database error', 'debug' => $e->getMessage()]);
+    echo json_encode(['error' => 'Database error']);
     exit;
 }

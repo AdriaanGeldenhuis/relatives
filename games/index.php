@@ -22,7 +22,7 @@ $familyId = (int)$user['family_id'];
 // Title, icon, description, directory, card color, label and play modes.
 $games = [
     'flash' => ['Flash Challenge', '⚡', 'Race the clock in a daily 30-second trivia challenge.', 'flash_challenge', 'honey', 'Daily trivia', 'solo'],
-    'snake' => ['Snake Classic', '🐍', 'Eat, grow and see how long you can keep going.', 'snake', 'blue', 'Arcade · Offline', 'solo offline'],
+    'snake' => ['Snake Arcade', '🐍', 'Chase a high score in Classic or practice with wraparound edges in Zen.', 'snake', 'blue', 'Arcade · Offline', 'solo offline'],
     'neon' => ['Neon Nibbler', '💠', 'Collect sparks and dodge sentinels as you explore the maze.', 'neon_nibbler', 'sky', 'Maze chase · Offline', 'solo offline'],
     'blockforge' => ['BlockForge', '🧱', 'Clear lines in solo play, a daily puzzle or the family board.', 'blockforge', 'rose', 'Block puzzle · Offline', 'solo family offline'],
     '30seconds' => ['30 Seconds Party', '⏱️', 'Split into teams and help your partner guess the words before time runs out.', '30_seconds_offline', 'lilac', 'Team game · Offline', 'family offline'],
