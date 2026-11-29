@@ -60,5 +60,8 @@ class StillPhoneRulesTest {
         assertNull(policy("""{}""").drivingSeconds)
         assertEquals(8_000L, policy("""{}""").drivingIntervalMs(lowPower = false))
         assertEquals(15_000L, policy("""{"driving_interval":5}""").drivingIntervalMs(lowPower = true))
+        assertEquals(15_000L, policy("""{}""").drivingIntervalMs(lowPower = true))
+        // A slower family setting stays in force on low battery.
+        assertEquals(25_000L, policy("""{"driving_interval":25}""").drivingIntervalMs(lowPower = true))
     }
 }

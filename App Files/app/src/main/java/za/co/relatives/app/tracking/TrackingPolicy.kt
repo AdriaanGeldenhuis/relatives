@@ -20,7 +20,11 @@ internal data class TrackingPolicy(
         return 1000L * maxOf(base, floor)
     }
 
-    fun drivingIntervalMs(lowPower: Boolean): Long = if (lowPower) 15_000 else 1000L * (drivingSeconds ?: 8)
+    /** Low battery never makes driving faster than the family's own setting, and not faster than 15 s. */
+    fun drivingIntervalMs(lowPower: Boolean): Long {
+        val chosen = 1000L * (drivingSeconds ?: 8)
+        return if (lowPower) maxOf(15_000L, chosen) else chosen
+    }
 
     companion object {
         fun from(json: JsonObject): TrackingPolicy = TrackingPolicy(

@@ -31,14 +31,14 @@ class LocationUploadWorker(context: Context, params: WorkerParameters) : Corouti
         const val WORK_NAME = "location_upload"
 
         /** [replace] lets an urgent follow-up replace a job that is waiting in back-off. */
-        fun enqueue(context: Context, delaySeconds: Long = 0, replace: Boolean = false) {
+        fun enqueue(context: Context, delaySeconds: Long = 0) {
             val request = OneTimeWorkRequestBuilder<LocationUploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
-                WORK_NAME, if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request,
+                WORK_NAME, ExistingWorkPolicy.KEEP, request,
             )
         }
     }

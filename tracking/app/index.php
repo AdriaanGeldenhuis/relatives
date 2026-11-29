@@ -1595,7 +1595,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             account_off: 'Enable sharing in Privacy & Security',
             signed_out: 'Sign in to share your location',
             approximate: 'Approximate location · enable Precise location for accurate sharing',
-            battery_saver: 'Battery Saver · slower location updates'
+            battery_saver: 'Saving battery · slower location updates'
         };
         nativeTrackingStatus = messages[mode] || '';
         if (nativeTrackingStatus && !localTrackingStatus) {

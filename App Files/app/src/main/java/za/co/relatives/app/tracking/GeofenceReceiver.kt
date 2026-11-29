@@ -15,27 +15,30 @@ class GeofenceReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
+        if (intent == null) return
+        val geofencingEvent = GeofencingEvent.fromIntent(intent)
+        val failed = geofencingEvent == null || geofencingEvent.hasError()
+        // Play services dropped the family fences (for example Location was switched off). Forget the
+        // saved registration first, whatever else holds, so the next start or refresh adds them again.
+        if (failed && intent.action == FamilyBoundaryMonitor.ACTION) FamilyBoundaryMonitor.forgetRegistration(context)
+
         val prefs = PreferencesManager(context)
         val consent = prefs.trackingConsent()
         if (consent == null || !prefs.trackingPolicy().canCollect || !TrackingService.hasLocationPermission(context)) {
             Log.d(TAG, "Tracking disabled or permission missing, ignoring geofence event.")
             return
         }
-        if (!TrackingService.canReviveFromBackground(context)) {
-            Log.d(TAG, "No background location permission and service not running; skipping revival.")
-            return
-        }
-
-        if (intent == null) return
-        val geofencingEvent = GeofencingEvent.fromIntent(intent)
-        if (geofencingEvent == null || geofencingEvent.hasError()) {
-            val errorCode = geofencingEvent?.errorCode ?: "unknown"
-            Log.e(TAG, "Geofence error: $errorCode")
-            // Play services dropped the fences (for example Location was switched off): add them again.
+        if (failed) {
+            Log.e(TAG, "Geofence error: ${geofencingEvent?.errorCode ?: "unknown"}")
             if (intent.action == FamilyBoundaryMonitor.ACTION) TrackingService.boundaryUnavailable()
             else TrackingService.idleFenceUnavailable()
             return
         }
+        if (!TrackingService.canReviveFromBackground(context)) {
+            Log.d(TAG, "No background location permission and service not running; skipping revival.")
+            return
+        }
+        if (geofencingEvent == null) return
 
         if (intent.action == FamilyBoundaryMonitor.ACTION) {
             if (FamilyBoundaryMonitor.eligible(context) &&

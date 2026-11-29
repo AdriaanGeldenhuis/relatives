@@ -17,6 +17,8 @@ class TrackingHeartbeatReceiver : BroadcastReceiver() {
 
     companion object {
         private const val ACTION_CHECK_IN = "za.co.relatives.app.tracking.CHECK_IN"
+        /** The repeating alarm of older versions; it is cancelled when it fires. */
+        private const val ACTION_LEGACY_HEARTBEAT = "za.co.relatives.app.tracking.HEARTBEAT"
         private const val REQUEST_CODE = 101
 
         private fun pending(context: Context, flags: Int): PendingIntent? = PendingIntent.getBroadcast(
@@ -43,6 +45,17 @@ class TrackingHeartbeatReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_LEGACY_HEARTBEAT) {
+            PendingIntent.getBroadcast(
+                context, REQUEST_CODE,
+                Intent(context, TrackingHeartbeatReceiver::class.java).setAction(ACTION_LEGACY_HEARTBEAT),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )?.let { legacy ->
+                context.getSystemService(AlarmManager::class.java)?.cancel(legacy)
+                legacy.cancel()
+            }
+            return
+        }
         if (intent.action != ACTION_CHECK_IN) return
         val prefs = PreferencesManager(context)
         val policy = prefs.trackingPolicy()

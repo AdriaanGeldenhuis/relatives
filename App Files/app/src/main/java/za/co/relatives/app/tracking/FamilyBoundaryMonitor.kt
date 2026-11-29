@@ -24,7 +24,8 @@ import kotlin.math.hypot
  * Fences never expire. A saved signature (consent scope, zones with their geometry, boot count) says
  * what Play services already holds: when nothing changed, nothing is touched, so Play services keeps
  * its inside/outside memory across service restarts. Fences are lost on reboot, app data clear and a
- * GEOFENCE_NOT_AVAILABLE alert; the boot count and the receiver's error path cover those.
+ * GEOFENCE_NOT_AVAILABLE alert; the boot count (boot time where there is none) and the receiver's
+ * error path cover those.
  */
 internal class FamilyBoundaryMonitor(private val context: Context) {
     companion object {
@@ -43,6 +44,14 @@ internal class FamilyBoundaryMonitor(private val context: Context) {
 
         fun eligible(context: Context): Boolean = GmsSupport.available(context) &&
             TrackingService.hasPreciseLocation(context) && TrackingService.hasBackgroundLocation(context)
+
+        /**
+         * Play services dropped the fences (a geofence error alert). Forgetting the signature makes the
+         * next registration add them again, even when the alert arrived while the service was stopped.
+         */
+        fun forgetRegistration(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("signature").apply()
+        }
 
         /** Removes the fences and forgets the saved zones and signature (stop, sign-out, consent change). */
         fun removeRegistrations(context: Context) {
@@ -156,6 +165,13 @@ internal class FamilyBoundaryMonitor(private val context: Context) {
         removeRegistrations(context)
     }
 
+    /** The fences were dropped by Play services; the saved zones stay and the next refresh adds them again. */
+    fun registrationLost() {
+        generation++
+        registering = false
+        forgetRegistration(context)
+    }
+
     suspend fun refresh(consent: PreferencesManager.TrackingConsent, getLocation: () -> Location?) {
         val now = SystemClock.elapsedRealtime()
         if (now >= nextSync) {
@@ -194,6 +210,20 @@ internal class FamilyBoundaryMonitor(private val context: Context) {
 
     private fun bootCount(): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
+    /** Wall-clock time of this boot; used where the phone keeps no boot count. */
+    private fun bootTime(): Long = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+
+    /**
+     * True when the saved registration was made in this boot. Without a boot count, a boot time more
+     * than two minutes away from the saved one means the phone restarted (fences are lost on reboot).
+     */
+    private fun sameBoot(): Boolean =
+        bootCount() >= 0 || abs(prefs.getLong("boot_at", Long.MIN_VALUE / 2) - bootTime()) < 120_000
+
+    private fun saveSignature(signature: String) {
+        prefs.edit().putString("signature", signature).putLong("boot_at", bootTime()).apply()
+    }
+
     @SuppressLint("MissingPermission")
     private fun register(scope: String, location: Location?) {
         if (!eligible(context) || !TrackingService.providersEnabled(context)) {
@@ -214,7 +244,7 @@ internal class FamilyBoundaryMonitor(private val context: Context) {
             regions.take(MAX_NATIVE_REGIONS)
         }
         val signature = signature(scope, selected, bootCount())
-        if (registering || signature == prefs.getString("signature", null)) return
+        if (registering || (sameBoot() && signature == prefs.getString("signature", null))) return
 
         val attempt = ++generation
         registering = true
@@ -229,7 +259,7 @@ internal class FamilyBoundaryMonitor(private val context: Context) {
             }
             if (selected.isEmpty()) {
                 registering = false
-                prefs.edit().putString("signature", signature).apply()
+                saveSignature(signature)
                 return@addOnCompleteListener
             }
             val fences = selected.map { region ->
@@ -245,7 +275,7 @@ internal class FamilyBoundaryMonitor(private val context: Context) {
                     if (generation == attempt) {
                         registering = false
                         if (task.isSuccessful) {
-                            prefs.edit().putString("signature", signature).apply()
+                            saveSignature(signature)
                         } else {
                             Log.w("FamilyBoundaryMonitor", "Android geofence registration unavailable")
                         }
