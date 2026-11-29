@@ -134,3 +134,23 @@ test('a delayed start response releases a viewer after the Tracking screen has c
     await request;
     assert.deepEqual(requests, [['/tracking/api/live_session.php', { viewer_id: 'viewer', action: 'leave' }, true]]);
 });
+
+test('every inline script on the map page compiles', () => {
+    const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+    assert.ok(scripts.length >= 3);
+    for (const script of scripts) {
+        // PHP echoes stand for literal values in the served page.
+        assert.doesNotThrow(() => new vm.Script(script.replace(/<\?php[\s\S]*?\?>/g, '0')));
+    }
+});
+
+test('the code slices these tests run are still present once and in order', () => {
+    const markers = ['    var wakeFab =', '    // ── TRACKING INTEGRATION', '    function liveViewerOptions', '    function startPolling()'];
+    let previous = -1;
+    for (const marker of markers) {
+        const at = page.indexOf(marker);
+        assert.ok(at > previous, marker);
+        assert.equal(page.indexOf(marker, at + 1), -1, marker);
+        previous = at;
+    }
+});

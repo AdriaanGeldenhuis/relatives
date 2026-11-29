@@ -1437,6 +1437,20 @@ body.tracking-page .consent-overlay {
 .tracking-toast.error { border-left: 3px solid var(--trk-red); }
 .tracking-toast.info { border-left: 3px solid var(--trk-primary); }
 
+/* Live view paused after a long time without input */
+.live-pause-banner {
+    position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 30;
+    max-width: calc(100% - 32px);
+    background: var(--trk-panel-bg); backdrop-filter: blur(20px);
+    border: 1px solid var(--trk-card-border); border-left: 3px solid var(--trk-yellow);
+    border-radius: var(--trk-radius-sm);
+    padding: 12px 18px; color: var(--trk-text);
+    font: inherit; font-size: 14px; font-weight: 600; text-align: center;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); cursor: pointer;
+}
+.live-pause-banner[hidden] { display: none; }
+.live-pause-banner:focus-visible { outline: 2px solid var(--trk-primary); outline-offset: 2px; }
+
 /* Empty state */
 .tracking-empty { text-align: center; padding: 60px 20px; }
 .tracking-empty-icon { width: 80px; height: 80px; border-radius: 50%; background: var(--trk-card-bg); border: 2px dashed var(--trk-card-border); margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; }

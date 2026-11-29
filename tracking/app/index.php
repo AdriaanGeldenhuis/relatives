@@ -187,6 +187,10 @@ requestAnimationFrame(function() {
         </button>
     </div>
 
+    <button type="button" class="live-pause-banner" id="livePause" hidden>
+        Live view paused to save batteries · Tap to resume
+    </button>
+
 </div><!-- .tracking-app -->
 
 <?php if ($setupRequested): ?>
@@ -367,8 +371,15 @@ require_once __DIR__ . '/../../shared/components/footer.php';
     var memberMarkers = {};
     var initialFitDone = false;
 
+    // Own phone first, then by name, so rows do not swap places as phones report.
+    function memberOrder(a, b) {
+        var own = window.TrackingConfig.userId;
+        if ((a.user_id === own) !== (b.user_id === own)) return a.user_id === own ? -1 : 1;
+        return String(a.name || '').localeCompare(String(b.name || '')) || a.user_id - b.user_id;
+    }
+
     function showMembers(members) {
-        _members = members;
+        _members = members.slice().sort(memberOrder);
         renderMembers(_members);
         updateMarkers(_members);
         updateAccuracyAreas(_members);
@@ -479,6 +490,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         var statusPrefix = map ? '' : 'Map unavailable · ';
 
         if (!members || members.length === 0) {
+            memberListSignature = '';
             if (badge) badge.textContent = '0';
             if (statusEl) statusEl.textContent = statusPrefix + 'No members';
             list.innerHTML = '<div class="member-empty" id="memberEmpty">' +
@@ -494,6 +506,22 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             return m.has_location && m.lat !== null;
         }).length;
         if (statusEl) statusEl.textContent = localTrackingStatus || nativeTrackingStatus || statusPrefix + withLocation + ' sharing locations';
+
+        // Live polling runs every 2 s. Rebuilding the rows each time would swallow taps, so when the
+        // rows are the same, only their changing text is refreshed.
+        var signature = members.map(memberSignature).join('\n');
+        if (signature === memberListSignature && list.querySelector('.member-item')) {
+            members.forEach(function(m) {
+                var speedEl = list.querySelector('[data-member-speed="' + m.user_id + '"]');
+                if (!speedEl) return;
+                var speedText = formatSpeed(m.speed_mps);
+                if (speedEl.textContent !== speedText) speedEl.textContent = speedText;
+                speedEl.classList.toggle('moving', parseFloat(m.speed_mps) > 1);
+            });
+            updateLocationAges();
+            return;
+        }
+        memberListSignature = signature;
 
         var html = '';
         members.forEach(function(m) {
@@ -519,7 +547,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             html += '    <div class="member-meta">';
             html += '      <span class="member-time">' + timeAgo + '</span>';
             if (speed) {
-                html += '      <span class="member-speed' + (parseFloat(m.speed_mps) > 1 ? ' moving' : '') + '">' + speed + '</span>';
+                html += '      <span class="member-speed' + (parseFloat(m.speed_mps) > 1 ? ' moving' : '') + '" data-member-speed="' + m.user_id + '">' + speed + '</span>';
             }
             html += '    </div>';
             var phoneStatus = livePhoneText(m);
@@ -538,6 +566,39 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         var scrollTop = list.scrollTop;
         list.innerHTML = html;
         list.scrollTop = scrollTop;
+    }
+
+    var memberListSignature = '';
+    function memberSignature(m) {
+        var hasLoc = m.has_location && m.lat !== null;
+        return [m.user_id, m.name, m.avatar_color, !!m.has_avatar, hasLoc, m.location_sharing,
+            !!(hasLoc && formatSpeed(m.speed_mps)), !!livePhoneText(m)].join('|');
+    }
+
+    // The Navigate button and an open popup stay in place; only the details block is replaced,
+    // and only when its content changed (the age text is refreshed every second elsewhere).
+    function popupContent(member) {
+        var content = document.createElement('div');
+        var details = document.createElement('div');
+        content.appendChild(details);
+        if (member) {
+            content.style.minWidth = '200px';
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Navigate';
+            button.style.cssText = 'width:100%;padding:7px 0;background:linear-gradient(135deg,#f5a623,#f7931e);border:none;border-radius:8px;color:#fff;font-weight:700;font-size:12px;cursor:pointer';
+            var userId = member.user_id;
+            button.addEventListener('click', function() { window.getDirections(userId); });
+            content.appendChild(button);
+        }
+        return { content: content, details: details };
+    }
+
+    function setPopupDetails(marker, html) {
+        var signature = html.replace(/(<span data-location-age="\d+">)[^<]*(<\/span>)/g, '$1$2');
+        if (marker.popupSignature === signature) return;
+        marker.popupSignature = signature;
+        marker.popupDetails.innerHTML = html;
     }
 
     function updateMarkers(members) {
@@ -560,13 +621,13 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             var key = group.members.map(function(member) { return member.user_id; }).join('-');
             active.add(key);
             group.members.forEach(function(member) { memberMarkers[member.user_id] = key; });
-            var popupHTML = group.members.length === 1 ? buildPopupHTML(first)
+            var popupHTML = group.members.length === 1 ? buildPopupDetails(first)
                 : '<ul class="tracking-marker-members">' + group.members.map(function(member) {
                     return '<li><strong>' + escapeHtml(member.name || 'Member') + '</strong><br>' + liveAgeMarkup(member) + '</li>';
                 }).join('') + '</ul>';
             if (markers[key]) {
                 animateMarker(markers[key], group.coordinates);
-                markers[key].getPopup().setHTML(popupHTML);
+                setPopupDetails(markers[key], popupHTML);
                 return;
             }
 
@@ -588,10 +649,13 @@ require_once __DIR__ . '/../../shared/components/footer.php';
                 }, { once: true });
             }
             element.appendChild(inner);
+            var popup = popupContent(group.members.length === 1 ? first : null);
             markers[key] = new mapboxgl.Marker({ element: element, anchor: 'center' })
                 .setLngLat(group.coordinates)
-                .setPopup(new mapboxgl.Popup({ offset: 24, maxWidth: '260px' }).setHTML(popupHTML))
+                .setPopup(new mapboxgl.Popup({ offset: 24, maxWidth: '260px' }).setDOMContent(popup.content))
                 .addTo(map);
+            markers[key].popupDetails = popup.details;
+            setPopupDetails(markers[key], popupHTML);
         });
         Object.keys(markers).forEach(function(key) {
             if (active.has(key)) return;
@@ -644,17 +708,42 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         return Date.parse(value) || 0;
     }
 
+    // A position is "live" only while it is under 20 seconds old.
+    function positionFresh(member) {
+        return !!member.has_location && serverNow() - captureTime(member) < 20000;
+    }
+
+    // Latest contact: the shown fix, a later check-in, or a held lower-accuracy fix.
+    function contactTime(member) {
+        return Math.max(captureTime(member), member.seen_at_ms || 0, member.received_at_ms || 0);
+    }
+
+    // Android versions before 1.9.6 check in every 30 seconds and cannot report in real time.
+    function needsAppUpdate(member) {
+        if (typeof member.app_version !== 'string') return false;
+        var parts = member.app_version.split('.').map(function(part) { return parseInt(part, 10) || 0; });
+        var wanted = [1, 9, 6];
+        for (var i = 0; i < wanted.length; i++) {
+            if ((parts[i] || 0) !== wanted[i]) return (parts[i] || 0) < wanted[i];
+        }
+        return false;
+    }
+
     function getStatusClass(m) {
-        if (liveViewer?.lease && m.location_sharing) {
-            var seen = m.live_phone?.last_seen_ms;
-            if (seen) return serverNow() - seen < 60000 ? 'online' : 'offline';
-            return m.live_phone?.state === 'starting' ? 'idle' : 'offline';
+        var phone = liveViewer?.lease && m.location_sharing ? m.live_phone : null;
+        if (phone) {
+            if (phone.state === 'open_required') return 'offline';
+            if (phone.last_seen_ms && serverNow() - phone.last_seen_ms < 60000) return positionFresh(m) ? 'online' : 'idle';
+            return phone.state === 'starting' ? 'idle' : 'offline';
         }
         if (!m.has_location) return 'offline';
-        var ageSecs = (serverNow() - captureTime(m)) / 1000;
-        var expect = mapPolicy && (m.motion_state === 'moving' ? mapPolicy.moving_interval : mapPolicy.idle_interval);
-        if (ageSecs <= Math.max(m.motion_state === 'moving' ? 60 : 180, 2 * (expect || 0))) {
-            return m.motion_state === 'idle' ? 'idle' : 'online';
+        var moving = m.motion_state === 'moving';
+        var movingLimit = Math.max(60, 2 * ((mapPolicy && mapPolicy.moving_interval) || 0));
+        if (moving && (serverNow() - captureTime(m)) / 1000 <= movingLimit) return 'online';
+        // A still phone checks in about every 10-15 minutes, even when it has no new position.
+        var contactLimit = Math.max(180, 2 * ((mapPolicy && mapPolicy.idle_interval) || 0) + 300);
+        if ((serverNow() - contactTime(m)) / 1000 <= contactLimit) {
+            return moving || m.motion_state === 'idle' ? 'idle' : 'online';
         }
         return 'offline';
     }
@@ -673,25 +762,37 @@ require_once __DIR__ . '/../../shared/components/footer.php';
     }
 
     function memberAgeText(member) {
-        return (liveViewer?.lease ? 'Location ' : (getStatusClass(member) === 'offline' ? 'Last known · ' : '')) + formatTimeAgo(captureTime(member))
+        var captured = captureTime(member);
+        var text = (liveViewer?.lease ? 'Location ' : (getStatusClass(member) === 'offline' ? 'Last known · ' : '')) + formatTimeAgo(captured)
             + (member.approximate ? ' · Approximate' : '');
+        if (!liveViewer?.lease && member.seen_at_ms && member.seen_at_ms - captured > 60000) {
+            text += ' · checked in ' + formatTimeAgo(member.seen_at_ms);
+        }
+        return text;
     }
 
     function livePhoneText(member) {
         if (!liveViewer?.lease || !member.location_sharing) return '';
         var phone = member.live_phone;
+        var update = needsAppUpdate(member) ? ' · Update the app for real-time' : '';
+        if (phone?.state === 'open_required') return 'Open the app on this phone to join' + update;
         if (phone?.last_seen_ms) {
-            var live = serverNow() - phone.last_seen_ms < 60000;
-            var status = live ? 'Live' : 'Delayed';
-            if (live && Number.isInteger(phone.phones) && Number.isInteger(phone.live_phones) && phone.phones > 1) {
+            if (serverNow() - phone.last_seen_ms >= 60000) {
+                return 'Delayed · Phone checked in ' + formatTimeAgo(phone.last_seen_ms) + update;
+            }
+            // Checked in but not sending fresh positions (asleep and still, or an older app).
+            if (!positionFresh(member)) {
+                return (member.has_location ? 'Connected · position ' + formatTimeAgo(captureTime(member))
+                    : 'Connected · no position yet') + update;
+            }
+            var status = 'Live';
+            if (Number.isInteger(phone.phones) && Number.isInteger(phone.live_phones) && phone.phones > 1) {
                 status += ' (' + phone.live_phones + ' of ' + phone.phones + ' phones)';
             }
-            return status +
-                ' · Phone checked in ' + formatTimeAgo(phone.last_seen_ms);
+            return status + update;
         }
-        if (phone?.state === 'open_required') return 'Open app to join';
-        if (phone?.state === 'starting' && performance.now() - liveViewer.started < 60000) return 'Starting';
-        return phone ? 'Waiting for phone' : 'Open Tracking to join';
+        if (phone?.state === 'starting' && performance.now() - liveViewer.started < 60000) return 'Starting' + update;
+        return (phone ? 'Waiting for phone' : 'Open Tracking to join') + update;
     }
 
     function updateLocationAges() {
@@ -732,7 +833,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         marker.animationFrame = requestAnimationFrame(step);
     }
 
-    function buildPopupHTML(m) {
+    function buildPopupDetails(m) {
         var status = getStatusClass(m);
         var statusColor = status === 'online' ? '#43e97b' : status === 'idle' ? '#f9d423' : '#718096';
         var timeAgo = liveAgeMarkup(m);
@@ -740,7 +841,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         var motionState = m.motion_state || 'unknown';
         var initial = (m.name || 'U').charAt(0).toUpperCase();
 
-        var s = '<div style="min-width:200px;font-family:inherit">';
+        var s = '<div style="font-family:inherit">';
 
         // Header row: avatar + name + status
         s += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">';
@@ -789,9 +890,6 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         }
 
         s += '</div>';
-
-        // Navigate button
-        s += '<button onclick="getDirections(' + m.user_id + ')" style="width:100%;padding:7px 0;background:linear-gradient(135deg,#f5a623,#f7931e);border:none;border-radius:8px;color:#fff;font-weight:700;font-size:12px;cursor:pointer">Navigate</button>';
 
         s += '</div>';
         return s;
@@ -1577,10 +1675,18 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         // discarded every newer one, so a moving user uploaded a stale point.
         if (pos && (!latestPos || pos.timestamp >= latestPos.timestamp)) latestPos = pos;
         if (!latestPos) return;
-        if (window.TrackingConfig.liveAvailable) {
-            if (liveViewer) scheduleBrowserPulse(liveViewer);
+        if (window.TrackingConfig.liveAvailable && liveViewer && liveViewer.lease) {
+            // Live: send a new fix at the session's sample rate, not only on the 30-second check-in.
+            var lastPulse = lastBrowserPulse?.session === liveViewer.lease.id ? lastBrowserPulse.sentAt : -Infinity;
+            if (pos && performance.now() - lastPulse >= (liveViewer.lease.sample_ms || 5000)) {
+                clearTimeout(liveViewer.browserTimer);
+                liveViewer.browserTimer = null;
+                pulseBrowser(liveViewer);
+            }
+            scheduleBrowserPulse(liveViewer);
             return;
         }
+        // Without a live lease (paused, refused or not yet answered) keep sharing the normal way.
         var now = Date.now();
         if (now - lastUploadTime < 10000) {
             if (uploadTimer === null) {
@@ -1656,7 +1762,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
                 stopBrowserTracking();
             }
             // TIMEOUT / POSITION_UNAVAILABLE: keep the watch, it may recover.
-        }, { enableHighAccuracy: !window.TrackingConfig.liveAvailable, timeout: 30000, maximumAge: 10000 });
+        }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 5000 });
         if (liveViewer) scheduleBrowserPulse(liveViewer);
         updateBrowserShareButton();
     }
@@ -1826,12 +1932,11 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         stopPolling(true);
         if (document.hidden) return;
         automaticWakePending = true;
-        if (!liveViewer && window.TrackingConfig.liveAvailable && window.crypto?.getRandomValues) {
-            var viewer = { id: makeWakeId(), lease: null };
-            liveViewer = viewer;
-            viewer.timer = setInterval(function() { renewLiveViewer(viewer); }, 30000);
-            renewLiveViewer(viewer);
-        }
+        // Returning to the map counts as activity.
+        lastInput = performance.now();
+        livePaused = false;
+        if (livePause) livePause.hidden = true;
+        startLiveViewer();
         if (!webPollOwner && nativeCacheAllowed) {
             nativeActivationAt = Date.now();
             readBridgeCache();
@@ -1839,7 +1944,42 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         }
         fetchMembers(true);
         scheduleMemberPoll();
-        ageTimer = setInterval(updateLocationAges, 1000);
+        ageTimer = setInterval(function() {
+            updateLocationAges();
+            checkLiveIdle();
+        }, 1000);
+    }
+
+    function startLiveViewer() {
+        if (liveViewer || livePaused || !window.TrackingConfig.liveAvailable || !window.crypto?.getRandomValues) return;
+        var viewer = { id: makeWakeId(), lease: null };
+        liveViewer = viewer;
+        viewer.timer = setInterval(function() { renewViewer(viewer, 0); }, 30000);
+        renewViewer(viewer, 0);
+        keepScreenOn(true);
+    }
+
+    function releaseLiveViewer() {
+        var viewer = liveViewer;
+        if (!viewer) return;
+        liveViewer = null;
+        clearInterval(viewer.timer);
+        clearTimeout(viewer.browserTimer);
+        clearTimeout(viewer.retryTimer);
+        leaveLiveViewer(viewer);
+        keepScreenOn(false);
+    }
+
+    // A failed renewal is retried after 5, 10 and 20 seconds instead of waiting 30 seconds.
+    function renewViewer(viewer, attempt) {
+        if (liveViewer !== viewer || document.hidden) return;
+        clearTimeout(viewer.retryTimer);
+        var before = viewer.expiresAt || 0;
+        renewLiveViewer(viewer).then(function() {
+            if (liveViewer !== viewer || document.hidden || (viewer.expiresAt || 0) > before) return;
+            if (mapPolicy?.mode === 0 || attempt >= 3) return;
+            viewer.retryTimer = setTimeout(function() { renewViewer(viewer, attempt + 1); }, 5000 * Math.pow(2, attempt));
+        });
     }
 
     function scheduleMemberPoll() {
@@ -1852,17 +1992,69 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             await fetchMembers();
             if (!memberPollTimer || document.hidden) return;
             scheduleMemberPoll();
-        }, recentMovement ? 5000 : 15000);
+        }, liveViewer?.lease ? 2000 : (recentMovement ? 5000 : 15000));
+    }
+
+    // A map left open and untouched would keep every family phone on GPS. After 30 minutes
+    // without input the live view pauses; positions keep refreshing at the normal rate.
+    var LIVE_IDLE_MS = 30 * 60 * 1000;
+    var lastInput = performance.now();
+    var livePaused = false;
+    var livePause = document.getElementById('livePause');
+
+    function noteInput() {
+        lastInput = performance.now();
+        if (livePaused && !document.hidden) resumeLiveViewing();
+    }
+    ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function(type) {
+        document.addEventListener(type, noteInput, { passive: true, capture: true });
+    });
+
+    function checkLiveIdle() {
+        if (_navActive) lastInput = performance.now();
+        if (!liveViewer || livePaused || performance.now() - lastInput < LIVE_IDLE_MS) return;
+        livePaused = true;
+        releaseLiveViewer();
+        if (livePause) livePause.hidden = false;
+        renderMembers(_members);
+        scheduleMemberPoll();
+    }
+
+    function resumeLiveViewing() {
+        livePaused = false;
+        if (livePause) livePause.hidden = true;
+        startLiveViewer();
+        renderMembers(_members);
+        scheduleMemberPoll();
+    }
+
+    // Keep the viewer's screen on while live: the app's bridge when it offers it, else the browser.
+    var screenLock = null;
+    var screenLockRequest = null;
+    function keepScreenOn(on) {
+        if (typeof nativeBridge?.setKeepScreenOn === 'function') {
+            nativeBridge.setKeepScreenOn(!!on);
+            return;
+        }
+        if (!on) {
+            var lock = screenLock;
+            screenLock = null;
+            if (lock) lock.release().catch(function() {});
+            return;
+        }
+        if (screenLock || screenLockRequest || document.hidden || !navigator.wakeLock?.request) return;
+        screenLockRequest = navigator.wakeLock.request('screen').then(function(granted) {
+            if (!liveViewer || document.hidden) {
+                granted.release().catch(function() {});
+                return;
+            }
+            screenLock = granted;
+            granted.addEventListener('release', function() { if (screenLock === granted) screenLock = null; });
+        }).catch(function() {}).finally(function() { screenLockRequest = null; });
     }
 
     function stopPolling(restarting) {
-        if (!restarting && liveViewer) {
-            var viewer = liveViewer;
-            liveViewer = null;
-            clearInterval(viewer.timer);
-            clearTimeout(viewer.browserTimer);
-            leaveLiveViewer(viewer);
-        }
+        if (!restarting) releaseLiveViewer();
         clearInterval(ageTimer);
         if (memberPollTimer) { clearTimeout(memberPollTimer); memberPollTimer = null; }
         if (bridgeCacheTimer) { clearInterval(bridgeCacheTimer); bridgeCacheTimer = null; }
@@ -1885,7 +2077,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
 
     window.addEventListener('online', function() {
         if (document.hidden) return;
-        if (liveViewer) renewLiveViewer(liveViewer);
+        if (liveViewer) renewViewer(liveViewer, 0);
         fetchMembers(true);
         if (wakeRound) checkWakeStatus();
     });
