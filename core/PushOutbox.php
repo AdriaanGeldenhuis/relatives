@@ -30,8 +30,20 @@ final class PushOutbox
         )->fetchColumn();
     }
 
-    public static function alert(string $type, ?string $sender): array
+    /**
+     * Lock-screen text for an alert. Family content stays in the app; a weather digest
+     * and a test the person asked for hold none, so their stored title and text are shown.
+     */
+    public static function alert(string $type, ?string $sender, array $data = [], ?string $title = null,
+        ?string $message = null): array
     {
+        if ($type === 'weather' || !empty($data['test']) || !empty($data['device_test'])) {
+            $heading = self::plain($title, 80);
+            $text = self::plain($message, 240);
+            if ($heading !== '' && $text !== '') {
+                return ['title' => $heading, 'body' => $text];
+            }
+        }
         $category = match ($type) {
             'message' => 'Family chat', 'shopping' => 'Shopping',
             'calendar' => 'Calendar', 'schedule' => 'Schedule',
@@ -41,13 +53,12 @@ final class PushOutbox
         return ['title' => trim($sender ?? '') ?: 'Relatives', 'body' => $category];
     }
 
-    public function enqueue(int $notification, int $user, ?array $target = null, ?int $expiresUnix = null): void
+    /**
+     * Devices that can receive a push: an app installation whose signed-in session is
+     * still live (or an older unbound app token), and a browser subscription of a live session.
+     */
+    private static function deviceQueries(): array
     {
-        $insert = $this->db->prepare("INSERT INTO push_deliveries
-            (notification_id, user_id, channel, device_id, receipt, expires_at)
-            SELECT id, user_id, ?, ?, ?, LEAST(COALESCE(expires_at, NOW() + INTERVAL 1 DAY),
-                COALESCE(FROM_UNIXTIME(?), NOW() + INTERVAL 1 DAY), NOW() + INTERVAL 1 DAY)
-            FROM notifications WHERE id = ? AND user_id = ?");
         $channels = ['fcm' => "SELECT t.id FROM fcm_tokens t WHERE t.user_id = ?
             AND (t.installation_id IS NULL OR EXISTS (SELECT 1 FROM sessions s
                 WHERE s.user_id = t.user_id AND s.session_token = t.wake_session_hash AND s.expires_at > NOW()))"];
@@ -56,7 +67,34 @@ final class PushOutbox
                 ON s.user_id = t.user_id AND s.session_token = t.session_hash AND s.expires_at > NOW()
                 WHERE t.user_id = ?";
         }
-        foreach ($channels as $channel => $sql) {
+        return $channels;
+    }
+
+    /** Count the devices a new alert for this person would be queued to, by channel. */
+    public static function reachableDevices(PDO $db, int $user): array
+    {
+        $count = ['fcm' => 0, 'web' => 0];
+        if (!self::available($db)) {
+            return $count;
+        }
+        foreach (self::deviceQueries() as $channel => $sql) {
+            $stmt = $db->prepare($sql);
+            $stmt->execute([$user]);
+            $count[$channel] = count($stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+        return $count;
+    }
+
+    /** Queue one delivery per reachable device and return how many were queued. */
+    public function enqueue(int $notification, int $user, ?array $target = null, ?int $expiresUnix = null): int
+    {
+        $insert = $this->db->prepare("INSERT INTO push_deliveries
+            (notification_id, user_id, channel, device_id, receipt, expires_at)
+            SELECT id, user_id, ?, ?, ?, LEAST(COALESCE(expires_at, NOW() + INTERVAL 1 DAY),
+                COALESCE(FROM_UNIXTIME(?), NOW() + INTERVAL 1 DAY), NOW() + INTERVAL 1 DAY)
+            FROM notifications WHERE id = ? AND user_id = ?");
+        $queued = 0;
+        foreach (self::deviceQueries() as $channel => $sql) {
             if ($target !== null && $target['channel'] !== $channel) {
                 continue;
             }
@@ -64,8 +102,10 @@ final class PushOutbox
             $stmt->execute($target === null ? [$user] : [$user, $target['id']]);
             foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
                 $insert->execute([$channel, $id, bin2hex(random_bytes(16)), $expiresUnix, $notification, $user]);
+                $queued += $insert->rowCount();
             }
         }
+        return $queued;
     }
 
     public function sendAfterResponse(int $notification): void
@@ -76,11 +116,12 @@ final class PushOutbox
                     return;
                 }
                 try {
-                    $budget = 2000;
-                    if (function_exists('fastcgi_finish_request')) {
+                    // A scheduled job has no visitor waiting, so it can wait for Firebase sign-in.
+                    $budget = PHP_SAPI === 'cli' ? 15000 : 2000;
+                    if (PHP_SAPI !== 'cli' && function_exists('fastcgi_finish_request')) {
                         fastcgi_finish_request();
                         $budget = 5000;
-                    } elseif (function_exists('litespeed_finish_request')) {
+                    } elseif (PHP_SAPI !== 'cli' && function_exists('litespeed_finish_request')) {
                         litespeed_finish_request();
                         $budget = 5000;
                     }
@@ -101,6 +142,7 @@ final class PushOutbox
         $scope = $only ? ' AND d.notification_id IN (' . implode(',', array_fill(0, count($only), '?')) . ')' : '';
         $locationVisible = LocationNotice::visible($this->db);
         $select = $this->db->prepare("SELECT d.*, n.type, n.category, n.action_url, n.priority, n.data_json, n.is_read,
+                n.title AS notice_title, n.message AS notice_message,
                 UNIX_TIMESTAMP(d.expires_at) AS expires_unix, $locationVisible AS location_visible,
                 sender.full_name AS sender_name, u.status AS user_status, f.timezone,
                 p.enabled, p.push_enabled, p.sound_enabled, p.vibrate_enabled,
@@ -144,19 +186,23 @@ final class PushOutbox
             $location = $job['type'] === 'tracking';
             $content = $location
                 ? LocationNotice::content($data, $job['sender_name'], $job['timezone'])
-                : self::alert($job['type'], $job['sender_name']);
+                : self::alert($job['type'], $job['sender_name'], $data, $job['notice_title'], $job['notice_message']);
             if ($content === null || ($location && !(bool) $job['location_visible'])) {
                 $this->finish($job, 'skipped', 'location_unavailable');
                 continue;
             }
+            // Quiet hours lower the alert instead of dropping it: it arrives without sound
+            // or vibration and is waiting on the phone when the quiet period ends.
+            // A test the person just asked for keeps its sound.
+            $quiet = empty($data['device_test']) && empty($data['test']) && self::inQuietHours($job);
             $payload = $content + [
                 'type' => $job['type'],
                 'notification_id' => (string) $job['notification_id'],
                 'recipient_user_id' => (string) $job['user_id'],
                 'receipt' => $job['receipt'],
                 'action_url' => self::safePath($job['action_url']),
-                'silent' => $job['sound_enabled'] === '0' || $job['sound_enabled'] === 0 ? '1' : '0',
-                'vibrate' => $job['vibrate_enabled'] === '0' || $job['vibrate_enabled'] === 0 ? '0' : '1',
+                'silent' => $quiet || $job['sound_enabled'] === '0' || $job['sound_enabled'] === 0 ? '1' : '0',
+                'vibrate' => $quiet || $job['vibrate_enabled'] === '0' || $job['vibrate_enabled'] === 0 ? '0' : '1',
             ];
             if ($location) {
                 $payload['location_alert'] = '1';
@@ -223,16 +269,27 @@ final class PushOutbox
         return $path;
     }
 
+    private static function plain(?string $text, int $limit): string
+    {
+        $text = trim(preg_replace('/[\p{C}\s]+/u', ' ', (string) $text) ?? '');
+        return mb_strlen($text) > $limit ? rtrim(mb_substr($text, 0, $limit - 1)) . '…' : $text;
+    }
+
     private static function allowed(array $row): bool
     {
-        if (($row['type'] === 'message' && $row['allow_messages'] !== null && !(bool) $row['allow_messages'])
+        return !(($row['type'] === 'message' && $row['allow_messages'] !== null && !(bool) $row['allow_messages'])
             || ($row['enabled'] !== null && !(bool) $row['enabled'])
-            || ($row['push_enabled'] !== null && !(bool) $row['push_enabled'])) {
+            || ($row['push_enabled'] !== null && !(bool) $row['push_enabled']));
+    }
+
+    /** Whether the category's quiet hours cover the present time in the family's time zone. */
+    public static function inQuietHours(array $row): bool
+    {
+        $start = (string) ($row['quiet_hours_start'] ?? '');
+        $end = (string) ($row['quiet_hours_end'] ?? '');
+        if (!(bool) ($row['quiet_hours_enabled'] ?? false) || $start === '' || $end === '' || $start === $end
+            || in_array($row['priority'] ?? null, ['urgent', 'high'], true)) {
             return false;
-        }
-        if (!$row['quiet_hours_enabled'] || !($row['quiet_hours_start'] && $row['quiet_hours_end'])
-            || in_array($row['priority'], ['urgent', 'high'], true)) {
-            return true;
         }
         try {
             $zone = new DateTimeZone($row['timezone'] ?: 'Africa/Johannesburg');
@@ -240,9 +297,8 @@ final class PushOutbox
             $zone = new DateTimeZone('Africa/Johannesburg');
         }
         $time = (new DateTimeImmutable('now', $zone))->format('H:i:s');
-        $start = $row['quiet_hours_start'];
-        $end = $row['quiet_hours_end'];
-        return $start > $end ? ($time < $start && $time >= $end) : ($time < $start || $time >= $end);
+        // The end time is exclusive: quiet hours ending at 07:00 are over at 07:00.
+        return $start > $end ? ($time >= $start || $time < $end) : ($time >= $start && $time < $end);
     }
 
     private function device(array $job): ?array

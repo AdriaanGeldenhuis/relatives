@@ -30,6 +30,20 @@ Use the single Calendar and Schedule reminder entry. It includes birthdays, anni
 
 Check `scheduled_job_status` for the push, weather, reminder, geofence, and maintenance jobs. The push job logs the age of the oldest due delivery. Review failed delivery states and distinguish provider acceptance from a device receipt.
 
+## Notifications: behaviour and diagnosis
+
+- The daily weather update is sent once a day at the time saved in Notifications → Settings. If the cron misses that minute it is still sent up to 4 hours late, never later. A failed build (for example OpenWeather down) is logged with its reason in `logs/php_errors.log` and retried every 5 minutes.
+- Quiet hours lower alerts instead of dropping them: during a category's quiet hours a push arrives without sound or vibration. High and urgent alerts and tests the person asks for keep their sound.
+- Weather updates and requested tests show their text on the lock screen. Chat, location and other family alerts still show only the sender and category.
+- A phone receives push only while the signed-in session that registered it is live. Opening the app signed in registers it again.
+- To find where one person's notifications stop, run on the host:
+
+```bash
+php /path/to/relatives/maintenance/notification-doctor.php <user id or email>
+```
+
+It checks Firebase sign-in, the OpenWeather key, both cron jobs, the weather schedule and preferences, each registered phone and its session, and what happened to the last weather alerts, then lists findings. Add `--send-weather` to send the weather update immediately and print what the push service answered for each device.
+
 ## iPhone subscriptions (App Store)
 
 1. Apply `migrations/ios-app-store-v1.sql` with the MySQL or MariaDB client (the deploy does not copy SQL files).

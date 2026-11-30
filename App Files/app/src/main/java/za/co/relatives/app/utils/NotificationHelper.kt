@@ -120,6 +120,15 @@ object NotificationHelper {
         return canShowInGroup(context, CHAT_GROUP, listOf(CHAT_ALERTS, CHAT_SOUND, CHAT_VIBRATION, CHAT_QUIET))
     }
 
+    /** Weather, reminders and other family alerts use the general channels. */
+    fun canShowGeneralAlerts(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return manager.areNotificationsEnabled() &&
+            listOf(CHANNEL_ALERTS, CHANNEL_SOUND, CHANNEL_VIBRATION, CHANNEL_QUIET).any {
+                (manager.getNotificationChannel(it)?.importance ?: 0) > NotificationManager.IMPORTANCE_NONE
+            }
+    }
+
     private fun canShowInGroup(context: Context, group: String, channels: List<String>): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val groupBlocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
@@ -162,6 +171,7 @@ object NotificationHelper {
         newMessage: Boolean = false,
         recipientId: String? = null,
         receipt: String? = null,
+        type: String? = null,
     ): Boolean {
         val preferences = PreferencesManager(context)
         if (messageId != null && !preferences.isPushRecipient(recipientId)) return false
@@ -209,7 +219,11 @@ object NotificationHelper {
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(if (locationAlert) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_MESSAGE)
+            .setCategory(when {
+                locationAlert -> NotificationCompat.CATEGORY_EVENT
+                messageId == null && type != null && type in setOf("weather", "calendar", "schedule") -> NotificationCompat.CATEGORY_REMINDER
+                else -> NotificationCompat.CATEGORY_MESSAGE
+            })
         if (locationAlert || messageId != null) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(NotificationCompat.Builder(context, channel)

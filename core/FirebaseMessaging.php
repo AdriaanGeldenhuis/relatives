@@ -13,6 +13,8 @@ class FirebaseMessaging {
     private $tokenExpiry;
     private string $lastFailure = '';
     private string $configurationFailure = '';
+    /** Access tokens last an hour; reuse one across the instances a job or request creates. */
+    private static array $tokenCache = [];
 
     public function __construct() {
         // Prefer the account directory above public_html. Older installations
@@ -72,6 +74,13 @@ class FirebaseMessaging {
         if (!$this->isConfigured()) {
             return null;
         }
+        $cacheKey = $this->projectId . '|' . $this->serviceAccount['client_email'];
+        [$cachedToken, $cachedExpiry] = self::$tokenCache[$cacheKey] ?? [null, 0];
+        if ($cachedToken && time() < $cachedExpiry - 300) {
+            $this->accessToken = $cachedToken;
+            $this->tokenExpiry = $cachedExpiry;
+            return $cachedToken;
+        }
         if (!function_exists('openssl_sign') || !function_exists('curl_init')) {
             return $this->tokenFailure('firebase_php_extension_missing');
         }
@@ -127,7 +136,8 @@ class FirebaseMessaging {
                     return $this->tokenFailure('firebase_auth_unavailable', $httpCode);
                 }
                 $this->accessToken = $data['access_token'];
-                $this->tokenExpiry = $now + ($data['expires_in'] ?? 3600);
+                $this->tokenExpiry = $now + (int) ($data['expires_in'] ?? 3600);
+                self::$tokenCache[$cacheKey] = [$this->accessToken, $this->tokenExpiry];
                 return $this->accessToken;
             }
 
