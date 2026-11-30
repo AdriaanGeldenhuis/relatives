@@ -43,7 +43,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     /// Background pushes (`content-available`): Wake and family live start.
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        AppServices.shared.push.receivedBackgroundPush(userInfo)
-        completionHandler(.noData)
+        AppServices.shared.push.receivedBackgroundPush(userInfo, completion: completionHandler)
     }
 }

@@ -1,8 +1,9 @@
 # Relatives for iPhone
 
 This folder holds the iOS app and its plan. Phases 1 (the web shell), 2 (the page bridge) and 4
-(push notifications) are in place, and Phase 5 (location sharing, also in the background) waits
-for its phone tests. Phase 3 is the TestFlight upload you do in Xcode. See
+(push notifications) are in place; Phases 5 (location sharing, also in the background) and 6
+(Wake and family live) wait for their phone tests. Phase 3 is the TestFlight upload you do in
+Xcode. See
 [PLAN.md](PLAN.md) for the phases still to come.
 
 | File | What it is |

@@ -511,9 +511,9 @@ fits the existing `fcm_tokens` table. Moving all three to installation ids is on
 Firebase 12.18 the token calls (`token(completion:)`, `messaging(_:didReceiveRegistrationToken:)`)
 carry deprecation warnings; those two warnings are expected.
 
-As built (Phase 4): the registration sends `wake_capability: "paused"` and
-`device_info.family_live: false` until Phases 5 and 6 can act on Wake and live-start pushes. The
-24-hour fingerprint has Android's input when `family_live` is true. Without
+As built: Phase 4 sent `wake_capability: "paused"` and `device_info.family_live: false`; from
+Phase 6 the phone sends its real capability and `family_live: true`. The 24-hour fingerprint has
+Android's input when `family_live` is true. Without
 `GoogleService-Info.plist` in the app, Firebase is not started and push stays off; nothing else
 changes.
 

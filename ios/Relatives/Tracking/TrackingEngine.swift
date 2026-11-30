@@ -26,8 +26,9 @@ enum TrackingMode: String {
 /// server's policy, and answers **Refresh** from the map. In the background the stream keeps the
 /// app running; Core Motion, the idle anchor, family zones (`CLMonitor`), significant changes and
 /// visits report movement; iOS relaunches the app for those after it was closed (with Always), and
-/// a background refresh drains the queue. Phase 6 adds Wake and family live.
-/// Call from the main thread.
+/// a background refresh drains the queue. A family member's **Wake** gets one fresh fix; while
+/// someone watches the map, the phone joins the family live session and sends a fix every few
+/// seconds. Call from the main thread.
 final class TrackingEngine {
     enum Mode: Equatable { case idle, moving }
 
@@ -40,6 +41,10 @@ final class TrackingEngine {
     private static let boundaryWindowMs: Int64 = 40_000
     private static let regionSyncMs: Int64 = 3 * 60_000
     static let pausedNoticeId = "sharing-paused"
+    static let liveNoticeId = "live-join"
+    private static let liveBatch = 30
+    private static let liveEmptyPulseMs: Int64 = 15_000
+    private static let liveBacklogEveryMs: Int64 = 10_000
 
     private let sessionStore: SessionStore
     private let permissions: PermissionGate
@@ -105,6 +110,17 @@ final class TrackingEngine {
     private var uploadTask: Task<Void, Never>?
     private var uploadPending = false
     private var observers: [NSObjectProtocol] = []
+    // Wake and family live
+    private lazy var lease = LiveLease { Self.now() }
+    private var liveLoop: Task<Void, Never>?
+    private var liveWaiter: CheckedContinuation<Void, Never>?
+    private var liveSignalPending = false
+    private var liveSampleApplied: Int64 = 0
+    private var liveStatusRunning = false
+    private var lastLiveStatusCheck = Int64.min / 2
+    private var refusedSession: String?
+    private var joinPromptCleared = false
+    private var lastFamilyWakeId: String?
 
     init(sessionStore: SessionStore, permissions: PermissionGate, preferences: Preferences, clock: TrackingClock,
          queue: LocationQueue, transport: TrackingTransport, reachability: Reachability) {
@@ -153,13 +169,20 @@ final class TrackingEngine {
     }
 
     /// What a silent Wake push can do on this phone, sent with the push registration
-    /// (Android `TrackingService.wakeCapability`). It stays `paused` until Phase 6 can answer a
-    /// Wake, so the server does not count on this phone for one.
-    var wakeCapability: String { "paused" }
+    /// (Android `TrackingService.wakeCapability`): `paused` without consent or when the family
+    /// policy stops collection, `permission` without location access, otherwise `silent_ready`.
+    /// iOS has no `notifications` state.
+    var wakeCapability: String {
+        guard consent != nil, storedPolicy.canCollect else { return "paused" }
+        guard permissions.hasForegroundLocation, permissions.servicesEnabled else { return "permission" }
+        return "silent_ready"
+    }
 
-    /// Whether this phone can join a family live session from a push. False until Phase 6, so
-    /// the server sends this phone no live-start pushes.
-    let familyLiveAvailable = false
+    /// This phone takes part in family live sessions (`device_info.family_live`).
+    let familyLiveAvailable = true
+
+    /// Whether the phone is in the family live session now.
+    var liveActive: Bool { lease.active }
 
     /// Whether the phone can notice zone crossings and movement while the app is closed
     /// (Android `FamilyBoundaryMonitor.eligible`): Always access with Precise Location, and
@@ -261,7 +284,7 @@ final class TrackingEngine {
     /// The map's **Refresh** for this phone (Android `captureWakeFix`): one fresh fix, sent at
     /// once, at most every 18 seconds.
     func requestWakeFix() {
-        guard !wakeRunning, let consent else { return }
+        guard !wakeRunning, wakeCapability == "silent_ready", let consent else { return }
         let now = Self.now()
         if let last = lastWakeMs, now - last < Self.wakeCooldownMs { return }
         lastWakeMs = now
@@ -311,6 +334,7 @@ final class TrackingEngine {
             self.policy = self.preferences.trackingPolicy(cookie: consent.sessionCookie)
             guard self.policy.canCollect else { return self.shutdown() }
             self.beginSampling()
+            await self.checkPendingWake(consent)
             await self.refreshRegions(consent)
         }
         regionTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -340,6 +364,7 @@ final class TrackingEngine {
     /// Stops collecting; consent and the queue stay (Android `shutdown`).
     private func shutdown() {
         guard started || sampling else { return }
+        leaveLive()
         started = false
         sampling = false
         requireFirstFix = false
@@ -393,6 +418,7 @@ final class TrackingEngine {
             guard let self else { return }
             await self.refreshServerPolicy(cookie: consent.sessionCookie)
             guard self.started, self.storedPolicy.canCollect else { return }
+            await self.checkPendingWake(consent)
             let interval = self.intervalFor(self.currentMode)
             if let last = self.lastLocation, Self.ageMs(last) <= interval {
                 self.signalUpload()
@@ -407,6 +433,7 @@ final class TrackingEngine {
 
     private func authorizationChanged() {
         onStateChanged?()
+        onRegistrationChanged?()
         if !permissions.hasForegroundLocation {
             if started { shutdown() }
             return
@@ -491,7 +518,7 @@ final class TrackingEngine {
 
     private func providerState() -> LocationProvider.State {
         LocationProvider.State(moving: currentMode == .moving, driving: driving, drivingAccuracy: policy.drivingAccuracy,
-                               boundaryWindow: Self.now() < boundaryUntil, live: false, battery: battery.bucket,
+                               boundaryWindow: Self.now() < boundaryUntil, live: lease.active, battery: battery.bucket,
                                precise: permissions.hasPreciseLocation)
     }
 
@@ -499,6 +526,7 @@ final class TrackingEngine {
     private func applyMode(_ mode: Mode, force: Bool = false) {
         guard sampling, currentMode != mode || force else { return }
         let changed = currentMode != mode
+        if lease.active { liveSampleApplied = lease.sampleMs }
         if changed && mode == .idle { idleSince = Self.now() }
         currentMode = mode
         provider.apply(LocationProvider.settings(for: providerState()), force: force || changed)
@@ -517,6 +545,7 @@ final class TrackingEngine {
     /// filter on iOS, so the slower idle interval applies (Android needs activity recognition for it).
     private func intervalFor(_ mode: Mode) -> Int64 {
         let bucket = battery.bucket
+        if lease.active { return bucket == .critical ? 30_000 : lease.sampleMs }
         if bucket != .critical {
             if Self.now() < boundaryUntil { return 4_000 }
             if mode == .moving && driving && policy.drivingAccuracy {
@@ -582,6 +611,7 @@ final class TrackingEngine {
         if let last = lastFixMs, fixMs <= last { return }
         lastFixMs = fixMs
         let now = Self.now()
+        if lease.givenUp(now: now) { leaveLive() }
         if currentMode == .moving && now - lastMovementMs >= idleDelayMs() { switchToIdle() }
 
         let accuracy = location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil
@@ -615,7 +645,9 @@ final class TrackingEngine {
 
         let interval = currentMode == .moving || now < boundaryUntil ? intervalFor(currentMode) : Int64(policy.idleSeconds) * 1000
         let due: Bool
-        if !reachability.isOnline, let lastQueued = lastQueuedFixMs, fixMs - lastQueued < Self.offlineSpacingMs {
+        if lease.active {
+            due = TrackingMotion.liveGate(lastQueuedMs: lastQueuedFixMs, fixMs: fixMs, sampleMs: lease.sampleMs)
+        } else if !reachability.isOnline, let lastQueued = lastQueuedFixMs, fixMs - lastQueued < Self.offlineSpacingMs {
             due = false
         } else {
             due = TrackingMotion.intervalGate(lastReportedMs: lastReportedMs, fixMs: fixMs, intervalMs: interval)
@@ -626,7 +658,7 @@ final class TrackingEngine {
         // A still phone's coarse fix that agrees with its last good position adds nothing: keep the
         // good pin and check in instead. Moving phones always send their fixes.
         let coarse = accuracy.map { $0 > Double(policy.targetAccuracyM) } ?? true
-        let agrees = currentMode == .idle && now >= boundaryUntil && coarse && previousGood.map { saved in
+        let agrees = !lease.active && currentMode == .idle && now >= boundaryUntil && coarse && previousGood.map { saved in
             TrackingMotion.coarseAgrees(
                 distanceM: FamilyBoundaryMonitor.distance(saved.lat, saved.lng, location.coordinate.latitude, location.coordinate.longitude),
                 goodAccuracyM: saved.accuracyM, fixAccuracyM: accuracy ?? TrackingMotion.maxUploadAccuracyM)
@@ -650,7 +682,9 @@ final class TrackingEngine {
         guard let consent else { return }
         let fixMs = fixMonotonicMs(location)
         if let lastQueued = lastQueuedFixMs, fixMs <= lastQueued {
-            if urgent && fixMs == lastQueued, let id = lastQueuedEventId {
+            if lease.active {
+                signalLive()
+            } else if urgent && fixMs == lastQueued, let id = lastQueuedEventId {
                 // The same fix is already queued (a boundary hint): send that row now.
                 sendUrgent(consent, id: id)
             } else if urgent {
@@ -665,7 +699,10 @@ final class TrackingEngine {
         row.priority = urgent ? 1 : 0
         lastQueuedEventId = row.clientEventId
         if queue.enqueue(row, scope: consent.scope, currentScope: { self.consent?.scope }) {
-            if urgent && reachability.isOnline {
+            if lease.active {
+                // The live loop sends every new fix at once.
+                signalLive()
+            } else if urgent && reachability.isOnline {
                 sendUrgent(consent, id: row.clientEventId)
             } else {
                 signalUpload()
@@ -791,7 +828,7 @@ final class TrackingEngine {
             applyMode(currentMode, force: true)
         }
         if currentMode == .moving && now - lastMovementMs >= idleDelayMs() { switchToIdle() }
-        guard !checkInRunning,
+        guard !lease.active, !checkInRunning,
               TrackingMotion.intervalGate(lastReportedMs: lastReportedMs, fixMs: now, intervalMs: Int64(policy.idleSeconds) * 1000) else {
             return signalUpload()
         }
@@ -935,7 +972,8 @@ final class TrackingEngine {
     /// rows are left. Offline, the network's return signals again.
     @MainActor
     private func drain() async {
-        guard let consent, reachability.isOnline, let uploader = uploader() else { return }
+        // While live, the live loop sends every row itself, newest first.
+        guard !lease.active, let consent, reachability.isOnline, let uploader = uploader() else { return }
         let background = BackgroundWork.begin("relatives-upload")
         defer { BackgroundWork.end(background) }
         queue.deleteOlderThan(clock.now() - LocationQueue.maxAgeMs)
@@ -974,6 +1012,9 @@ final class TrackingEngine {
         if reply.code == 401 { return signInRequired() }
         guard reply.success, let data = reply.data else { return }
         applyServerPolicy(cookie: cookie, json: data.object("tracking_policy") ?? data, reply: reply)
+        if data.keys.contains("live_session"), liveConsent(cookie: cookie) != nil {
+            actOnLive(lease.fromStatus(sentAt: reply.sentAt, lease: LeaseInfo.from(data.object("live_session"))))
+        }
     }
 
     /// Android `policyChanged`.
@@ -1062,13 +1103,380 @@ extension TrackingEngine: UploadReplyHandler {
         }
     }
 
-    /// Phase 6 answers a pending Wake.
-    func pendingWake(_ json: [String: Any]?, consent: Preferences.TrackingConsent) {}
+    /// `pending_wake` in an upload reply (Android `FamilyWake.pending`).
+    func pendingWake(_ json: [String: Any]?, consent: Preferences.TrackingConsent) {
+        guard let request = FamilyWake.request(inPending: json) else { return }
+        _ = startFamilyWake(FamilyWake(id: request.id, scope: consent.scope, expiresAtMs: request.expiresAtMs))
+    }
 
-    /// A server that reports `family_live` also takes position-less check-ins. Phase 6 follows the
-    /// session itself.
+    /// Every successful upload reply reports the family session (Android `applyLiveReply`). A
+    /// server that reports `family_live` also takes position-less check-ins.
     func uploadReplied(cookie: String, live: LiveReply) {
         guard sessionStore.sessionToken == cookie else { return }
         if live.hasFamilyKey { checkInAccepted() }
+        guard liveConsent(cookie: cookie) != nil else { return }
+        actOnLive(lease.fromReply(live))
+    }
+}
+
+// MARK: - Family live
+
+extension TrackingEngine {
+    /// The consent live sessions run under: sharing running and allowed (Android `liveConsent`).
+    private func liveConsent(cookie: String? = nil) -> Preferences.TrackingConsent? {
+        guard let consent, cookie == nil || consent.sessionCookie == cookie, started, canCapture(consent) else { return nil }
+        return consent
+    }
+
+    /// Join or re-check the family live session (Android `joinFamilyLive`). With `sessionId` (a
+    /// start push) the phone enters live at once on a short provisional lease that the first upload
+    /// reply confirms; without it the session is read from `session_status.php`. False when sharing
+    /// cannot run now.
+    @discardableResult
+    func joinFamilyLive(sessionId: String? = nil) -> Bool {
+        guard let consent, wakeCapability == "silent_ready" else { return false }
+        if !started && (UIApplication.shared.applicationState == .active || permissions.hasAlwaysLocation) {
+            restoreIfEnabled()
+        }
+        guard started else { return false }
+        if let sessionId, LeaseInfo.isSessionId(sessionId) {
+            if liveConsent() != nil { actOnLive(lease.fromPush(sessionId)) }
+        } else {
+            Task { @MainActor [weak self] in await self?.refreshServerPolicy(cookie: consent.sessionCookie) }
+        }
+        return true
+    }
+
+    /// Android `actOnLive`.
+    private func actOnLive(_ decision: LiveLease.Decision) {
+        switch decision {
+        case .join, .switchSession:
+            enterLive()
+        case .renew:
+            if sampling && lease.sampleMs != liveSampleApplied { applyMode(currentMode, force: true) }
+        case .refused:
+            if sampling && lease.sampleMs != liveSampleApplied { applyMode(currentMode, force: true) }
+            // The server bound this installation to another sign-in; register the push token again
+            // once so the next invitation rebinds it to the current one.
+            if let id = lease.id, refusedSession != id {
+                refusedSession = id
+                preferences.forgetPushRegistration()
+                onRegistrationChanged?()
+            }
+        case .end:
+            leaveLive()
+        case .checkStatus:
+            requestLiveStatus(rateLimited: true)
+        case .noChange:
+            break
+        }
+    }
+
+    /// Reads `session_status.php` once; its answer joins, renews or ends the session.
+    private func requestLiveStatus(rateLimited: Bool) {
+        guard !liveStatusRunning, reachability.isOnline, let consent = liveConsent() else { return }
+        let now = Self.now()
+        if rateLimited && now - lastLiveStatusCheck < 30_000 { return }
+        lastLiveStatusCheck = now
+        liveStatusRunning = true
+        Task { @MainActor [weak self] in
+            await self?.refreshServerPolicy(cookie: consent.sessionCookie)
+            self?.liveStatusRunning = false
+        }
+    }
+
+    private func enterLive() {
+        guard started, lease.active else { return }
+        joinPromptCleared = false
+        clearLiveNotice()
+        if sampling {
+            requireFirstFix = true
+            applyMode(currentMode, force: true)
+        }
+        if liveLoop == nil {
+            liveLoop = Task { @MainActor [weak self] in await self?.runLiveLoop() }
+        }
+        signalLive()
+        onStateChanged?()
+    }
+
+    /// The one way out of live: session ended, gave up, or capture no longer allowed.
+    private func leaveLive() {
+        let wasLive = lease.active || liveLoop != nil
+        lease.clear()
+        let loop = liveLoop
+        liveLoop = nil
+        loop?.cancel()
+        signalLive()
+        guard wasLive else { return }
+        if sampling { applyMode(currentMode, force: true) }
+        signalUpload()
+        onStateChanged?()
+    }
+
+    /// Android `runLiveLoop`: send each new fix at once with the check-in (newest first when a
+    /// backlog exists), check in at least every 15 s, back off 1, 2, 4 and 8 s after failures, and
+    /// give up only after the lease plus two minutes without any successful answer. The location
+    /// session keeps the app running in the background meanwhile.
+    @MainActor
+    private func runLiveLoop() async {
+        var failures = 0
+        var lastAccepted = Int64.min / 2
+        var lastBacklog = Int64.min / 2
+        let background = BackgroundWork.begin("relatives-live")
+        defer { BackgroundWork.end(background) }
+        while !Task.isCancelled {
+            let now = Self.now()
+            guard let id = lease.id else { return }
+            if lease.givenUp(now: now) { return leaveLive() }
+            guard let consent = self.consent, canCapture(consent) else { return leaveLive() }
+            var backoffMs: Int64 = 0
+            if reachability.isOnline, let uploader = uploader() {
+                let unsent = queue.unsentCount(scope: consent.scope)
+                if unsent > 0 || now - lastAccepted >= Self.liveEmptyPulseMs {
+                    let mode: UploadMode = unsent <= Self.liveBatch ? .all(limit: Self.liveBatch) : .newest
+                    let outcome = await uploader.upload(consent, mode: mode, liveSessionId: id, timeout: 12)
+                    if Task.isCancelled { return }
+                    if outcome.live != nil {
+                        failures = 0
+                        lastAccepted = Self.now()
+                        if !joinPromptCleared {
+                            // The server confirmed this phone: any "open to join" notice is stale.
+                            clearLiveNotice()
+                            joinPromptCleared = true
+                        }
+                        if unsent > Self.liveBatch, let current = lease.id, lastAccepted - lastBacklog >= Self.liveBacklogEveryMs {
+                            lastBacklog = lastAccepted
+                            _ = await uploader.upload(consent, mode: .all(limit: Self.liveBatch), liveSessionId: current, timeout: 15)
+                        }
+                    } else if outcome.result != .blocked {
+                        backoffMs = 1_000 << Int64(min(failures, 3))
+                        failures += 1
+                    }
+                }
+            }
+            // After a failure wait out the back-off even if new fixes arrive; otherwise wake on a new fix.
+            if backoffMs > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(backoffMs) * 1_000_000)
+            } else {
+                await waitForLiveSignal(timeoutMs: 5_000)
+            }
+        }
+    }
+
+    private func signalLive() {
+        if let waiter = liveWaiter {
+            liveWaiter = nil
+            waiter.resume()
+        } else {
+            liveSignalPending = true
+        }
+    }
+
+    @MainActor
+    private func waitForLiveSignal(timeoutMs: Int) async {
+        if liveSignalPending {
+            liveSignalPending = false
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            liveWaiter = continuation
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) { [weak self] in
+                guard let self, let waiter = self.liveWaiter else { return }
+                self.liveWaiter = nil
+                waiter.resume()
+            }
+        }
+    }
+
+    /// "Family tracking is live · Open Relatives to join", for up to 5 minutes (Android's join prompt).
+    private func showLiveNotice() {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Family tracking is live")
+        content.body = String(localized: "Open Relatives to join")
+        content.userInfo = ["action_url": "/tracking/app/"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.liveNoticeId, content: content, trigger: nil))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5 * 60) { [weak self] in self?.clearLiveNotice() }
+    }
+
+    private func clearLiveNotice() {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.liveNoticeId])
+    }
+
+    /// A `family_live_start` push (`RelativesFirebaseService.handleFamilyLive`).
+    func receiveLivePush(_ userInfo: [AnyHashable: Any]) {
+        guard let session = FamilyWake.liveSession(inPush: userInfo, installationId: sessionStore.installationId),
+              consent != nil, wakeCapability == "silent_ready" else { return }
+        let running = started
+        let starting = joinFamilyLive(sessionId: session.id)
+        if starting && running { return }
+        if !starting {
+            sendWakeReceipt(id: session.id, state: "open_required",
+                            expiresAtMs: max(session.expiresAtMs, clock.now() + 60_000), live: true)
+        }
+        // After a cold start the notice goes once the server confirms the phone.
+        showLiveNotice()
+    }
+}
+
+// MARK: - Wake
+
+extension TrackingEngine {
+    /// A `wake_tracking` push (Android `FamilyWake.receive`). `completion` runs when the capture
+    /// ended, so iOS keeps the app running for it.
+    func receiveWakePush(_ userInfo: [AnyHashable: Any], completion: @escaping () -> Void) {
+        guard let request = FamilyWake.request(inPush: userInfo, installationId: sessionStore.installationId) else {
+            return completion()
+        }
+        guard let consent, wakeCapability == "silent_ready" else {
+            sendWakeReceipt(id: request.id, state: consent == nil ? "paused" : wakeCapability, expiresAtMs: request.expiresAtMs)
+            return completion()
+        }
+        let wake = FamilyWake(id: request.id, scope: consent.scope, expiresAtMs: request.expiresAtMs)
+        if !startFamilyWake(wake, completion: completion) {
+            sendWakeReceipt(id: request.id, state: "open_required", expiresAtMs: request.expiresAtMs)
+            completion()
+        }
+    }
+
+    /// Android `startFamilyWake`: false when sharing cannot run now (While Using with the app in the
+    /// background, or no consent for this scope).
+    @discardableResult
+    func startFamilyWake(_ wake: FamilyWake, completion: (() -> Void)? = nil) -> Bool {
+        guard consent?.scope == wake.scope else { return false }
+        if !started && (UIApplication.shared.applicationState == .active || permissions.hasAlwaysLocation) {
+            restoreIfEnabled()
+        }
+        guard started else { return false }
+        captureFamilyWake(wake, completion: completion)
+        return true
+    }
+
+    /// Android `checkPendingWake`: a request that waited while the phone was offline or asleep.
+    @MainActor
+    func checkPendingWake(_ consent: Preferences.TrackingConsent) async {
+        guard canCapture(consent), reachability.isOnline,
+              let reply = await transport.pendingWake(cookie: consent.sessionCookie, deviceId: sessionStore.installationId),
+              reply.success, canCapture(consent) else { return }
+        pendingWake(reply.data, consent: consent)
+    }
+
+    /// Android `captureFamilyWake`: acknowledge, capture inside the server's window (a fresh fix
+    /// taken after the request counts), upload with `wake_request_id`; or report why not.
+    private func captureFamilyWake(_ wake: FamilyWake, completion: (() -> Void)?) {
+        guard let consent, consent.scope == wake.scope, lastFamilyWakeId != wake.id else {
+            completion?()
+            return
+        }
+        lastFamilyWakeId = wake.id
+        lastWakeMs = Self.now()
+        Task { @MainActor [weak self] in
+            defer { completion?() }
+            guard let self else { return }
+            let background = BackgroundWork.begin("relatives-wake")
+            defer { BackgroundWork.end(background) }
+            let cookie = consent.sessionCookie
+            guard self.canCapture(consent) else {
+                let capability = self.wakeCapability
+                _ = await self.acknowledge(cookie: cookie, id: wake.id, state: capability == "silent_ready" ? "paused" : capability)
+                return
+            }
+            var acknowledgement = await self.acknowledge(cookie: cookie, id: wake.id, state: "received")
+            if (acknowledgement == nil || acknowledgement!.code >= 500) && self.canCapture(consent) {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                acknowledgement = await self.acknowledge(cookie: cookie, id: wake.id, state: "received")
+            }
+            guard let data = acknowledgement?.data else {
+                if acknowledgement == nil || acknowledgement!.code >= 500 { self.lastFamilyWakeId = nil }
+                return
+            }
+            guard data.flag("acquire") == true, self.canCapture(consent),
+                  let remaining = data.number("remaining_ms"), let issued = data.number("issued_at_ms") else { return }
+            let serverNow = data.number("server_time_ms") ?? (wake.expiresAtMs - remaining)
+            let received = Self.now()
+            self.clock.sync(epochMs: serverNow, monotonicMs: received)
+            let deadline = FamilyWake.deadline(remainingMs: remaining, now: received)
+            let issuedAt = received - clamp(serverNow - issued, 0, 60_000)
+            let ready = self.lastLocation.flatMap { fix -> CLLocation? in
+                self.fixMonotonicMs(fix) >= issuedAt && LocationProvider.isFresh(fix)
+                    && fix.horizontalAccuracy <= self.preciseTarget ? fix : nil
+            }
+            var found = ready
+            if found == nil {
+                let budget = min(deadline, received + 25_000) - received
+                found = await self.freshFix(since: Date(timeIntervalSinceNow: -Double(received - issuedAt) / 1000),
+                                            timeoutMs: budget)
+            }
+            guard let fix = found, self.canCapture(consent) else {
+                _ = await self.acknowledge(cookie: cookie, id: wake.id, state: found == nil ? "no_fix" : "paused")
+                return
+            }
+            let captureMs = serverNow + self.fixMonotonicMs(fix) - received
+            guard deadline - Self.now() > 0 else { return }
+            await self.persistWakeFix(fix, consent: consent, recordedMs: captureMs, wakeId: wake.id,
+                                      expiresMs: serverNow + (deadline - received))
+        }
+    }
+
+    /// Queues the Wake fix as an urgent row and sends it at once (Android `persistWakeFix`).
+    @MainActor
+    private func persistWakeFix(_ fix: CLLocation, consent: Preferences.TrackingConsent, recordedMs: Int64,
+                                wakeId: String, expiresMs: Int64) async {
+        var row = Self.row(from: fix, clock: clock, moving: currentMode == .moving, battery: battery.level)
+        row.timestamp = recordedMs
+        row.priority = 1
+        row.wakeRequestId = wakeId
+        row.wakeDeadlineMs = expiresMs
+        guard queue.enqueue(row, scope: consent.scope, currentScope: { self.consent?.scope }) else { return }
+        noteGood(fix, scope: consent.scope)
+        if lease.active {
+            signalLive()
+        } else if let uploader = uploader() {
+            _ = await uploader.upload(consent, mode: .byId(row.clientEventId))
+            signalUpload()
+        }
+    }
+
+    /// One fresh fix taken after `since`, precise towards `preciseTarget` when allowed.
+    @MainActor
+    private func freshFix(since: Date, timeoutMs: Int64) async -> CLLocation? {
+        guard timeoutMs > 0 else { return nil }
+        let precise = battery.bucket != .critical && permissions.hasPreciseLocation
+        return await withCheckedContinuation { continuation in
+            provider.freshFix(since: since, timeout: Double(timeoutMs) / 1000, precise: precise,
+                              target: precise ? preciseTarget : nil) { continuation.resume(returning: $0) }
+        }
+    }
+
+    /// `wake_ack.php` (Android `FamilyWake.acknowledge`).
+    @MainActor
+    private func acknowledge(cookie: String, id: String, state: String) async -> TrackingTransport.Reply? {
+        guard sessionStore.sessionToken == cookie else { return nil }
+        return try? await transport.call("wake_ack.php", cookie: cookie,
+                                         body: ["request_id": id, "device_id": sessionStore.installationId, "state": state])
+    }
+
+    /// Android `WakeReceiptWorker`: reports why a Wake (or, with `live`, a live start) could not
+    /// be answered, retrying twice while the request lasts and the sign-in is the same.
+    private func sendWakeReceipt(id: String, state: String, expiresAtMs: Int64, live: Bool = false) {
+        guard let cookie = sessionStore.sessionToken else { return }
+        let binding = sessionStore.sessionBinding
+        Task { @MainActor [weak self] in
+            let background = BackgroundWork.begin("relatives-wake-receipt")
+            defer { BackgroundWork.end(background) }
+            for attempt in 0..<3 {
+                guard let self, self.sessionStore.sessionBinding == binding else { return }
+                let reply: TrackingTransport.Reply?
+                if live {
+                    reply = try? await self.transport.call("live_session.php", cookie: cookie, body: [
+                        "action": state, "session_id": id, "device_id": self.sessionStore.installationId,
+                    ])
+                } else {
+                    reply = await self.acknowledge(cookie: cookie, id: id, state: state)
+                }
+                guard reply == nil || reply!.code >= 500, attempt < 2, self.clock.now() < expiresAtMs else { return }
+                try? await Task.sleep(nanoseconds: UInt64(10 << attempt) * 1_000_000_000)
+            }
+        }
     }
 }

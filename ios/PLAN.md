@@ -247,9 +247,8 @@ Added
 - `shared/js/push-settings.js`: iPhone wording on the settings page (part of A5)
 
 Behaviour to port: section 5 of the parity file. In this phase `wake_tracking` and
-`family_live_start` are received and logged only. The phone registers with `wake_capability`
-`paused` and `family_live: false`, so the server sends it no Wake or live-start pushes until
-Phases 5 and 6 change those values (and group C lets `ios` devices in).
+`family_live_start` were received and logged only; Phase 6 acts on them, and the phone now
+registers its real `wake_capability` and `family_live: true`.
 
 Done when: "Phase 4 — Push" in the test checklist is ticked, including the Android regression line.
 
@@ -282,7 +281,7 @@ Step 5c — sharing in the foreground — **code in place**
 - `Info.plist`: the two location strings and the motion string
 - Done when: with the app open, a simulated drive draws on another member's map and **Stop sharing** stops it at once.
 - As built: the engine (`TrackingEngine`) is the Android service's foreground logic: per-state stream settings, the movement, driving and interval gates, the first-fix rule, urgent sends, the routine drain with back-off, check-ins (a one-minute timer stands in for Android's alarm), the zone window near family zones (zones downloaded from `monitor_regions.php`), **Refresh** for this phone, policy changes and sign-out. Sharing that is on resumes at launch and on return to the app. The 5b shake menu is gone.
-- Not yet: the background (5d) and Wake/live (6). Until Phase 6 the phone registers `wake_capability: "paused"`, so the server does not count on it for a Wake; it still shares and checks in normally.
+- The background came in 5d and Wake/live in Phase 6. Until Phase 6 the phone registered `wake_capability: "paused"`; it now registers its real capability.
 
 Step 5d — the background — **code in place**
 - Signing & Capabilities → Background Modes → **Location updates** and **Background fetch** (already in `Info.plist`, with the refresh task identifier `za.co.relatives.app.refresh`; nothing to click)
@@ -316,6 +315,14 @@ Add
 
 Done when: "Phase 6 — Wake and family live" in the test checklist is ticked with two iPhones and one
 Android phone in one family.
+
+**Status: code in place.**
+- `Tracking/FamilyWake.swift`: reading a Wake request from a push, from `pending_wake` and from `wake_pending.php`, and a live-start push.
+- Engine, Wake (Android `captureFamilyWake`): acknowledge (`wake_ack.php`, one retry), use a precise fix taken after the request or capture one inside the window (25 seconds at most), upload it urgently with `wake_request_id` and its deadline; otherwise report `paused`, `permission`, `open_required` or `no_fix` (`WakeReceiptWorker`: two retries while the request lasts). Waiting requests are read at start and when the network returns. **Refresh** for this phone needs `silent_ready`, as on Android.
+- Engine, live (Android `LiveLease`, `actOnLive`, `runLiveLoop`): join from `family_live` in any upload reply, from `session_status.php` (`live_session`), from a start push or from the map's `join_live_tracking`; while live, best accuracy, a fix every `sample_ms` (30 s on a critical battery), each one sent at once with `live_pulse`, a check-in at least every 15 seconds, back-off 1-2-4-8 s, newest first when a backlog exists, give up two minutes past the lease without an answer. A refused check-in registers the push token again once. Routine uploads and check-ins pause while live.
+- `PushManager`: `wake_tracking` waits for the capture before telling iOS it finished; `family_live_start` joins at once on a provisional lease. A phone that cannot start (While Using with the app in the background) reports `open_required` and shows "Family tracking is live · Open Relatives to join" for up to 5 minutes; the notice goes once the server confirms the phone.
+- Registration: `wake_capability` is now `paused`, `permission` or `silent_ready` (re-sent when it changes), and `device_info.family_live` is true, so the server counts the iPhone for Wake and invites it to live sessions; group B rations its silent pushes.
+- `keep_screen_on` / `keep_screen_off` were already live from Phase 2.
 
 **Measure and decide:** the share of Wakes answered within 30 seconds, for a moving iPhone and for
 a still one, and the seconds for each to show Live. These numbers are the honest answer to "how

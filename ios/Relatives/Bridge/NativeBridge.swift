@@ -157,8 +157,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         case .refreshDevice:
             tracking.requestWakeFix()
         case .joinLiveTracking:
-            // Phase 6: joining the family live session.
-            break
+            tracking.joinFamilyLive()
         case .keepScreenOn:
             host?.setKeepScreenOn(true)
         case .keepScreenOff:

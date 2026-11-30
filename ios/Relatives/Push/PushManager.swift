@@ -93,14 +93,25 @@ final class PushManager: NSObject {
         register()
     }
 
-    /// A background push (`content-available`), checked against the bound sign-in first.
-    /// Phase 4 only records Wake and live-start pushes; Phase 6 acts on them (Android
-    /// `FamilyWake.receive` and `handleFamilyLive`).
-    func receivedBackgroundPush(_ userInfo: [AnyHashable: Any]) {
+    /// A background push (`content-available`), checked against the bound sign-in first
+    /// (Android `RelativesFirebaseService.onMessageReceived`). `completion` runs when the work it
+    /// started has ended; iOS gives it about 30 seconds.
+    func receivedBackgroundPush(_ userInfo: [AnyHashable: Any], completion: @escaping (UIBackgroundFetchResult) -> Void) {
         let push = PushPayload(userInfo: userInfo)
         guard push.isSilent,
-              preferences.isPushRecipient(push.recipient, cookie: sessionStore.sessionToken) else { return }
-        log.info("Received \(push.type, privacy: .public); acted on from Phase 6")
+              preferences.isPushRecipient(push.recipient, cookie: sessionStore.sessionToken) else { return completion(.noData) }
+        log.info("Received \(push.type, privacy: .public)")
+        switch push.type {
+        case "wake_tracking":
+            // The capture takes up to 25 seconds; the completion waits for it.
+            tracking.receiveWakePush(userInfo) { completion(.newData) }
+        case "family_live_start":
+            tracking.receiveLivePush(userInfo)
+            // The first live check-ins go out while iOS keeps the app running.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { completion(.newData) }
+        default:
+            completion(.noData)
+        }
     }
 
     /// Asks Firebase for the current token once per sign-in.
