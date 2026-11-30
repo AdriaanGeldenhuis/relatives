@@ -20,6 +20,11 @@ $userId = (int)$user['id'];
 $familyId = (int)$user['family_id'];
 
 $games = [
+    'rumblejack' => [
+        'name' => 'Rumblejack', 'path' => 'rumblejack', 'type' => 'Speed platformer', 'modes' => 'solo',
+        'copy' => 'Whirl through three wild courses, scoop up skyseeds and find the hidden wind gems.',
+        'art' => '/games/rumblejack/assets/skyseed-cover.webp', 'size' => [1672, 941]
+    ],
     'flash' => [
         'name' => 'Flash Challenge', 'path' => 'flash_challenge', 'type' => 'Daily trivia', 'modes' => 'solo',
         'copy' => 'Race the clock in a new 30-second quiz every day.',
@@ -181,7 +186,7 @@ require_once __DIR__ . '/../shared/components/header.php';
                 <article class="game-cabinet" data-game="<?= $key ?>" data-play-modes="<?= $game['modes'] ?>" data-scene>
                     <a class="game-card" href="/games/<?= $game['path'] ?>/" aria-labelledby="game-<?= $key ?>">
                         <img class="scene-art" src="<?= $game['art'] ?>" width="<?= $game['size'][0] ?>" height="<?= $game['size'][1] ?>"
-                             alt="" loading="<?= in_array($key, ['flash', 'snake', 'neon'], true) ? 'eager' : 'lazy' ?>" decoding="async" draggable="false">
+                             alt="" loading="<?= in_array($key, ['rumblejack', 'flash', 'snake'], true) ? 'eager' : 'lazy' ?>" decoding="async" draggable="false">
                         <span class="scene-light" aria-hidden="true"></span>
                         <span class="scene-effect" aria-hidden="true"></span>
                         <span class="game-type"><?= $game['type'] ?></span>
