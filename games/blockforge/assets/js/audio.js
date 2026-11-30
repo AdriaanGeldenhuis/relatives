@@ -23,7 +23,7 @@ var BlockAudio = (function() {
 
     function resume() {
         if (ctx && ctx.state === 'suspended') {
-            ctx.resume();
+            ctx.resume().catch(function() {});
         }
     }
 
