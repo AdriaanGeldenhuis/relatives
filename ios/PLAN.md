@@ -406,6 +406,12 @@ Done when: "Phase 8 — Polish" in the test checklist is ticked.
 Done when: the app is live and a family with both Android and iPhone members has used Tracking,
 chat alerts and a purchase without help.
 
+**Status: code review and automated tests done; the steps above are yours.** `docs/07-REVIEW.md`
+records the review: four independent reviews, 32 findings checked against the code, the ones that
+were real fixed and covered by tests where a test is possible, and the list of what only a real
+iPhone can show. Run "Phase 9 — After the review" in the test checklist on the first TestFlight
+build, before inviting the family testers.
+
 ---
 
 ## Phase 10 — Follow-ups, after release

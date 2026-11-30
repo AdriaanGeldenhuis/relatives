@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 
 /// Core Location for sharing: the position stream, set per engine state, and one-off fresh fixes.
 /// Port of the location request parts of `TrackingService.kt` and `TrackingFix.kt`.
@@ -77,16 +78,18 @@ final class LocationProvider: NSObject {
     /// first fix up to 5 seconds old).
     private(set) var startedAt = Date.distantPast
     private var applied: Settings?
-    private var freshRequest: FreshRequest?
+    /// The one-off requests that are waiting, by number. Several can wait at once (a Wake, a
+    /// check-in, a zone probe): each gets its own answer, as Android's separate captures do.
+    private var freshRequests: [Int: FreshRequest] = [:]
 
     private struct FreshRequest {
         let since: Date
+        let precise: Bool
         let target: CLLocationAccuracy?
         let completion: (CLLocation?) -> Void
-        let generation: Int
         var best: CLLocation?
     }
-    private var freshGeneration = 0
+    private var freshNumber = 0
 
     override init() {
         super.init()
@@ -117,9 +120,9 @@ final class LocationProvider: NSObject {
         relaunch.startMonitoringVisits()
     }
 
+    /// Also when this process never started them: iOS remembers them from an earlier launch.
     func stopRelaunchServices() {
         serviceSession = nil
-        guard relaunchServicesRunning else { return }
         relaunchServicesRunning = false
         relaunch.stopMonitoringSignificantLocationChanges()
         relaunch.stopMonitoringVisits()
@@ -133,8 +136,13 @@ final class LocationProvider: NSObject {
         stream.desiredAccuracy = settings.accuracy
         stream.distanceFilter = settings.distanceFilter
         stream.activityType = settings.activity
-        if running && force { stream.stopUpdatingLocation() }
-        if !running || force { startedAt = Date() }
+        // With While Using access iOS keeps a stream that was started on screen running in the
+        // background, but does not start one there. A restart in the background would end sharing
+        // until the app is opened again, so the running stream is kept.
+        let restart = running && force
+            && (stream.authorizationStatus == .authorizedAlways || UIApplication.shared.applicationState != .background)
+        if restart { stream.stopUpdatingLocation() }
+        if !running || restart { startedAt = Date() }
         stream.startUpdatingLocation()
         running = true
     }
@@ -150,43 +158,57 @@ final class LocationProvider: NSObject {
     /// seen when `timeout` ends (Android `captureFreshFix`). Nil when none came.
     func freshFix(since: Date, timeout: TimeInterval, precise: Bool, target: CLLocationAccuracy?,
                   completion: @escaping (CLLocation?) -> Void) {
-        cancelFresh()
-        freshGeneration += 1
-        let generation = freshGeneration
-        freshRequest = FreshRequest(since: since, target: target, completion: completion, generation: generation)
-        oneOff.desiredAccuracy = precise ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+        freshNumber += 1
+        let number = freshNumber
+        freshRequests[number] = FreshRequest(since: since, precise: precise, target: target, completion: completion)
+        updateOneOff()
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            guard let self, let request = self.freshRequests[number] else { return }
+            self.finishFresh(number, with: request.best)
+        }
+    }
+
+    /// The one-off manager runs while a request waits, as precisely as any of them asked.
+    private func updateOneOff() {
+        guard !freshRequests.isEmpty else { return oneOff.stopUpdatingLocation() }
+        oneOff.desiredAccuracy = freshRequests.values.contains(where: \.precise)
+            ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
         oneOff.distanceFilter = kCLDistanceFilterNone
         oneOff.startUpdatingLocation()
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            guard let self, self.freshRequest?.generation == generation else { return }
-            self.finishFresh(with: self.freshRequest?.best)
-        }
     }
 
     private func cancelFresh() {
-        guard let request = freshRequest else { return }
-        freshRequest = nil
+        let waiting = freshRequests.keys.sorted().compactMap { freshRequests[$0] }
+        freshRequests = [:]
         oneOff.stopUpdatingLocation()
-        request.completion(nil)
+        waiting.forEach { $0.completion(nil) }
     }
 
-    private func finishFresh(with location: CLLocation?) {
-        guard let request = freshRequest else { return }
-        freshRequest = nil
-        oneOff.stopUpdatingLocation()
+    private func finishFresh(_ number: Int, with location: CLLocation?) {
+        guard let request = freshRequests.removeValue(forKey: number) else { return }
+        updateOneOff()
         request.completion(location)
     }
 
-    private func considerFresh(_ location: CLLocation) {
-        guard var request = freshRequest, Self.isFresh(location), location.timestamp >= request.since else { return }
-        if request.best == nil || location.horizontalAccuracy < request.best!.horizontalAccuracy {
-            request.best = location
+    /// Ends every waiting request with the best fix it has seen (the one-off manager failed).
+    private func finishAllFresh() {
+        for number in freshRequests.keys.sorted() {
+            finishFresh(number, with: freshRequests[number]?.best)
         }
-        freshRequest = request
-        if let target = request.target, location.horizontalAccuracy <= target {
-            finishFresh(with: location)
-        } else if request.target == nil {
-            finishFresh(with: location)
+    }
+
+    private func considerFresh(_ location: CLLocation) {
+        guard Self.isFresh(location) else { return }
+        for number in freshRequests.keys.sorted() {
+            guard var request = freshRequests[number], location.timestamp >= request.since else { continue }
+            if location.horizontalAccuracy < request.best?.horizontalAccuracy ?? .infinity {
+                request.best = location
+            }
+            freshRequests[number] = request
+            // Without a target the first fix answers; with one, the first fix that reaches it.
+            if location.horizontalAccuracy <= request.target ?? .infinity {
+                finishFresh(number, with: location)
+            }
         }
     }
 }
@@ -216,7 +238,7 @@ extension LocationProvider: CLLocationManagerDelegate {
         guard (error as? CLError)?.code != .locationUnknown else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, manager === self.oneOff else { return }
-            self.finishFresh(with: self.freshRequest?.best)
+            self.finishAllFresh()
         }
     }
 

@@ -23,19 +23,19 @@ final class PinnedSessionClient: NSObject, URLSessionTaskDelegate {
     }
 
     private let sessionStore: SessionStore
-    private lazy var session: URLSession = {
+    /// Made in `init`, not lazily: requests start from several tasks at once.
+    private var session: URLSession!
+
+    init(sessionStore: SessionStore) {
+        self.sessionStore = sessionStore
+        super.init()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-    }()
-
-    init(sessionStore: SessionStore) {
-        self.sessionStore = sessionStore
-        super.init()
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
     /// Sends one request to a site path such as `/tracking/api/batch.php`.

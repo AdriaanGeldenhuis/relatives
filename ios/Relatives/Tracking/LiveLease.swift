@@ -11,7 +11,7 @@ struct LeaseInfo: Equatable {
     let joinable: Bool
 
     static func isSessionId(_ value: String) -> Bool {
-        value.range(of: idPattern, options: .regularExpression) != nil
+        value.matchesFully(idPattern)
     }
 
     static func from(_ json: [String: Any]?) -> LeaseInfo? {

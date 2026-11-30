@@ -189,6 +189,19 @@ $newSession = $live->view($sender, $viewerA, true);
 check($newSession['session']['id'] !== $liveId, 'Reopening after expiry creates a new session');
 $db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
 check($live->active(1, 2) === null, 'Lease expires when all viewers disappear');
+// One installation id registered under both native device types (only a broken or hostile
+// client does this) must not stop the family's live sessions.
+$db->prepare("UPDATE fcm_tokens SET device_info = '{\"family_live\":true}' WHERE installation_id = ?")->execute([$deviceId]);
+$db->prepare("INSERT INTO fcm_tokens (user_id, token, device_type, installation_id, wake_capability, wake_session_hash, device_info)
+    VALUES (2, 'token-twin', 'ios', ?, 'silent_ready', ?, '{\"family_live\":true}')")->execute([$deviceId, $recipient->sessionHash()]);
+$twin = $live->view($sender, $viewerA, true);
+// The member's two phones are listed; the twin row adds a push target, not a third phone.
+check($twin['session'] !== null && count($twin['targets']) === 3
+    && (int) $db->query('SELECT COUNT(*) FROM tracking_live_phones WHERE family_id = 1')->fetchColumn() === 2,
+    'A twin registration is listed as one phone and the session still starts');
+$db->exec("DELETE FROM fcm_tokens WHERE token = 'token-twin'");
+$live->view($sender, $viewerA, false);
+$db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
 
 $db->beginTransaction();
 check($wake->acknowledge($otherSession, $id, $deviceId, 'received') === null, 'Session is bound to installation');

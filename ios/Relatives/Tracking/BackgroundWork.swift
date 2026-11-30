@@ -56,3 +56,22 @@ enum BackgroundWork {
         UIApplication.shared.backgroundRefreshStatus == .available
     }
 }
+
+/// Runs its action at most once, from any thread: for completion handlers iOS requires exactly
+/// once (a background push, a refresh task) when both the work and a deadline can reach them.
+final class RunOnce<Value> {
+    private let lock = NSLock()
+    private var action: ((Value) -> Void)?
+
+    init(_ action: @escaping (Value) -> Void) {
+        self.action = action
+    }
+
+    func callAsFunction(_ value: Value) {
+        lock.lock()
+        let pending = action
+        action = nil
+        lock.unlock()
+        pending?(value)
+    }
+}

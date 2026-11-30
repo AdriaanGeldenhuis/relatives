@@ -50,9 +50,12 @@ final class SubscriptionAPI {
         case notNow(String)
     }
 
+    /// The server's answer when Apple does not report an active subscription for the purchase.
+    static let notVerified = "purchase_not_verified"
+
     /// Refusals that are about the purchase itself, not about this moment or this sign-in.
     private static let permanentRefusals: Set<String> = [
-        "purchase_not_verified", "unsupported_product", "sandbox_purchase_not_allowed",
+        notVerified, "unsupported_product", "sandbox_purchase_not_allowed",
     ]
 
     private let client: PinnedSessionClient

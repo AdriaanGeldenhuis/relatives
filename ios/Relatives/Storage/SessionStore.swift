@@ -14,12 +14,28 @@ final class SessionStore {
     private let service = "za.co.relatives.app"
     private var cachedToken: String?
     private var tokenLoaded = false
+    private var cachedInstallationId: String?
+
+    private enum Stored {
+        case value(String)
+        case missing
+        /// The Keychain could not be read (locked since the restart, or an error): not an answer.
+        case unavailable
+    }
 
     /// The `RELATIVES_SESSION` cookie value copied from the web view, or nil when signed out.
     var sessionToken: String? {
         get {
             if !tokenLoaded {
-                cachedToken = read(.sessionToken)
+                switch read(.sessionToken) {
+                case .value(let token):
+                    cachedToken = token
+                case .missing:
+                    cachedToken = nil
+                case .unavailable:
+                    // Not remembered: the Keychain is asked again once it can be read.
+                    return nil
+                }
                 tokenLoaded = true
             }
             return cachedToken
@@ -42,10 +58,30 @@ final class SessionStore {
     /// Stable id of this installation (lowercase UUID). The server binds push tokens, Wake
     /// requests and live sessions to it.
     var installationId: String {
-        if let existing = read(.installationId) { return existing }
+        if let cachedInstallationId { return cachedInstallationId }
         let generated = UUID().uuidString.lowercased()
-        write(.installationId, generated)
-        return generated
+        switch read(.installationId) {
+        case .value(let existing):
+            cachedInstallationId = existing
+            return existing
+        case .missing:
+            write(.installationId, generated)
+            cachedInstallationId = generated
+            return generated
+        case .unavailable:
+            // Locked: a throwaway id for this call only. Nothing is stored, and nothing can be
+            // uploaded without the session, which is unreadable too.
+            return generated
+        }
+    }
+
+    /// True before the first unlock after a restart, when the Keychain cannot be read yet. iOS can
+    /// launch the app in the background in that state (a location event); the settings in user
+    /// defaults cannot be read then either, so nothing may be concluded from their absence.
+    var isLocked: Bool {
+        if case .unavailable = read(.installationId) { return true }
+        if case .unavailable = read(.sessionToken) { return true }
+        return false
     }
 
     // MARK: Keychain
@@ -58,14 +94,16 @@ final class SessionStore {
         ]
     }
 
-    private func read(_ item: Item) -> String? {
+    private func read(_ item: Item) -> Stored {
         var request = query(item)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess, let data = result as? Data,
+              let text = String(data: data, encoding: .utf8) else { return .unavailable }
+        return .value(text)
     }
 
     private func write(_ item: Item, _ value: String) {

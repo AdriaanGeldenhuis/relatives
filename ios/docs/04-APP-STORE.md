@@ -82,6 +82,9 @@ production. Create one key for both, or upload one of each to Firebase.
 - The plans page in the app (`admin/plans-public.php`) shows prices from the `plans` table. If the
   Apple prices differ, hide the price column for the iOS app or update the table, so the page and
   the purchase screen agree.
+- Do not set up offer codes, promoted in-app purchases or win-back offers for now. A purchase
+  started outside the app carries no family token, and the server refuses a first purchase without
+  one (it could not tell which family paid).
 - Leave Family Sharing off, and switch off the newer "multiseat" option (Apple's reference page
   says it is on by default). Access is tied to one Relatives family on the server; one purchase
   covers one family.
@@ -94,7 +97,8 @@ production. Create one key for both, or upload one of each to Firebase.
 - App → App Information → App Store Server Notifications → set the Production and the Sandbox URL
   to `https://www.relatives.co.za/api/subscription/app-store-notifications.php`, Version 2. (With
   no sandbox URL, Apple sends sandbox events to the production one.)
-- Use **Request a Test Notification** to check the endpoint.
+- Use **Request a Test Notification** to check the endpoint: it must answer 200. Nothing is stored
+  for a test, because it names no subscription.
 
 ---
 

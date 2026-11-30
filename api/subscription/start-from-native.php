@@ -44,6 +44,18 @@ if ($platform === 'apple_app_store' && (!in_array($productId, SubscriptionManage
 }
 session_write_close();
 
+// Each attempt asks the store up to twice. A family's owner gets 20 attempts in ten minutes, far
+// more than a purchase, a restore and their retries need. 429 tells the app to try again later.
+$attemptsKey = 'subscription:verify:' . $familyId;
+$attempts = $cache->get($attemptsKey);
+$attempts = is_array($attempts) && ($attempts['until'] ?? 0) > time() ? $attempts : ['count' => 0, 'until' => time() + 600];
+if ($attempts['count'] >= 20) {
+    header('Retry-After: ' . max(1, $attempts['until'] - time()));
+    Response::error('too_many_attempts', 429);
+}
+$attempts['count']++;
+$cache->set($attemptsKey, $attempts, max(1, $attempts['until'] - time()));
+
 try {
     $verifier = $platform === 'google_play' ? new GooglePlayVerifier() : new AppleAppStoreVerifier();
     $result = $verifier->verifySubscription($productId, $purchaseToken);
@@ -56,7 +68,7 @@ try {
 
     if ($platform === 'apple_app_store') {
         // Sandbox purchases (TestFlight, App Review) may activate only the listed test families.
-        if ($result['environment'] !== 'Production' && !in_array($familyId, AppleAppStoreVerifier::sandboxFamilies(), true)) {
+        if (!AppleAppStoreVerifier::allowedFor($familyId, $result)) {
             Response::error('sandbox_purchase_not_allowed', 403);
         }
         // One subscription keeps its original transaction id through renewals and plan changes,

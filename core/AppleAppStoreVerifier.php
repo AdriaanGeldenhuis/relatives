@@ -24,6 +24,11 @@ declare(strict_types=1);
 class AppleAppStoreVerifier {
     private const PRODUCTION = 'https://api.storekit.apple.com';
     private const SANDBOX = 'https://api.storekit-sandbox.apple.com';
+    /**
+     * Apple's "not found, try again" answers (account, app, original transaction) and its
+     * retryable internal error. They are temporary, so they must not end a purchase.
+     */
+    private const RETRYABLE_ERRORS = [4040002, 4040004, 4040006, 5000001];
     private const BUNDLE_ID = 'za.co.relatives.app';
 
     private string $bundleId;
@@ -68,6 +73,16 @@ class AppleAppStoreVerifier {
             }
         }
         return $ids;
+    }
+
+    /**
+     * Whether a verified purchase may give this family a plan: a production purchase always, a
+     * sandbox purchase only for the listed test families. Checked at activation and at every
+     * renewal, so a family taken off the list stops being renewed.
+     */
+    public static function allowedFor(int $familyId, array $result): bool {
+        return ($result['environment'] ?? null) === 'Production'
+            || in_array($familyId, self::sandboxFamilies(), true);
     }
 
     /**
@@ -201,20 +216,38 @@ class AppleAppStoreVerifier {
             $http = (int) curl_getinfo($request, CURLINFO_RESPONSE_CODE);
             curl_close($request);
             $data = is_string($response) ? json_decode($response, true) : null;
-            $data = is_array($data) ? $data : [];
-            if ($http === 200) {
+            $kind = self::answerKind($http, $data, $host === self::PRODUCTION && $base === null);
+            if ($kind === 'ok') {
                 return ['status' => 'ok', 'data' => $data, 'base' => $host];
             }
-            if ($http === 404 && $host === self::PRODUCTION && $base === null) {
+            if ($kind === 'sandbox') {
                 continue;
             }
-            if ($http === 0 || $http === 401 || $http === 429 || $http >= 500) {
+            if ($kind === 'unavailable') {
                 error_log("App Store Server API unavailable (HTTP $http)");
-                return ['status' => 'unavailable', 'data' => [], 'base' => $host];
             }
-            return ['status' => 'invalid', 'data' => [], 'base' => $host];
+            return ['status' => $kind, 'data' => [], 'base' => $host];
         }
         return ['status' => 'invalid', 'data' => [], 'base' => self::SANDBOX];
+    }
+
+    /**
+     * What one answer from Apple means: 'ok'; 'unavailable' (it says nothing about the purchase,
+     * ask again later); 'sandbox' (production does not know it, ask the sandbox); or 'invalid'.
+     * A 200 whose body was cut off or is not JSON, a throttled or failing Apple, a refused key and
+     * the errors Apple marks as worth retrying are all 'unavailable': none of them may end a
+     * purchase that was paid for.
+     */
+    public static function answerKind(int $http, mixed $data, bool $maySandbox): string {
+        if ($http === 200 && is_array($data)) {
+            return 'ok';
+        }
+        $code = is_array($data) ? (int) ($data['errorCode'] ?? 0) : 0;
+        if ($http === 200 || $http === 0 || $http === 401 || $http === 429 || $http >= 500
+            || in_array($code, self::RETRYABLE_ERRORS, true)) {
+            return 'unavailable';
+        }
+        return $http === 404 && $maySandbox ? 'sandbox' : 'invalid';
     }
 
     /** A short-lived ES256 token for the App Store Server API, signed with the In-App Purchase key. */

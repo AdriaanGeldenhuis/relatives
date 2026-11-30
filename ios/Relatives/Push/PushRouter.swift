@@ -40,12 +40,12 @@ struct PushPayload: Equatable {
     var isSilent: Bool { Self.silentTypes.contains(type) }
 
     static func isReceipt(_ value: String) -> Bool {
-        value.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil
+        value.matchesFully("^[a-f0-9]{32}$")
     }
 
     /// A chat message id the server accepts for "mark as read" (`[1-9][0-9]{0,18}`).
     static func isMessageId(_ value: String) -> Bool {
-        value.range(of: "^[1-9][0-9]{0,18}$", options: .regularExpression) != nil
+        value.matchesFully("^[1-9][0-9]{0,18}$")
     }
 }
 

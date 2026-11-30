@@ -34,3 +34,12 @@ enum AppEnvironment {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 }
+
+extension String {
+    /// True when the whole string matches `pattern` (Kotlin's `Regex.matches`). Plain
+    /// `range(of:options:)` is not enough for a check: `$` also matches just before a final line
+    /// break, so `"5\n"` would pass as digits.
+    func matchesFully(_ pattern: String) -> Bool {
+        range(of: pattern, options: .regularExpression) == startIndex..<endIndex
+    }
+}

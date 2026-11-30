@@ -31,7 +31,7 @@
 
     <h4>C. Location Data (Optional)</h4>
     <p>Relatives collects location for family location sharing after you enable sharing and grant location permission. On Android, this includes when the app is closed or not in use while sharing is active. If you grant background access, the app can recover sharing after Android stops it and respond to a family member’s refresh request.</p>
-    <p>On iPhone, location is collected while the app is closed or not in use only if you choose Always Allow; otherwise it is collected while you use the app. There is no permanent notification: iPhone shows its own location indicator while the app uses your location. With Always Allow, the app can resume sharing after iOS stops it and respond to a family member’s refresh request when iOS allows. The iPhone app also reads motion activity (walking, driving or still) on the device to decide how often to take a position; that activity is not stored by Relatives.</p>
+    <p>On iPhone, once you turn sharing on, it continues after you switch to another app or lock the phone, until you stop sharing or the app is closed. There is no permanent notification: iPhone itself shows when the app is using your location. If you choose Always Allow, sharing can also start again after the app has been closed, and the phone can respond to a family member’s refresh request when iOS allows. Without Always Allow, sharing starts again the next time you open the app. The iPhone app also reads motion activity (walking, driving or still) on the device to decide how often to take a position; that activity is not stored by Relatives.</p>
     <ul>
         <li>GPS coordinates</li>
         <li>Accuracy radius</li>
@@ -92,7 +92,7 @@
                 <li>Our email delivery provider receives the email address and message needed to deliver account emails, such as password resets.</li>
                 <li>OpenWeather receives the location or search term needed to return weather or place results.</li>
                 <li>Mapbox or OSRM receives the coordinates needed for directions.</li>
-                <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications.</li>
+                <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications. For the iPhone app it hands them to the Apple Push Notification service, which delivers them to the phone.</li>
                 <li>Google Play or the Apple App Store, for subscriptions and purchase verification</li>
                 <li>OpenAI when you use an AI feature, such as voice chat, to process the text or transcript you submit and the context needed for that response</li>
             </ul>

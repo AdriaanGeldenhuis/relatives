@@ -67,7 +67,7 @@ enum WebRoutes {
     /// The `message` id of a chat link, when it is a plain positive number.
     static func chatMessageId(in url: URL) -> String? {
         guard let value = queryValue("message", in: url),
-              value.range(of: "^[1-9][0-9]{0,18}$", options: .regularExpression) != nil else { return nil }
+              value.matchesFully("^[1-9][0-9]{0,18}$") else { return nil }
         return value
     }
 

@@ -75,6 +75,8 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler {
               let action = body["action"] as? String,
               let id = body["id"] as? Int else { return }
         if action == "clear" {
+            // Only the main frame's requests are kept, so only the main frame can end one.
+            guard message.frameInfo.isMainFrame else { return }
             requests[id] = nil
             updateLocationUpdates()
             return

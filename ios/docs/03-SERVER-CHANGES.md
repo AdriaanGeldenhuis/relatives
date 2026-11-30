@@ -335,6 +335,12 @@ overnight run; do not guess it now.
 
 ## Group D — Subscriptions
 
+**After the Phase 9 review** (`07-REVIEW.md`): a subscription bought again for another family
+moves to it; Apple's temporary answers are retried instead of ending a purchase; the notifications
+URL does no work for requests that name no held subscription, and at most one Apple call per
+subscription per 30 seconds; `start-from-native.php` allows 20 attempts per family per ten minutes;
+the hourly job is due after 50 minutes and follows a lapsed subscription for 65 days.
+
 **D1–D7 done in Phase 7**, except the `release-check.php` line, which is added once the migration
 has been applied on the live database (see `cron/SETUP.md`, "iPhone subscriptions"). The App
 Store flows were checked locally on MariaDB 10.11 with a throwaway signing key: ES256 tokens,
@@ -625,7 +631,9 @@ Group D
 - [ ] A renewal (sandbox renews every few minutes) moves `expires_at` forward on the same row
 - [ ] Cancelling in sandbox and letting it lapse sets the row to `expired` and the family follows
 - [ ] `POST` of garbage to `app-store-notifications.php` changes nothing and answers quickly
-- [ ] Apple's **Request a Test Notification** in App Store Connect is recorded once
+- [ ] Apple's **Request a Test Notification** in App Store Connect is answered 200 (a test names no subscription, so nothing is stored; see the access log)
+- [ ] `bash` loop of 30 forged POSTs to `app-store-notifications.php` leaves `app_store_notifications` empty
+- [ ] The same Apple Account buying again for another family moves the subscription row to that family
 - [ ] Google Play purchase, restore and reconcile still work on Android
 
 Group E

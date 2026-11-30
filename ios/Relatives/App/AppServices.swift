@@ -42,8 +42,10 @@ final class AppServices {
 
     private init() {
         // The Keychain outlives the app. After a reinstall the web view has no login, so a
-        // session copied by the earlier installation must not be used.
-        if !preferences.hasLaunchedBefore {
+        // session copied by the earlier installation must not be used. Before the first unlock
+        // after a restart neither the Keychain nor the settings can be read: that is not a first
+        // launch, and nothing is cleared or written.
+        if !sessionStore.isLocked && !preferences.hasLaunchedBefore {
             sessionStore.sessionToken = nil
             preferences.hasLaunchedBefore = true
         }

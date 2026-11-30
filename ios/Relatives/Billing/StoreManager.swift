@@ -176,8 +176,10 @@ final class StoreManager {
         // Another family's purchase on this Apple Account stays theirs. It is left unfinished, so
         // it is sent when their owner signs in here.
         if let owner = transaction.appAccountToken, owner != token { return nil }
-        let activation = await api.activate(familyId: account.familyId, productId: transaction.productID,
-                                            transactionId: transaction.id, cookie: cookie)
+        let answer = await api.activate(familyId: account.familyId, productId: transaction.productID,
+                                        transactionId: transaction.id, cookie: cookie)
+        let current = (transaction.expirationDate ?? .distantPast) > Date()
+        let activation = Self.settle(answer, stillCurrent: current)
         switch activation {
         case .active, .rejected:
             await transaction.finish()
@@ -197,6 +199,17 @@ final class StoreManager {
     }
 
     // MARK: Rules
+
+    /// The server's answer, corrected by what StoreKit says about the transaction on this phone.
+    /// "Not verified" normally means the subscription has lapsed. When StoreKit says the period is
+    /// still running, Apple's servers and the phone disagree for the moment, and a purchase that
+    /// was just paid must not be finished and forgotten: it is kept and sent again.
+    static func settle(_ answer: SubscriptionAPI.Activation, stillCurrent: Bool) -> SubscriptionAPI.Activation {
+        if stillCurrent, case .rejected(let reason) = answer, reason == SubscriptionAPI.notVerified {
+            return .notNow(reason)
+        }
+        return answer
+    }
 
     static func purchaseOutcome(_ activation: SubscriptionAPI.Activation?) -> PurchaseOutcome {
         switch activation {

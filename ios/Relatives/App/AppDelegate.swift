@@ -20,6 +20,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        AppServices.shared.tracking.phoneUnlocked()
+    }
+
     func applicationWillTerminate(_ application: UIApplication) {
         AppServices.shared.tracking.appWillTerminate()
     }

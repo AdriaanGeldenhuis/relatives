@@ -77,7 +77,7 @@ final class PermissionGate: NSObject {
         guard !hasAlwaysLocation, presenter.viewIfLoaded?.window != nil else { return finishTracking(true) }
         let explanation = UIAlertController(
             title: String(localized: "Keep family location sharing available"),
-            message: String(localized: "If you choose Always Allow, Relatives can keep sharing and answer a family member’s refresh request while the app is closed. Without it, your location is shared while you use the app."),
+            message: String(localized: "If you choose Always Allow, Relatives can keep sharing and answer a family member’s refresh request after the app has been closed. Without it, sharing stops when the app is closed and starts again when you open it."),
             preferredStyle: .alert)
         explanation.addAction(UIAlertAction(title: String(localized: "Share while using the app"), style: .cancel) { [weak self] _ in
             self?.finishTracking(true)

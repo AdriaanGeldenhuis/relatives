@@ -62,7 +62,7 @@ final class SessionCookieSync: NSObject {
                 && (cookie.expiresDate.map { $0 > now } ?? true)
         }
         guard let value = cookie?.value,
-              value.range(of: AppEnvironment.sessionCookiePattern, options: .regularExpression) != nil else { return nil }
+              value.matchesFully(AppEnvironment.sessionCookiePattern) else { return nil }
         return value
     }
 

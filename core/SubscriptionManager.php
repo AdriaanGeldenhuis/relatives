@@ -210,16 +210,30 @@ class SubscriptionManager {
         try {
             $this->db->beginTransaction();
             $find = $this->db->prepare('
-                SELECT id, family_id, plan_id FROM subscriptions
+                SELECT id, family_id, plan_id, expires_at FROM subscriptions
                 WHERE provider = ? AND BINARY store_purchase_token = ?
                 FOR UPDATE
             ');
             $find->execute([$provider, $purchaseToken]);
             $existing = $find->fetchAll();
-            foreach ($existing as $record) {
-                if ((int) $record['family_id'] !== $familyId) {
+            foreach ($existing as $index => $record) {
+                if ((int) $record['family_id'] === $familyId) {
+                    continue;
+                }
+                // An Apple Account keeps one original transaction id for a subscription group,
+                // also after it lapses and is bought again. When Apple's newest transaction was
+                // bought for this family (its appAccountToken), the subscription moves here and
+                // the family that held it before loses it: one purchase, one family.
+                $account = $verificationResult['account_token'] ?? null;
+                if ($provider !== 'apple_app_store' || count($existing) !== 1 || !is_string($account)
+                    || !hash_equals(AppleAppStoreVerifier::familyAccountToken($familyId), $account)) {
                     throw new DomainException('Purchase is linked to another family.');
                 }
+                $this->db->prepare('UPDATE subscriptions SET family_id = ? WHERE id = ?')
+                    ->execute([$familyId, $record['id']]);
+                $this->familyLostSubscription((int) $record['family_id'], $provider,
+                    $record['plan_id'] === null ? null : (int) $record['plan_id'], $record['expires_at']);
+                $existing[$index]['family_id'] = $familyId;
             }
 
             if ($provider === 'google_play') {
@@ -317,27 +331,8 @@ class SubscriptionManager {
             ");
             $update->execute([$verifiedExpiry, $verifiedExpiry, $subscriptionId]);
 
-            $active = $this->db->prepare("
-                SELECT plan_id, provider, expires_at FROM subscriptions
-                WHERE family_id = ? AND status = 'active' AND expires_at > NOW()
-                    AND provider IN ('google_play', 'apple_app_store')
-                ORDER BY expires_at DESC LIMIT 1
-            ");
-            $active->execute([$previous['family_id']]);
-            $replacement = $active->fetch();
-            $family = $this->db->prepare("
-                UPDATE families SET current_plan_id = ?, billing_platform = ?,
-                    subscription_status = ?, subscription_expires_at = ?
-                WHERE id = ? AND billing_platform = ?
-                    AND current_plan_id <=> ? AND subscription_expires_at <=> ?
-            ");
-            $family->execute([
-                $replacement['plan_id'] ?? null,
-                $replacement['provider'] ?? 'none',
-                $replacement ? 'active' : 'expired',
-                $replacement['expires_at'] ?? null,
-                $previous['family_id'], $provider, $previous['plan_id'], $previous['expires_at'],
-            ]);
+            $this->familyLostSubscription((int) $previous['family_id'], $provider,
+                $previous['plan_id'] === null ? null : (int) $previous['plan_id'], $previous['expires_at']);
             $this->db->commit();
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) {
@@ -345,6 +340,35 @@ class SubscriptionManager {
             }
             throw $error;
         }
+    }
+
+    /**
+     * A family's store subscription ended or moved to another family. If the family record still
+     * shows that subscription, it falls back to the family's other active store subscription, or
+     * to expired. Call inside the transaction that changed the subscription row.
+     */
+    private function familyLostSubscription(int $familyId, string $provider, ?int $planId, ?string $expiresAt): void {
+        $active = $this->db->prepare("
+            SELECT plan_id, provider, expires_at FROM subscriptions
+            WHERE family_id = ? AND status = 'active' AND expires_at > NOW()
+                AND provider IN ('google_play', 'apple_app_store')
+            ORDER BY expires_at DESC LIMIT 1
+        ");
+        $active->execute([$familyId]);
+        $replacement = $active->fetch();
+        $family = $this->db->prepare("
+            UPDATE families SET current_plan_id = ?, billing_platform = ?,
+                subscription_status = ?, subscription_expires_at = ?
+            WHERE id = ? AND billing_platform = ?
+                AND current_plan_id <=> ? AND subscription_expires_at <=> ?
+        ");
+        $family->execute([
+            $replacement['plan_id'] ?? null,
+            $replacement['provider'] ?? 'none',
+            $replacement ? 'active' : 'expired',
+            $replacement['expires_at'] ?? null,
+            $familyId, $provider, $planId, $expiresAt,
+        ]);
     }
 
 }

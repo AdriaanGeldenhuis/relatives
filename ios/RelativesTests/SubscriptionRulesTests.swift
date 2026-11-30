@@ -70,8 +70,23 @@ final class SubscriptionRulesTests: XCTestCase {
                        .notNow("family_owner_required"))
         XCTAssertEqual(SubscriptionAPI.activation(status: 403, json: ["error": "wrong_family"]), .notNow("wrong_family"))
         XCTAssertEqual(SubscriptionAPI.activation(status: 429, json: nil), .notNow("http_429"))
+        XCTAssertEqual(SubscriptionAPI.activation(status: 429, json: ["error": "too_many_attempts"]),
+                       .notNow("too_many_attempts"))
         // A 200 that is not a success is not taken as one.
         XCTAssertEqual(SubscriptionAPI.activation(status: 200, json: ["ok": false]), .notNow("http_200"))
+    }
+
+    func testAPurchaseStoreKitStillCountsAsCurrentIsNeverFinishedAsLapsed() {
+        let lapsed = SubscriptionAPI.Activation.rejected(SubscriptionAPI.notVerified)
+        // Expired on the phone too: finished.
+        XCTAssertEqual(StoreManager.settle(lapsed, stillCurrent: false), lapsed)
+        // Paid and running on the phone, unknown to Apple's servers for the moment: kept.
+        XCTAssertEqual(StoreManager.settle(lapsed, stillCurrent: true), .notNow(SubscriptionAPI.notVerified))
+        // Other answers are not changed.
+        XCTAssertEqual(StoreManager.settle(.active, stillCurrent: true), .active)
+        XCTAssertEqual(StoreManager.settle(.rejected("sandbox_purchase_not_allowed"), stillCurrent: true),
+                       .rejected("sandbox_purchase_not_allowed"))
+        XCTAssertEqual(StoreManager.settle(.notNow("too_many_attempts"), stillCurrent: false), .notNow("too_many_attempts"))
     }
 
     func testOutcomesShownAfterAPurchase() {

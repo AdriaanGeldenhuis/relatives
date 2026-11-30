@@ -85,11 +85,16 @@ final class DownloadCoordinator: NSObject {
             return
         }
         var top = presenter
-        while let presented = top.presentedViewController { top = presented }
+        while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
         let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
         picker.delegate = self
         exporting = true
         top.present(picker, animated: true)
+        // UIKit silently drops a presentation it cannot make, and no delegate call follows. Without
+        // this the export would never end and later downloads would be refused.
+        DispatchQueue.main.async { [weak self, weak picker] in
+            if picker?.presentingViewController == nil { self?.finish(saved: false) }
+        }
     }
 }
 

@@ -103,11 +103,16 @@ final class PushManager: NSObject {
         log.info("Received \(push.type, privacy: .public)")
         switch push.type {
         case "wake_tracking":
-            // The capture takes up to 25 seconds; the completion waits for it.
-            tracking.receiveWakePush(userInfo) { completion(.newData) }
+            // The completion waits for the capture, but never past 25 seconds: iOS allows about
+            // 30, and acknowledging, a slow fix and the upload can add up to more. The capture
+            // then finishes for as long as iOS keeps the app running.
+            let finish = RunOnce<UIBackgroundFetchResult>(completion)
+            tracking.receiveWakePush(userInfo) { finish(.newData) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { finish(.newData) }
         case "family_live_start":
-            tracking.receiveLivePush(userInfo)
-            // The first live check-ins go out while iOS keeps the app running.
+            // The first live check-ins go out while iOS keeps the app running. A push that was
+            // not for this phone holds no background time.
+            guard tracking.receiveLivePush(userInfo) else { return completion(.noData) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { completion(.newData) }
         default:
             completion(.noData)

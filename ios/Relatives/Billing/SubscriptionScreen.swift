@@ -164,7 +164,7 @@ final class SubscriptionModel: ObservableObject {
             return String(localized: "Test purchases cannot activate a family plan.")
         case "revoked":
             return String(localized: "This purchase was refunded or revoked.")
-        case "purchase_not_verified":
+        case SubscriptionAPI.notVerified:
             return String(localized: "This subscription is no longer active.")
         default:
             return String(localized: "This App Store purchase cannot be used for your family.")

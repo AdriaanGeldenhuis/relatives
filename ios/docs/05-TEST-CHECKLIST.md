@@ -232,6 +232,29 @@ With Apple's sandbox (device, test family listed in `APPLE_SANDBOX_FAMILY_IDS`)
 - [ ] Pages in the app show no "Android" or "Google Play": family map setup, weather location errors, tracking settings ("This phone"), zones, Help, Your subscription and Subscription & Billing for a family on Google Play, account deletion, Privacy & Security permission help
 - [ ] Share a game score card and choose Save Image: the photo permission prompt appears and the image is saved
 
+## Phase 9 — After the review
+
+Each line checks a change from the review (`07-REVIEW.md`). Use a TestFlight build.
+
+Sharing
+- [ ] Restart the phone and do not open Relatives. Unlock it, then drive or walk a few hundred metres: the family map shows the phone moving again (Always)
+- [ ] While Using: start sharing, switch to another app: the blue indicator shows and positions keep arriving. Swipe the app away: positions stop. Open it: sharing resumes without a new disclosure
+- [ ] While Using, app swiped away: a family member's **Wake** shows "Open the app on this phone" on their map, not "no position"
+- [ ] An admin sets Family Tracking to Off, then back to Normal. On each iPhone, opening the app (any page) resumes sharing; the map never stays on "Family tracking is off"
+- [ ] With zones set up: end the app, cross a zone edge: the arrival or departure alert still arrives
+- [ ] Wake a still iPhone three times a minute apart: each is answered with a position
+- [ ] During a live session with one iPhone, the server log shows about one upload per sample from it, not two
+
+Subscriptions (sandbox)
+- [ ] Buy a plan for family A. Let it lapse (or cancel and wait). Sign in as the owner of family B with the same Apple Account and buy: family B becomes active and family A does not
+- [ ] Turn on aeroplane mode right after confirming a purchase, then reopen the app online: the plan activates and is not lost
+- [ ] Tapping **Restore Purchases** 25 times in a row never ends a paid purchase; after "try again later" the plan still activates
+
+Shell
+- [ ] Sign in, force-quit, reopen: still signed in and sharing still on (the session copy works with App-Bound Domains)
+- [ ] Save a chat photo and a document from the app; start a second download while the first export sheet is closing: the second still works
+- [ ] A link ending in a line break (`/messages/?message=5%0A`) opens the chat page normally
+
 ## Battery (three matched runs per phone, as for Android)
 
 - [ ] Eight still hours, sharing on vs off: at most about 1 percentage point more

@@ -21,10 +21,11 @@ if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
 $teamId = '';
 $envFile = __DIR__ . '/../.env';
 if (is_readable($envFile)) {
+    // Read as core/bootstrap.php reads it: spaces around "=" and quotes are allowed.
     foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-        $line = trim($line);
-        if (str_starts_with($line, 'APPLE_TEAM_ID=')) {
-            $teamId = trim(substr($line, strlen('APPLE_TEAM_ID=')), " \t\"'");
+        $parts = explode('=', $line, 2);
+        if (count($parts) === 2 && trim($parts[0]) === 'APPLE_TEAM_ID') {
+            $teamId = trim(trim($parts[1]), "\"'");
         }
     }
 }

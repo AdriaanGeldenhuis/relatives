@@ -65,7 +65,7 @@ enum BridgeRoute {
         let prefix = "messages_read:"
         guard command.hasPrefix(prefix), command.count <= 2014 else { return nil }
         let ids = command.dropFirst(prefix.count).split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-        guard ids.count <= 100, ids.allSatisfy({ $0.range(of: "^[1-9][0-9]{0,18}$", options: .regularExpression) != nil }) else {
+        guard ids.count <= 100, ids.allSatisfy({ $0.matchesFully("^[1-9][0-9]{0,18}$") }) else {
             return nil
         }
         return Set(ids)

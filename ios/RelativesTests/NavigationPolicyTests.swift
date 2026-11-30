@@ -103,6 +103,18 @@ final class NavigationPolicyTests: XCTestCase {
         XCTAssertEqual(WebRoutes.resolveActionURL("javascript:alert(1)"), AppEnvironment.site)
     }
 
+    func testChecksMatchTheWholeValue() throws {
+        // `$` alone also matches before a final line break; a checked value must not carry one.
+        XCTAssertTrue("12".matchesFully("^[1-9][0-9]{0,18}$"))
+        XCTAssertFalse("12\n".matchesFully("^[1-9][0-9]{0,18}$"))
+        XCTAssertFalse("12\r\n".matchesFully("^[1-9][0-9]{0,18}$"))
+        XCTAssertFalse("12\u{2028}".matchesFully("^[1-9][0-9]{0,18}$"))
+        XCTAssertFalse("".matchesFully("^[1-9][0-9]{0,18}$"))
+        XCTAssertFalse("x12".matchesFully("[0-9]+"))
+        let link = try XCTUnwrap(URL(string: "https://www.relatives.co.za/messages/?message=5%0A"))
+        XCTAssertNil(WebRoutes.chatMessageId(in: link))
+    }
+
     func testChatMessageIdsAreDigitsOnly() {
         XCTAssertEqual(WebRoutes.chatMessageId(in: url("https://www.relatives.co.za/messages/?message=42")), "42")
         XCTAssertNil(WebRoutes.chatMessageId(in: url("https://www.relatives.co.za/messages/?message=0")))

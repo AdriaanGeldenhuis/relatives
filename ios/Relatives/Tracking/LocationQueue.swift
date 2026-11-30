@@ -36,17 +36,24 @@ final class LocationQueue {
 
     private let queue = DispatchQueue(label: "za.co.relatives.app.location-queue")
     private var db: OpaquePointer?
+    private let file: String
 
     /// - Parameter path: nil for the app's own file; tests pass `":memory:"`.
     init(path: String? = nil) {
-        let file = path ?? Self.defaultPath()
-        queue.sync {
-            guard sqlite3_open_v2(file, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
-                sqlite3_close(db)
-                db = nil
-                return
-            }
-            exec("""
+        file = path ?? Self.defaultPath()
+        queue.sync { open() }
+    }
+
+    /// Opens the file and creates the table. It fails before the first unlock after a restart,
+    /// when iOS has launched the app in the background and the file cannot be read yet; every
+    /// later call tries again. Call on `queue`.
+    private func open() {
+        guard sqlite3_open_v2(file, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            db = nil
+            return
+        }
+        let created = sqlite3_exec(db, """
                 CREATE TABLE IF NOT EXISTS queued_locations (
                     client_event_id TEXT PRIMARY KEY NOT NULL,
                     lat REAL NOT NULL, lng REAL NOT NULL,
@@ -55,7 +62,10 @@ final class LocationQueue {
                     timestamp INTEGER NOT NULL, retry_count INTEGER NOT NULL DEFAULT 0,
                     sent INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0,
                     wake_request_id TEXT, wake_deadline_ms INTEGER, consent_scope TEXT)
-                """)
+                """, nil, nil, nil)
+        if created != SQLITE_OK {
+            sqlite3_close(db)
+            db = nil
         }
     }
 
@@ -218,6 +228,7 @@ final class LocationQueue {
     /// Call on `queue`.
     @discardableResult
     private func query(_ sql: String, _ values: [Value], row: (OpaquePointer) -> Void) -> Bool {
+        if db == nil { open() }
         guard let db else { return false }
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return false }
@@ -241,10 +252,6 @@ final class LocationQueue {
             result = sqlite3_step(statement)
         }
         return result == SQLITE_DONE
-    }
-
-    private func exec(_ sql: String) {
-        sqlite3_exec(db, sql, nil, nil, nil)
     }
 
     /// SQLite copies bound text at once.

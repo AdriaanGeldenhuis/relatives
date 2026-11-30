@@ -436,7 +436,7 @@ The engine reports `approximate` and keeps sharing what it gets.
 | Suspended or ended by iOS, *Always* granted | iOS relaunches the app in the background for a significant location change, a visit, or a monitored zone. The engine restarts its session from there. A silent push may also wake it, within Apple's ration |
 | Ended, *While Using* only | Nothing until the user opens the app. Starting location from the background fails with this access level |
 | Swiped away by the user | No silent pushes until the app is opened or the phone restarts. Location relaunch has so far still applied with *Always*, but Apple does not document it |
-| After a restart | Nothing before the first unlock |
+| After a restart | Nothing before the first unlock. iOS can still launch the app then (a location event): the Keychain, the settings and the queue file cannot be read, so the app clears, writes and concludes nothing, and tries again when the phone is unlocked (`applicationProtectedDataDidBecomeAvailable`) |
 | Background App Refresh off, or Low Power Mode | No silent pushes and no refresh tasks. Location relaunch may also stop. `tracking_health` reports this so the settings page can say so |
 
 At every launch, on screen or not, `AppDelegate` creates `LocationProvider` first, which re-creates

@@ -15,7 +15,7 @@
     "Could not verify purchase. Try Restore Purchases.": {},
     "Current plan": {},
     "Family tracking is live": {},
-    "If you choose Always Allow, Relatives can keep sharing and answer a family member’s refresh request while the app is closed. Without it, your location is shared while you use the app.": {},
+    "If you choose Always Allow, Relatives can keep sharing and answer a family member’s refresh request after the app has been closed. Without it, sharing stops when the app is closed and starts again when you open it.": {},
     "Keep family location sharing available": {},
     "Licence Agreement": {},
     "Loading plans…": {},

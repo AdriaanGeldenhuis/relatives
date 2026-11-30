@@ -41,6 +41,15 @@ final class TrackingClockTests: XCTestCase {
         XCTAssertEqual(clock.epochAt(1_700), 1_002_000)
     }
 
+    func testOnIPhoneLiveFixesAreKeptASampleApart() {
+        // Core Location delivers about one fix a second; the server asked for one per sample.
+        XCTAssertTrue(TrackingMotion.liveSampleGate(lastQueuedMs: nil, fixMs: 1_000, sampleMs: 5_000))
+        XCTAssertFalse(TrackingMotion.liveSampleGate(lastQueuedMs: 10_000, fixMs: 13_000, sampleMs: 5_000))
+        XCTAssertFalse(TrackingMotion.liveSampleGate(lastQueuedMs: 10_000, fixMs: 14_499, sampleMs: 5_000))
+        XCTAssertTrue(TrackingMotion.liveSampleGate(lastQueuedMs: 10_000, fixMs: 14_500, sampleMs: 5_000))
+        XCTAssertTrue(TrackingMotion.liveSampleGate(lastQueuedMs: 10_000, fixMs: 15_000, sampleMs: 5_000))
+    }
+
     func testLiveFixesAreKeptAboutHalfASampleApart() {
         let second: Int64 = 1_000
         XCTAssertTrue(TrackingMotion.liveGate(lastQueuedMs: nil, fixMs: 5 * second, sampleMs: 5_000))

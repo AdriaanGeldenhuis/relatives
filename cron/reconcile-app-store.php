@@ -4,7 +4,10 @@ declare(strict_types=1);
 /**
  * Hourly safety net for iPhone subscriptions, beside App Store Server Notifications: asks Apple
  * for the current state of each recent App Store subscription and renews or expires it.
- * The App Store twin of reconcile-google-play.php.
+ * The App Store twin of reconcile-google-play.php, with two differences: a subscription is due
+ * again after 50 minutes, so a job that runs every hour really checks each one every hour, and
+ * lapsed subscriptions are followed for 65 days, because Apple keeps retrying a failed payment
+ * for up to 60.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -38,8 +41,8 @@ try {
         FROM subscriptions
         WHERE id > ? AND provider = 'apple_app_store' AND status IN ('active', 'paused', 'expired')
             AND store_purchase_token IS NOT NULL
-            AND expires_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-            AND (last_verified_at IS NULL OR last_verified_at < DATE_SUB(NOW(), INTERVAL 1 HOUR))
+            AND expires_at >= DATE_SUB(NOW(), INTERVAL 65 DAY)
+            AND (last_verified_at IS NULL OR last_verified_at < DATE_SUB(NOW(), INTERVAL 50 MINUTE))
         ORDER BY id LIMIT 50
     ");
     do {
@@ -57,11 +60,13 @@ try {
                     $failed++;
                     continue;
                 }
-                if ($result['status'] === 'active') {
-                    $manager->activateSubscription((int) $subscription['family_id'], 'apple_app_store',
-                        $result['product_id'], $original, $result);
+                $familyId = (int) $subscription['family_id'];
+                if ($result['status'] === 'active' && AppleAppStoreVerifier::allowedFor($familyId, $result)) {
+                    $manager->activateSubscription($familyId, 'apple_app_store', $result['product_id'], $original, $result);
                 } else {
-                    $manager->expireStoreSubscription($cursor, 'apple_app_store', $result['expiry_time']);
+                    // Lapsed, refunded, or a sandbox subscription of a family no longer on the test list.
+                    $manager->expireStoreSubscription($cursor, 'apple_app_store',
+                        $result['status'] === 'active' ? date('Y-m-d H:i:s') : $result['expiry_time']);
                 }
                 $checked++;
             } catch (DomainException $error) {

@@ -74,7 +74,7 @@ enum FamilyBoundaryMonitor {
 
     /// One zone from the server; nil when it is malformed (Android `parseRegion`).
     static func parseRegion(_ row: [String: Any]) -> Region? {
-        guard let id = row.text("id"), id.range(of: "^[fp][1-9][0-9]{0,19}$", options: .regularExpression) != nil else {
+        guard let id = row.text("id"), id.matchesFully("^[fp][1-9][0-9]{0,19}$") else {
             return nil
         }
         if let lat = row.decimal("lat"), let lng = row.decimal("lng"), let radius = row.decimal("radius_m") {

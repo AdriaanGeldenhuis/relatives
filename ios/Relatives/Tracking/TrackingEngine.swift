@@ -93,6 +93,10 @@ final class TrackingEngine {
     private var checkInRefusedAt: Int64 = 0
     private var checkInRunning = false
     private var regions: [FamilyBoundaryMonitor.Region] = []
+    /// True once the server has listed the family's zones in this process. Until then the zones
+    /// registered with the system by an earlier launch are left alone: at a relaunch for a
+    /// crossing, the list in memory is still empty.
+    private var regionsKnown = false
     private var nextRegionSync: Int64 = 0
     /// Where the system's zones were last chosen, and how far the farthest chosen edge was.
     private var zonesChosenAt: CLLocation?
@@ -218,9 +222,30 @@ final class TrackingEngine {
     }
 
     /// Resumes sharing that is switched on (launch, return to the app, permission granted again).
+    /// With While Using access iOS delivers no positions to an app it started in the background,
+    /// so sharing then waits until the app is opened: the phone reads as paused, and a Wake or a
+    /// live start is answered `open_required` instead of joining without a position.
     func restoreIfEnabled() {
-        guard !started, consent != nil, permissions.hasForegroundLocation else { return }
+        guard !started, consent != nil, permissions.hasForegroundLocation,
+              permissions.hasAlwaysLocation || UIApplication.shared.applicationState != .background else { return }
         startEngine()
+    }
+
+    /// The phone was unlocked. After a restart this is the first moment the session and the
+    /// settings can be read, when iOS launched the app in the background before that.
+    func phoneUnlocked() {
+        guard storedPolicy.canCollect else { return }
+        restoreIfEnabled()
+    }
+
+    /// The app came to the foreground (Android `MainActivity.onResume`): sharing that is switched
+    /// on but not running starts again, and a running engine re-checks the family live session.
+    func appOpened() {
+        if started {
+            joinFamilyLive()
+        } else {
+            restoreIfEnabled()
+        }
     }
 
     /// Withdraws consent and discards the fixes queued under it (Android `stop`).
@@ -231,10 +256,13 @@ final class TrackingEngine {
         preferences.clearTrackingState()
         if let previous { queue.deleteScope(previous) }
         shutdown()
+        // Also when this process never started them: iOS keeps them from an earlier launch.
+        provider.stopRelaunchServices()
         zones.removeAll()
         BackgroundWork.cancelRefresh()
         clearPausedNotice()
         regions = []
+        regionsKnown = false
         zonesChosenAt = nil
         lastGood = nil
         serverAcceptsCheckIn = false
@@ -265,18 +293,30 @@ final class TrackingEngine {
             await self.checkInIfDue(consent)
             await self.drain()
         }
-        task.expirationHandler = { work.cancel() }
+        // iOS allows a refresh about 30 seconds. At expiry the task is reported finished at once;
+        // the work is cancelled and whatever is still waiting (a fix, a reply) ends by itself.
+        let finish = RunOnce<Bool> { success in task.setTaskCompleted(success: success) }
+        task.expirationHandler = {
+            work.cancel()
+            finish(false)
+        }
         Task { @MainActor in
             await work.value
-            task.setTaskCompleted(success: true)
+            finish(true)
         }
     }
 
-    /// Re-reads the server policy (`session_status.php`), then calls back.
+    /// Re-reads the server policy (`session_status.php`), then calls back. When the family's
+    /// tracking was switched back on meanwhile, sharing that is on resumes (Android
+    /// `refreshVisibleTrackingPolicy`).
     func refreshPolicy(_ completion: @escaping () -> Void) {
         guard let cookie = sessionStore.sessionToken else { return completion() }
         Task { @MainActor [weak self] in
             await self?.refreshServerPolicy(cookie: cookie)
+            if let self, self.sessionStore.sessionToken == cookie, self.storedPolicy.canCollect,
+               UIApplication.shared.applicationState == .active {
+                self.restoreIfEnabled()
+            }
             completion()
         }
     }
@@ -646,7 +686,7 @@ final class TrackingEngine {
         let interval = currentMode == .moving || now < boundaryUntil ? intervalFor(currentMode) : Int64(policy.idleSeconds) * 1000
         let due: Bool
         if lease.active {
-            due = TrackingMotion.liveGate(lastQueuedMs: lastQueuedFixMs, fixMs: fixMs, sampleMs: lease.sampleMs)
+            due = TrackingMotion.liveSampleGate(lastQueuedMs: lastQueuedFixMs, fixMs: fixMs, sampleMs: lease.sampleMs)
         } else if !reachability.isOnline, let lastQueued = lastQueuedFixMs, fixMs - lastQueued < Self.offlineSpacingMs {
             due = false
         } else {
@@ -670,7 +710,11 @@ final class TrackingEngine {
                 guard let self else { return }
                 // Contact without moving the pin; when the server cannot record it, the fix goes instead.
                 let recorded = await self.sendCheckIn(consent)
-                if !recorded { self.enqueue(location, now: Self.now(), urgent: urgent) }
+                // Only under the consent the fix was taken with: sharing may have been stopped
+                // and switched on again while the check-in was on its way.
+                if !recorded, self.consent?.scope == consent.scope {
+                    self.enqueue(location, now: Self.now(), urgent: urgent)
+                }
             }
         } else {
             enqueue(location, now: now, urgent: urgent)
@@ -782,6 +826,7 @@ final class TrackingEngine {
         }
         guard reply.success, let rows = reply.data?["regions"] as? [Any] else { return }
         regions = FamilyBoundaryMonitor.parseRegions(rows)
+        regionsKnown = true
         nextRegionSync = now + Self.regionSyncMs
         updateSystemZones()
     }
@@ -794,6 +839,7 @@ final class TrackingEngine {
             if preferences.zoneSignature != nil || zones.anchorSet { zones.removeAll() }
             return
         }
+        guard regionsKnown else { return }
         let at = location ?? lastLocation
         let chosen = FamilyBoundaryMonitor.systemZones(regions, lat: at?.coordinate.latitude, lng: at?.coordinate.longitude)
         zones.setZones(chosen, scope: consent.scope,
@@ -1023,6 +1069,7 @@ final class TrackingEngine {
         if !current.canCollect && started {
             if let consent { queue.deleteScope(consent.scope) }
             regions = []
+            regionsKnown = false
             zones.removeAll()
             shutdown()
         } else if sampling {
@@ -1248,6 +1295,7 @@ extension TrackingEngine {
                         if unsent > Self.liveBatch, let current = lease.id, lastAccepted - lastBacklog >= Self.liveBacklogEveryMs {
                             lastBacklog = lastAccepted
                             _ = await uploader.upload(consent, mode: .all(limit: Self.liveBatch), liveSessionId: current, timeout: 15)
+                            if Task.isCancelled { return }
                         }
                     } else if outcome.result != .blocked {
                         backoffMs = 1_000 << Int64(min(failures, 3))
@@ -1280,6 +1328,8 @@ extension TrackingEngine {
             return
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            // A loop that was replaced must not strand another loop's waiter.
+            liveWaiter?.resume()
             liveWaiter = continuation
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) { [weak self] in
                 guard let self, let waiter = self.liveWaiter else { return }
@@ -1303,19 +1353,22 @@ extension TrackingEngine {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.liveNoticeId])
     }
 
-    /// A `family_live_start` push (`RelativesFirebaseService.handleFamilyLive`).
-    func receiveLivePush(_ userInfo: [AnyHashable: Any]) {
+    /// A `family_live_start` push (`RelativesFirebaseService.handleFamilyLive`). False when the
+    /// push was not for this phone, so nothing was started.
+    @discardableResult
+    func receiveLivePush(_ userInfo: [AnyHashable: Any]) -> Bool {
         guard let session = FamilyWake.liveSession(inPush: userInfo, installationId: sessionStore.installationId),
-              consent != nil, wakeCapability == "silent_ready" else { return }
+              consent != nil, wakeCapability == "silent_ready" else { return false }
         let running = started
         let starting = joinFamilyLive(sessionId: session.id)
-        if starting && running { return }
+        if starting && running { return true }
         if !starting {
             sendWakeReceipt(id: session.id, state: "open_required",
                             expiresAtMs: max(session.expiresAtMs, clock.now() + 60_000), live: true)
         }
         // After a cold start the notice goes once the server confirms the phone.
         showLiveNotice()
+        return true
     }
 }
 

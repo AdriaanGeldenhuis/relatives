@@ -16,7 +16,7 @@ struct FamilyWake: Equatable {
 
     /// A request or session id (Android accepts either case for Wake ids).
     static func isId(_ value: String) -> Bool {
-        value.range(of: "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$", options: .regularExpression) != nil
+        value.matchesFully("^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$")
     }
 
     /// The request in a `wake_tracking` push addressed to this installation (Android `receive`).

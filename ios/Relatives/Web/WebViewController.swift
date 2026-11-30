@@ -30,6 +30,10 @@ final class WebViewController: UIViewController {
     private weak var subscriptionScreen: UIViewController?
     /// `relatives://subscription` arrived before the screen was on screen.
     private var pendingSubscription = false
+    /// The page that is loaded, as opposed to `webView.url`, which already names the next page
+    /// while that one is still loading.
+    private var committedURL: URL?
+    private var policyRefreshRunning = false
 
     /// Network failures that show the offline screen.
     private static let networkErrors: Set<Int> = [
@@ -139,6 +143,8 @@ final class WebViewController: UIViewController {
         services.notifications.clearBadge()
         services.push.appBecameActive()
         geolocation.resume()
+        // Android `onResume`: sharing that is on but stopped starts again when the app returns.
+        services.tracking.appOpened()
         if let url = pendingRecoveryURL {
             pendingRecoveryURL = nil
             recoverFromCrash(lastURL: url)
@@ -148,7 +154,10 @@ final class WebViewController: UIViewController {
         sessionSync.sync(pageURL: page)
         dispatchEvent("relativesnotification")
         dispatchEvent("relativesappresume")
-        if WebRoutes.isTrackingMap(page) { dispatchEvent("relativestrackingresume") }
+        if WebRoutes.isTrackingMap(page) {
+            refreshVisibleTrackingPolicy()
+            dispatchEvent("relativestrackingresume")
+        }
     }
 
     /// The app is leaving the foreground (Android `onPause`).
@@ -169,6 +178,21 @@ final class WebViewController: UIViewController {
 
     private func load(_ url: URL) {
         webView.load(URLRequest(url: url))
+    }
+
+    /// Android `refreshVisibleTrackingPolicy`: while the map is on screen, the family's tracking
+    /// policy is read again, the page is told, and sharing that was switched back on resumes.
+    private func refreshVisibleTrackingPolicy() {
+        guard !policyRefreshRunning, WebRoutes.isTrackingMap(currentTrustedPage),
+              services.reachability.status != .offline else { return }
+        policyRefreshRunning = true
+        let page = pageLoad
+        services.tracking.refreshPolicy { [weak self] in
+            guard let self else { return }
+            self.policyRefreshRunning = false
+            guard page == self.pageLoad, WebRoutes.isTrackingMap(self.currentTrustedPage) else { return }
+            self.nativeBridge.dispatchTrackingState()
+        }
     }
 
     private func loadHome() {
@@ -444,7 +468,8 @@ extension WebViewController: WKNavigationDelegate {
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let response = navigationResponse.response
         if !navigationResponse.canShowMIMEType || DownloadCoordinator.isAttachment(response) {
-            decisionHandler(downloads.mayDownload(response.url, from: webView.url) ? .download : .cancel)
+            // The page that asked is the loaded one; `webView.url` may already name the file.
+            decisionHandler(downloads.mayDownload(response.url, from: committedURL ?? webView.url) ? .download : .cancel)
             return
         }
         decisionHandler(.allow)
@@ -466,6 +491,7 @@ extension WebViewController: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        committedURL = webView.url
         failedURL = nil
         hideOffline()
     }
@@ -478,6 +504,7 @@ extension WebViewController: WKNavigationDelegate {
             self.applyBarColor(rgb)
         }
         sessionSync.sync(pageURL: page)
+        if WebRoutes.isTrackingMap(page) { refreshVisibleTrackingPolicy() }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -550,6 +577,8 @@ extension WebViewController: WKUIDelegate {
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(type == .microphone && isTrusted(origin) ? .grant : .deny)
+        // The page itself, not a frame inside it: `origin` names the page, the frame is checked too.
+        decisionHandler(type == .microphone && frame.isMainFrame && isTrusted(origin)
+            && isTrusted(frame.securityOrigin) ? .grant : .deny)
     }
 }

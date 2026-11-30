@@ -12,10 +12,20 @@ enum TrackingMotion {
     static let staleFixMs: Int64 = 120_000
     static let maxUploadAccuracyM = 2_000.0
 
-    /// While live, keep fixes at least half a sample apart by capture time.
+    /// While live, keep fixes at least half a sample apart by capture time. Android's rule: there
+    /// the system delivers one fix per sample, and this only drops the stragglers.
     static func liveGate(lastQueuedMs: Int64?, fixMs: Int64, sampleMs: Int64) -> Bool {
         guard let lastQueuedMs else { return true }
         return fixMs - lastQueuedMs >= sampleMs / 2
+    }
+
+    /// The live gate on iPhone. Core Location cannot be asked for a fix per sample; at best
+    /// accuracy it delivers about one a second. So the engine itself keeps live fixes a sample
+    /// apart (90% of it, as `intervalGate` does), or the phone would upload about twice as often
+    /// as the server asked.
+    static func liveSampleGate(lastQueuedMs: Int64?, fixMs: Int64, sampleMs: Int64) -> Bool {
+        guard let lastQueuedMs else { return true }
+        return fixMs - lastQueuedMs >= sampleMs * 9 / 10
     }
 
     /// Outside live, report a fix once 90% of the interval has passed since the last report,

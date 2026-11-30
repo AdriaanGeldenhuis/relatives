@@ -32,7 +32,7 @@
     
     <h4>Background Location (Native App Only)</h4>
     <p>When you enable Android location sharing, Relatives can collect location while the app is closed or the screen is off. The ongoing Location Tracking notification shows that sharing is active and lets you stop it. If you grant the optional “Allow all the time” permission, Android can also allow location sharing to resume after an interruption and handle a family refresh when the app is closed.</p>
-    <p>On iPhone, Relatives collects location while the app is closed only if you choose Always Allow. iPhone shows its location indicator while the app uses your location; there is no permanent notification. With Always Allow, sharing can resume after an interruption and answer a family refresh when iOS allows the app to run. Without it, location is shared while you use the app.</p>
+    <p>On iPhone, once you enable location sharing, Relatives keeps collecting location after you switch to another app or lock the phone, until you stop sharing or the app is closed. iPhone itself shows when the app is using your location; there is no permanent notification. If you choose Always Allow, sharing can also start again after the app has been closed and answer a family refresh when iOS allows the app to run. Without it, sharing starts again the next time you open the app.</p>
 
     <h3>3. User Control</h3>
     <p>Users can:</p>

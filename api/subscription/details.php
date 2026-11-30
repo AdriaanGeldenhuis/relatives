@@ -88,8 +88,9 @@ try {
 } catch (Exception $e) {
     error_log('Subscription details error: ' . $e->getMessage());
     http_response_code(500);
+    // The log has the detail; a database message does not belong in a reply.
     echo json_encode([
         'ok' => false,
-        'error' => $e->getMessage()
+        'error' => 'subscription_details_unavailable'
     ]);
 }

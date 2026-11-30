@@ -92,7 +92,14 @@ final class FamilyLive
                         VALUES (?, ?, ?, ?, 'starting', ?, 1)"
                     : "INSERT INTO tracking_live_phones (family_id, user_id, device_id, auth_session, state)
                         VALUES (?, ?, ?, ?, 'starting')");
+                $listed = [];
                 foreach ($targets as $target) {
+                    // A phone is listed once, whatever the registry holds for its installation.
+                    $phone = $target['user_id'] . ':' . strtolower((string) $target['installation_id']);
+                    if (isset($listed[$phone])) {
+                        continue;
+                    }
+                    $listed[$phone] = true;
                     $values = [$family, $target['user_id'], $target['installation_id'], $target['wake_session_hash']];
                     $insert->execute($invites ? [...$values, $now] : $values);
                 }
