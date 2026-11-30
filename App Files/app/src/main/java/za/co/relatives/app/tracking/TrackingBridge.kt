@@ -31,7 +31,8 @@ internal class TrackingBridge(private val activity: MainActivity) {
             } else if (path == "/profile/notifications.php" && command == "notification_status") {
                 sendReply(reply, JSONObject().put("type", command)
                     .put("supported", activity.supportsMessageAlerts())
-                    .put("enabled", activity.canShowMessageAlerts()))
+                    .put("enabled", activity.canShowMessageAlerts())
+                    .put("alerts", NotificationHelper.canShowGeneralAlerts(activity)))
             } else if (activity.isMessagesPage(view.url)) {
                 when {
                     command == "messages_visible" -> activity.setChatVisible(true)

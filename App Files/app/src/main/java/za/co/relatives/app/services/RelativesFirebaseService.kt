@@ -163,6 +163,7 @@ class RelativesFirebaseService : FirebaseMessagingService() {
             newMessage = newMessage,
             recipientId = data["recipient_user_id"],
             receipt = data["receipt"],
+            type = type,
         )
         if (posted) data["receipt"]?.let { PushReceiptWorker.enqueue(this, it) }
         app?.notificationEvents?.tryEmit(Unit)

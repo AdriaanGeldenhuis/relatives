@@ -52,11 +52,18 @@
                 ? 'Notifications are not available in this version of the app.'
                 : 'Android push needs Google Play services on this device.';
             buttons.forEach(button => { button.disabled = true; });
-        } else if (nativeStatus?.enabled === false) {
+        } else if (nativeStatus?.enabled === false || nativeStatus?.alerts === false) {
+            // Android reports Family Chat (enabled) and the general alerts used by weather,
+            // reminders and tests (alerts) separately. iOS reports one switch (enabled).
+            const chatOff = nativeStatus.enabled === false;
+            const alertsOff = nativeStatus.alerts === false || (nativeStatus.alerts === undefined && chatOff);
             status.textContent = ios
                 ? 'Notifications for Relatives are off in Settings.'
-                : 'Family Chat alerts are off in Android settings.';
-            test.disabled = true;
+                : nativeStatus.alerts === undefined ? 'Family Chat alerts are off in Android settings.'
+                : chatOff && alertsOff ? 'Relatives notifications are off in Android settings.'
+                    : chatOff ? 'Family Chat alerts are off in Android settings. Other alerts are on.'
+                        : 'Weather, reminder and family alerts are off in Android settings.';
+            test.disabled = busy || alertsOff;
         } else {
             if (deviceStatus) status.textContent = deviceStatus;
             test.disabled = busy;
@@ -123,7 +130,7 @@
         } finally {
             busy = false;
             buttons.forEach(button => { button.disabled = false; });
-            if (nativeStatus?.enabled === false) showDeviceStatus();
+            if (nativeStatus?.enabled === false || nativeStatus?.alerts === false) showDeviceStatus();
         }
     });
     window.addEventListener('focus', refresh);

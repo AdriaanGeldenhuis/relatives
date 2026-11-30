@@ -49,6 +49,14 @@ final class ScheduledJobs
         }
     }
 
+    /** Whether once() has already handled this key. */
+    public static function done(PDO $db, string $key): bool
+    {
+        $stmt = $db->prepare('SELECT 1 FROM scheduled_deliveries WHERE event_key = ?');
+        $stmt->execute([hash('sha256', $key)]);
+        return (bool) $stmt->fetchColumn();
+    }
+
     public static function zone(?string $name): DateTimeZone
     {
         try {

@@ -31,6 +31,120 @@ session_write_close();
 $userId = (int)$_SESSION['user_id'];
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
+require_once __DIR__ . '/../../core/NotificationManager.php';
+require_once __DIR__ . '/../../core/ScheduledJobs.php';
+
+/** "today at 06:00", "yesterday at 06:00", "tomorrow at 06:00" or "Mon 30 Nov at 06:00". */
+function notificationDayLabel(DateTimeImmutable $moment, DateTimeImmutable $now): string
+{
+    $days = (int) $now->setTime(0, 0)->diff($moment->setTime(0, 0))->format('%r%a');
+    $day = match ($days) {
+        0 => 'today',
+        -1 => 'yesterday',
+        1 => 'tomorrow',
+        default => $moment->format('D j M'),
+    };
+    return $day . ' at ' . $moment->format('H:i');
+}
+
+/** Devices queued for one notification, or null when the delivery queue is not in use. */
+function notificationQueuedDevices(PDO $db, int $notificationId): ?int
+{
+    if (!PushOutbox::available($db)) {
+        return null;
+    }
+    $stmt = $db->prepare('SELECT COUNT(*) FROM push_deliveries WHERE notification_id = ?');
+    $stmt->execute([$notificationId]);
+    return (int) $stmt->fetchColumn();
+}
+
+function notificationTestMessage(?int $devices): string
+{
+    if ($devices === null) {
+        return 'Test sent.';
+    }
+    if ($devices === 0) {
+        return 'Saved to your inbox, but no phone or browser is set up for push. Open the Relatives app on your phone, '
+            . 'stay signed in and allow notifications, then test again.';
+    }
+    return $devices === 1 ? 'Test sent to 1 device.' : "Test sent to $devices devices.";
+}
+
+/** The status panel is informational: settings still load if it cannot be built. */
+function notificationWeatherStatusOrNull(PDO $db, int $userId, int $familyId): ?array
+{
+    try {
+        return notificationWeatherStatus($db, $userId, $familyId);
+    } catch (Throwable $error) {
+        error_log('Weather notification status unavailable: ' . $error->getMessage());
+        return null;
+    }
+}
+
+/** What the daily weather update will do next and what happened to the last one. */
+function notificationWeatherStatus(PDO $db, int $userId, int $familyId): array
+{
+    $stmt = $db->prepare('SELECT timezone FROM families WHERE id = ?');
+    $stmt->execute([$familyId]);
+    $zone = ScheduledJobs::zone($stmt->fetchColumn() ?: null);
+    $now = new DateTimeImmutable('now', $zone);
+    $stmt = $db->prepare("SELECT enabled, TIME_FORMAT(notification_time, '%H:%i:%s') AS notification_time, last_sent
+        FROM weather_notification_schedule WHERE user_id = ?");
+    $stmt->execute([$userId]);
+    $schedule = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    $prefs = $db->prepare("SELECT enabled, push_enabled, quiet_hours_enabled,
+            TIME_FORMAT(quiet_hours_start, '%H:%i:%s') AS quiet_hours_start,
+            TIME_FORMAT(quiet_hours_end, '%H:%i:%s') AS quiet_hours_end
+        FROM notification_preferences WHERE user_id = ? AND category = 'weather'");
+    $prefs->execute([$userId]);
+    $weather = $prefs->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    $status = [
+        'scheduled' => $schedule !== null && (bool) $schedule['enabled'],
+        'category_enabled' => !isset($weather['enabled']) || (bool) $weather['enabled'],
+        'push_enabled' => !isset($weather['push_enabled']) || (bool) $weather['push_enabled'],
+        'last_sent' => null,
+        'next' => null,
+        'quiet' => false,
+        'devices' => PushOutbox::reachableDevices($db, $userId),
+        'delivery' => null,
+    ];
+    $clock = new DateTimeZone('Africa/Johannesburg');
+    $last = !empty($schedule['last_sent'])
+        ? (new DateTimeImmutable($schedule['last_sent'], $clock))->setTimezone($zone) : null;
+    if ($last) {
+        $status['last_sent'] = notificationDayLabel($last, $now);
+    }
+    if ($status['scheduled'] && preg_match('/^\d{2}:\d{2}:\d{2}$/D', (string) $schedule['notification_time'])) {
+        [$hour, $minute] = array_map('intval', explode(':', $schedule['notification_time']));
+        $next = $now->setTime($hour, $minute);
+        if ($next <= $now || $last?->format('Y-m-d') === $now->format('Y-m-d')) {
+            $next = $next->modify('+1 day');
+        }
+        $status['next'] = notificationDayLabel($next, $now);
+        $time = $schedule['notification_time'];
+        $start = (string) ($weather['quiet_hours_start'] ?? '');
+        $end = (string) ($weather['quiet_hours_end'] ?? '');
+        $status['quiet'] = !empty($weather['quiet_hours_enabled']) && $start !== '' && $end !== '' && $start !== $end
+            && ($start > $end ? ($time >= $start || $time < $end) : ($time >= $start && $time < $end));
+    }
+
+    if (PushOutbox::available($db)) {
+        $stmt = $db->prepare("SELECT n.id, n.created_at FROM notifications n
+            WHERE n.user_id = ? AND n.type = 'weather' ORDER BY n.id DESC LIMIT 1");
+        $stmt->execute([$userId]);
+        $notice = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($notice) {
+            $stmt = $db->prepare('SELECT channel, state, reason FROM push_deliveries WHERE notification_id = ? AND user_id = ?');
+            $stmt->execute([$notice['id'], $userId]);
+            $states = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $created = (new DateTimeImmutable($notice['created_at'], $clock))->setTimezone($zone);
+            $status['delivery'] = ['at' => notificationDayLabel($created, $now), 'devices' => $states];
+        }
+    }
+    return $status;
+}
+
 try {
     switch ($action) {
         case 'get':
@@ -72,7 +186,8 @@ try {
             echo json_encode([
                 'success' => true,
                 'preferences' => $prefs,
-                'weather_schedule' => $weatherSchedule
+                'weather_schedule' => $weatherSchedule,
+                'weather_status' => notificationWeatherStatusOrNull($db, $userId, (int) $user['family_id']),
             ]);
             break;
             
@@ -111,101 +226,61 @@ try {
             break;
 
         case 'update_weather_schedule':
-            $enabled = isset($_POST['enabled']) ? (int)$_POST['enabled'] : 1;
-            $time = $_POST['time'] ?? '07:00:00';
-            $voiceEnabled = isset($_POST['voice_enabled']) ? (int)$_POST['voice_enabled'] : 1;
-            $includeForecast = isset($_POST['include_forecast']) ? (int)$_POST['include_forecast'] : 1;
-
-            // Validate time format (accept both HH:MM and HH:MM:SS)
-            if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $time)) {
-                throw new Exception('Invalid time format');
+            $time = is_string($_POST['time'] ?? null) ? $_POST['time'] : '07:00';
+            if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D', $time)) {
+                Response::error('Enter a valid time for the daily weather update.');
             }
-            // Ensure time has seconds
-            if (strlen($time) === 5) {
-                $time .= ':00';
-            }
+            $time = substr($time, 0, 5) . ':00';
+            $enabled = (int) (($_POST['enabled'] ?? '1') === '1');
+            $includeForecast = (int) (($_POST['include_forecast'] ?? '1') === '1');
 
-            // Check if exists and get formatted time for comparison
-            $stmt = $db->prepare("SELECT id, TIME_FORMAT(notification_time, '%H:%i:%s') as formatted_time FROM weather_notification_schedule WHERE user_id = ?");
-            $stmt->execute([$userId]);
-            $exists = $stmt->fetch(PDO::FETCH_ASSOC);
+            // Today's update is sent once whatever the time, so a time change applies from the
+            // next day it has not yet gone out. last_sent stays as the record of the last update.
+            $db->prepare('INSERT INTO weather_notification_schedule (user_id, enabled, notification_time, include_forecast)
+                VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
+                    notification_time = VALUES(notification_time), include_forecast = VALUES(include_forecast)')
+                ->execute([$userId, $enabled, $time, $includeForecast]);
 
-            if ($exists) {
-                // Check if time changed - always reset last_sent on time change
-                $timeChanged = ($exists['formatted_time'] !== $time);
-
-                // Basic update without last_sent
-                $stmt = $db->prepare("
-                    UPDATE weather_notification_schedule
-                    SET enabled = ?,
-                        notification_time = ?,
-                        voice_enabled = ?,
-                        include_forecast = ?,
-                        updated_at = NOW()
-                    WHERE user_id = ?
-                ");
-                $stmt->execute([$enabled, $time, $voiceEnabled, $includeForecast, $userId]);
-
-                // Reset last_sent separately if time changed (handles missing column gracefully)
-                if ($timeChanged) {
-                    try {
-                        $stmt = $db->prepare("UPDATE weather_notification_schedule SET last_sent = NULL WHERE user_id = ?");
-                        $stmt->execute([$userId]);
-                    } catch (PDOException $e) {
-                        // Column might not exist - log but don't fail
-                        error_log("Could not reset last_sent: " . $e->getMessage());
-                    }
-                }
-            } else {
-                $stmt = $db->prepare("
-                    INSERT INTO weather_notification_schedule
-                    (user_id, enabled, notification_time, voice_enabled, include_forecast)
-                    VALUES (?, ?, ?, ?, ?)
-                ");
-                $stmt->execute([$userId, $enabled, $time, $voiceEnabled, $includeForecast]);
-            }
-
-            echo json_encode(['success' => true]);
+            echo json_encode([
+                'success' => true,
+                'weather_status' => notificationWeatherStatusOrNull($db, $userId, (int) $user['family_id']),
+            ]);
             break;
 
         case 'test_weather':
             require_once __DIR__ . '/../../weather/digest.php';
-            $notice = weatherDigest($db, ['user_id' => $userId, 'family_id' => (int) $user['family_id']], true);
+            try {
+                $notice = weatherDigest($db, ['user_id' => $userId, 'family_id' => (int) $user['family_id']], true);
+            } catch (RuntimeException $error) {
+                error_log('Weather test unavailable: ' . $error->getMessage());
+                Response::error('Weather is temporarily unavailable. Try again in a few minutes.', 503);
+            }
+            $notice['data']['test'] = 1;
             $id = NotificationManager::getInstance($db)->create($notice);
             if (!$id) {
-                Response::error('Weather notifications are disabled or temporarily unavailable.', 503);
+                Response::error('Weather notifications are turned off. Turn on Enable under Weather, then test again.', 409);
             }
-            Response::success();
+            $devices = notificationQueuedDevices($db, (int) $id);
+            Response::success(['devices' => $devices], notificationTestMessage($devices));
             break;
 
         case 'test':
-            // Send test notification with push via NotificationManager
-            require_once __DIR__ . '/../../core/NotificationManager.php';
-
-            $notifManager = NotificationManager::getInstance($db);
-
-            $notifId = $notifManager->create([
+            $notifId = NotificationManager::getInstance($db)->create([
                 'user_id' => $userId,
                 'type' => NotificationManager::TYPE_SYSTEM,
-                'title' => 'Test Notification',
-                'message' => 'This is a test notification sent at ' . date('g:i A') . '. If you received this on your device, push notifications are working!',
+                'title' => 'Test notification',
+                'message' => 'Sent at ' . date('H:i') . '. If this arrived on your device, push notifications are working.',
                 'action_url' => '/notifications/',
                 'priority' => NotificationManager::PRIORITY_NORMAL,
                 'icon' => '🔔',
                 'vibrate' => 1,
-                'data' => [
-                    'test' => true,
-                    'timestamp' => time()
-                ]
+                'data' => ['test' => true, 'timestamp' => time()],
             ]);
-
-            echo json_encode([
-                'success' => $notifId ? true : false,
-                'notification_id' => $notifId,
-                'message' => $notifId
-                    ? 'Test notification sent successfully (with push)'
-                    : 'Failed to send test notification'
-            ]);
+            if (!$notifId) {
+                Response::error('System notifications are turned off. Turn on Enable under System, then test again.', 409);
+            }
+            $devices = notificationQueuedDevices($db, (int) $notifId);
+            Response::success(['notification_id' => $notifId, 'devices' => $devices], notificationTestMessage($devices));
             break;
 
         case 'register_fcm_token':

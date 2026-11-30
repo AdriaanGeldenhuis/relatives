@@ -140,24 +140,26 @@ class NotificationManager {
     }
 
     private function legacyPushAfterCommit(int $notificationId, array $data, string $category, bool $defer): void {
+        if (!$this->isPushEnabled((int) $data['user_id'], $category)) {
+            return;
+        }
+        // Quiet hours lower the alert (no sound or vibration) rather than dropping it.
         $priority = $data['priority'] ?? self::PRIORITY_NORMAL;
-        if ((!in_array($priority, [self::PRIORITY_HIGH, self::PRIORITY_URGENT], true)
-            && $this->isQuietHours((int) $data['user_id'], $category))
-            || !$this->isPushEnabled((int) $data['user_id'], $category)) {
-            return;
-        }
+        $quiet = !in_array($priority, [self::PRIORITY_HIGH, self::PRIORITY_URGENT], true)
+            && empty($data['data']['device_test']) && empty($data['data']['test'])
+            && $this->isQuietHours((int) $data['user_id'], $category);
         if (!$defer) {
-            $this->sendPushNotification($notificationId, $data);
+            $this->sendPushNotification($notificationId, $data, $quiet);
             return;
         }
-        register_shutdown_function(function () use ($notificationId, $data): void {
+        register_shutdown_function(function () use ($notificationId, $data, $quiet): void {
             if ($this->db->inTransaction()) {
                 return;
             }
             $stmt = $this->db->prepare('SELECT 1 FROM notifications WHERE id = ? AND user_id = ?');
             $stmt->execute([$notificationId, $data['user_id']]);
             if ($stmt->fetchColumn()) {
-                $this->sendPushNotification($notificationId, $data);
+                $this->sendPushNotification($notificationId, $data, $quiet);
             }
         });
     }
@@ -165,7 +167,7 @@ class NotificationManager {
     /**
      * Send push notification via FCM
      */
-    private function sendPushNotification(int $notificationId, array $data) {
+    private function sendPushNotification(int $notificationId, array $data, bool $quiet = false) {
         if (!$this->firebase) {
             $this->logDelivery($notificationId, $data['user_id'], 'push', 'failed', 'FCM not configured');
             return;
@@ -193,12 +195,17 @@ class NotificationManager {
                 $stmt->execute([$data['from_user_id']]);
                 $sender = $stmt->fetchColumn() ?: null;
             }
-            $notification = PushOutbox::alert($data['type'], $sender);
+            $notification = PushOutbox::alert($data['type'], $sender, $data['data'] ?? [], $data['title'], $data['message']);
+            if ($quiet) {
+                $notification['sound'] = '';
+            }
             $fcmData = [
                 'notification_id' => (string) $notificationId,
                 'type' => $data['type'],
                 'action_url' => $data['action_url'],
                 'recipient_user_id' => (string) $data['user_id'],
+                'silent' => $quiet ? '1' : '0',
+                'vibrate' => $quiet ? '0' : '1',
             ];
 
             // Send to all tokens

@@ -128,11 +128,15 @@ try {
         } else {
             $stmt = $db->prepare('DELETE FROM fcm_tokens WHERE token = ? AND (user_id <> ? OR device_type <> ?)');
             $stmt->execute([$token, $user['id'], $deviceType]);
-            $stmt = $db->prepare('INSERT INTO fcm_tokens
+            // A token registered here is unbound. Clear a binding left from an earlier native
+            // registration, or the token would stay tied to a session that may have ended.
+            $unbind = TrackingPolicy::hasInstallationRegistry($db)
+                ? ', installation_id = NULL, wake_capability = NULL, wake_session_hash = NULL' : '';
+            $stmt = $db->prepare("INSERT INTO fcm_tokens
                 (user_id, token, device_type, device_info, created_at, updated_at)
                 VALUES (?, ?, ?, ?, NOW(), NOW())
                 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), token = VALUES(token),
-                    device_type = VALUES(device_type), device_info = VALUES(device_info), updated_at = NOW()');
+                    device_type = VALUES(device_type), device_info = VALUES(device_info), updated_at = NOW()$unbind");
             $stmt->execute([$user['id'], $token, $deviceType, $deviceInfo]);
         }
         $tokenId = (int) $db->lastInsertId();
