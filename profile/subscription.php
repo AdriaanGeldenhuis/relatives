@@ -16,6 +16,7 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/../core/bootstrap.php';
+require_once __DIR__ . '/../core/native_app.php';
 
 try {
     $auth = new Auth($db);
@@ -103,6 +104,12 @@ $providerNames = [
     'stripe' => 'Credit Card',
     'none' => 'None',
 ];
+// Apple rejects apps whose screens name other platforms: in the iPhone app, a plan bought through
+// Google Play is described without naming the store or linking to it.
+$iosApp = relatives_native_app() === 'ios';
+if ($iosApp) {
+    $providerNames['google_play'] = 'Another store';
+}
 
 $pageTitle = 'Subscription & Billing';
 $pageCSS = ['/profile/css/profile.css?build=' . filemtime(__DIR__ . '/css/profile.css')];
@@ -342,7 +349,9 @@ require_once __DIR__ . '/../shared/components/header.php';
                         <span>Set up family tracking</span>
                     </a>
                 <?php endif; ?>
-                <?php if ($subStatus['provider'] === 'google_play'): ?>
+                <?php if ($subStatus['provider'] === 'google_play' && $iosApp): ?>
+                    <p class="manage-note">It is managed in the store where it was bought.</p>
+                <?php elseif ($subStatus['provider'] === 'google_play'): ?>
                     <a href="https://play.google.com/store/account/subscriptions" target="_blank" class="manage-link">
                         <span class="manage-link-icon">Google Play</span>
                         <span>Manage on Google Play</span>

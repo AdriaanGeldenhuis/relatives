@@ -1,3 +1,5 @@
+// Apple rejects apps whose screens name other platforms, so the iPhone app shows only its own steps.
+const helpInIosApp = /RelativesIOS\//.test(navigator.userAgent);
 const helpGuides = {
     shopping: {
         icon: '🛒',
@@ -17,12 +19,17 @@ const helpGuides = {
         title: 'Share your location',
         summary: 'Set up live family tracking',
         keywords: 'find map gps permissions enable',
-        steps: [
+        steps: (helpInIosApp ? [
+            'Open setup on each phone that will share its location.',
+            'Select Enable live location and allow location when asked. Choose Always Allow to allow refresh requests while the app is closed.',
+            'Use Stop sharing in Family Tracking when you want to turn sharing off.'
+        ] : [
             'Open setup on each phone that will share its location.',
             'In the Android app, select Enable live location and allow location and the tracking notification. Choose Allow all the time to allow refresh requests while the app is closed.',
+            'In the iPhone app, select Enable live location and allow location when asked. Choose Always Allow to allow refresh requests while the app is closed.',
             'In a browser, choose Share my location, allow location access and keep the map visible.',
             'Use Stop sharing in Family Tracking when you want to turn sharing off.'
-        ],
+        ]),
         href: '/tracking/app/?setup=1',
         action: 'Set up family tracking'
     },

@@ -135,4 +135,15 @@ final class SubscriptionRulesTests: XCTestCase {
         XCTAssertFalse(DeepLink.isSubscription(try XCTUnwrap(URL(string: "https://subscription"))))
         XCTAssertFalse(DeepLink.isSubscription(try XCTUnwrap(URL(string: "relatives:subscription"))))
     }
+
+    func testUniversalLinksOpenOnlyTrustedSitePages() throws {
+        let page = try XCTUnwrap(URL(string: "https://www.relatives.co.za/messages/?message=12"))
+        XCTAssertEqual(DeepLink.webPage(activityType: NSUserActivityTypeBrowsingWeb, url: page), page)
+        XCTAssertNil(DeepLink.webPage(activityType: "za.co.relatives.app.other", url: page))
+        XCTAssertNil(DeepLink.webPage(activityType: NSUserActivityTypeBrowsingWeb, url: nil))
+        XCTAssertNil(DeepLink.webPage(activityType: NSUserActivityTypeBrowsingWeb,
+                                      url: URL(string: "http://www.relatives.co.za/home/")))
+        XCTAssertNil(DeepLink.webPage(activityType: NSUserActivityTypeBrowsingWeb,
+                                      url: URL(string: "https://relatives.co.za.example.com/")))
+    }
 }

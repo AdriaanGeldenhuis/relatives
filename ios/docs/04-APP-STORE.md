@@ -139,9 +139,11 @@ Add further entries only if the finished code uses these calls:
 | File modification or creation dates | `NSPrivacyAccessedAPICategoryFileTimestamp` | `C617.1` |
 | Free disk space | `NSPrivacyAccessedAPICategoryDiskSpace` | `E174.1` |
 
-The engine's clock uses `ContinuousClock`, which is not on Apple's list. Fill
-`NSPrivacyCollectedDataTypes` from the table in 3.2 once you have confirmed it; Xcode has an editor
-for this file. Firebase is on Apple's list of SDKs that must carry their own manifest and
+Phase 8 status: the engine's clock reads `CLOCK_MONOTONIC` (`clock_gettime_nsec_np`), the clock
+behind `systemUptime`, so the manifest also declares `NSPrivacyAccessedAPICategorySystemBootTime`
+with `35F9.1`. `NSPrivacyCollectedDataTypes` is filled from the table in 3.2 (linked, not
+tracking, app functionality). Confirm it together with the App Privacy answers; Xcode has an
+editor for this file. Firebase is on Apple's list of SDKs that must carry their own manifest and
 signature, and it ships both.
 
 ### 3.2 App Privacy answers (the label on the store page)

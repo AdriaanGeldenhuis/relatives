@@ -341,6 +341,8 @@ private struct PlanCard: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                        // The button below already says it.
+                        .accessibilityHidden(true)
                 }
             }
             Text("\(product.displayPrice) per month")

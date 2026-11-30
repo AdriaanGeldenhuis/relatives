@@ -16,6 +16,9 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/../../core/bootstrap.php';
+require_once __DIR__ . '/../../core/native_app.php';
+// Apple rejects apps whose screens name other platforms, so the iPhone app gets its own wording.
+$iosApp = relatives_native_app() === 'ios';
 
 $auth = new Auth($db);
 $user = $auth->getCurrentUser();
@@ -86,9 +89,15 @@ require_once __DIR__ . '/../../shared/components/header.php';
             signed_out: 'Sign in to share',
         };
         document.getElementById('trackingHealthLocation').textContent = locationLabels[status.location] || 'Checking';
+<?php if ($iosApp): ?>
+        document.getElementById('trackingHealthBackground').textContent = status.background
+            ? 'Background detection available' : 'Requires Precise Location, Always Allow, and Background App Refresh';
+        document.getElementById('trackingHealthAlerts').textContent = status.geofenceAlerts ? 'Available' : 'Notifications are off in Settings';
+<?php else: ?>
         document.getElementById('trackingHealthBackground').textContent = status.background
             ? 'Android background detection available' : 'Requires Precise location, Allow all the time, and Google Play services';
         document.getElementById('trackingHealthAlerts').textContent = status.geofenceAlerts ? 'Available' : 'Blocked in Android settings';
+<?php endif; ?>
         document.getElementById('trackingDeviceHealth').hidden = false;
     });
     function refreshTrackingHealth() {
@@ -121,7 +130,7 @@ require_once __DIR__ . '/../../shared/components/header.php';
 
         <?php $nativePolicy = TrackingPolicy::native($settings, true); ?>
         <?php if ($nativePolicy['allowed']): ?>
-        <p class="form-label-desc">Base Android intervals:
+        <p class="form-label-desc"><?= $iosApp ? 'Base app intervals:' : 'Base Android intervals:' ?>
             <?= $nativePolicy['moving_interval'] ?> seconds moving,
             <?= $nativePolicy['idle_interval'] ?> seconds stationary.
             Confirmed driving and geofence checks can sample faster. Battery Saver can extend the intervals.

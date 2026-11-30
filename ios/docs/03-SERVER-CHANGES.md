@@ -90,6 +90,10 @@ below 1.9.6 "Update the app for real-time". The iOS app starts at 1.0.0.
 
 ### A5. Wording shown inside the iOS app
 
+**Done in Phase 8** for every row below: each page checks the agent (`relatives_native_app()` in
+PHP, `RelativesIOS/` in scripts) and the iPhone app gets its own wording; browsers and the Android
+app are unchanged.
+
 Apple rejects apps whose screens name other platforms (guideline 2.3.10). These strings are shown
 inside the app and name Android or Google Play. Make each one depend on the platform, or neutral.
 
@@ -530,6 +534,12 @@ No change to the `subscriptions` columns: the original transaction id fits
 Optional, Phase 8. Lets links to the site open in the app, and lets iOS offer saved passwords on
 the login page.
 
+**Done in Phase 8**, with one change to the plan below: the file is produced by
+`.well-known/apple-app-site-association.php` (internal rewrite in `.htaccess`, so no redirect)
+and reads the Team ID from `APPLE_TEAM_ID` in `.env`, instead of a hard-coded `TEAMID`. Until
+`APPLE_TEAM_ID` is set it answers 404. It also keeps `/saves/*`, `/.well-known/*` and
+`/logout.php` in the browser.
+
 - New file `.well-known/apple-app-site-association` (no extension), next to the existing
   `assetlinks.json`. `TEAMID` is the Apple Developer Team ID:
 
@@ -566,6 +576,9 @@ the login page.
 ## Group F — Privacy policy and help
 
 Apple reads the privacy policy during review, and it must describe what the iOS app collects.
+
+**Done in Phase 8.** `privacy.php` and `location.php` describe the iPhone app (and the privacy
+policy's date moved to 30 November 2026); the help page and its guide carry iPhone steps.
 
 | File | Line | Change |
 |---|---|---|

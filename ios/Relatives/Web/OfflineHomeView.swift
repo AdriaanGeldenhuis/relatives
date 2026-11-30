@@ -40,6 +40,7 @@ final class OfflineHomeView: UIView {
         style(messageLabel, size: 16, color: 0xE0E9DC)
         titleLabel.text = String(localized: "Relatives Home")
         titleLabel.accessibilityTraits = .header
+        clockLabel.accessibilityTraits = .updatesFrequently
         messageLabel.text = String(localized: "You’re offline. Reconnect to see family activity and open apps.")
 
         var button = UIButton.Configuration.filled()

@@ -29,6 +29,13 @@ $manageLink = match ($status['provider'] ?? '') {
     'apple_app_store' => 'https://apps.apple.com/account/subscriptions',
     default => null
 };
+// Apple rejects apps whose screens name other platforms: in the iPhone app, a plan bought through
+// Google Play is described without naming the store or linking to it.
+$iosApp = relatives_native_app() === 'ios';
+$managedElsewhere = $iosApp && ($status['provider'] ?? '') === 'google_play';
+if ($managedElsewhere) {
+    $manageLink = null;
+}
 $pageTitle = 'Your subscription';
 require __DIR__ . '/header.php';
 ?>
@@ -51,7 +58,9 @@ require __DIR__ . '/header.php';
             <p><?= adminEscape($statusDetail) ?></p>
             <?php if ($status['plan_code'] ?? null): ?><code><?= adminEscape($status['plan_code']) ?></code><?php endif; ?>
         </div>
-        <?php if ($isOwner && $manageLink): ?>
+        <?php if ($isOwner && $managedElsewhere): ?>
+            <p>It is managed in the store where it was bought.</p>
+        <?php elseif ($isOwner && $manageLink): ?>
             <a class="admin-button admin-primary" href="<?= $manageLink ?>">Manage in store</a>
         <?php elseif ($isOwner && $plans && ($status['status'] ?? '') !== 'active'): ?>
             <a class="admin-button admin-primary" href="<?= $subscribeLink ?>">Subscribe in the app</a>
@@ -88,7 +97,11 @@ require __DIR__ . '/header.php';
     <section class="admin-section" aria-labelledby="faqTitle">
         <h2 class="family-section-title" id="faqTitle">Subscription questions</h2>
         <div class="admin-faq admin-card">
+            <?php if ($iosApp): ?>
+            <details><summary>Where do I subscribe?</summary><p>Choose Subscribe in the app and pick a plan. The App Store handles your payment.</p></details>
+            <?php else: ?>
             <details><summary>Where do I subscribe?</summary><p>Open Relatives on Android or iOS and choose a plan in the app. Google Play or the App Store handles your payment.</p></details>
+            <?php endif; ?>
             <details><summary>How do I cancel?</summary><p>Manage or cancel your subscription in the account settings of the store where you subscribed.</p></details>
             <details><summary>What happens when my trial ends?</summary><p>You can still view your family data. Subscribe to add or edit it again.</p></details>
         </div>

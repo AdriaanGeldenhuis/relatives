@@ -221,6 +221,8 @@ final class WebViewController: UIViewController {
         offlineView.isHidden = false
         webView.isHidden = true
         setNeedsStatusBarAppearanceUpdate()
+        // VoiceOver moves to the offline screen instead of staying on the hidden page.
+        UIAccessibility.post(notification: .screenChanged, argument: offlineView)
     }
 
     private func hideOffline() {

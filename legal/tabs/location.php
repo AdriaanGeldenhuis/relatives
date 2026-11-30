@@ -26,18 +26,19 @@
     <h4>Foreground Location</h4>
     <p>Collected when the user:</p>
     <ul>
-        <li>Enables location sharing in the browser or Android app</li>
+        <li>Enables location sharing in the browser or the Android or iPhone app</li>
         <li>Opens any feature that requires their current position</li>
     </ul>
     
     <h4>Background Location (Native App Only)</h4>
     <p>When you enable Android location sharing, Relatives can collect location while the app is closed or the screen is off. The ongoing Location Tracking notification shows that sharing is active and lets you stop it. If you grant the optional “Allow all the time” permission, Android can also allow location sharing to resume after an interruption and handle a family refresh when the app is closed.</p>
+    <p>On iPhone, Relatives collects location while the app is closed only if you choose Always Allow. iPhone shows its location indicator while the app uses your location; there is no permanent notification. With Always Allow, sharing can resume after an interruption and answer a family refresh when iOS allows the app to run. Without it, location is shared while you use the app.</p>
 
     <h3>3. User Control</h3>
     <p>Users can:</p>
     <ul>
         <li>Disable location permissions at any time</li>
-        <li>Stop this device in the family map or ongoing Location Tracking notification</li>
+        <li>Stop this device in the family map, the ongoing Location Tracking notification on Android, or the iPhone Settings app (Location: Never)</li>
         <li>Turn off account-wide sharing in Privacy &amp; Security</li>
         <li>Remove the app</li>
         <li>Ask the family admin to remove them from the group</li>

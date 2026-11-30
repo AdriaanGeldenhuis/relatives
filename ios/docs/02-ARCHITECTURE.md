@@ -45,9 +45,10 @@ by default there. Background Modes only writes `UIBackgroundModes` into `Info.pl
 | `NSLocationWhenInUseUsageDescription` | "Relatives uses your location to show your position to your family, and for directions and local weather." | 2 |
 | `NSLocationAlwaysAndWhenInUseUsageDescription` | "Allow Always so your family can see your location, and receive a fresh position when they ask, while Relatives is closed. You can stop sharing at any time." | 5 |
 | `NSMotionUsageDescription` | "Relatives uses motion activity to tell walking, driving and standing still apart, so it can save battery while you are not moving." | 5 |
-| `NSMicrophoneUsageDescription` | "Relatives uses the microphone for voice notes and voice input." | 1 |
+| `NSMicrophoneUsageDescription` | "Relatives uses the microphone to record voice messages and notes, and for voice input." | 1, 8 |
 | `NSSpeechRecognitionUsageDescription` | "Relatives turns what you say into text for the voice assistant and voice games." | 1 |
-| `NSCameraUsageDescription` | "Relatives uses the camera when you take a photo to share with your family." | 1 |
+| `NSCameraUsageDescription` | "Relatives uses the camera when you take a photo or video to share with your family." | 1, 8 |
+| `NSPhotoLibraryAddUsageDescription` | "Relatives saves an image to your photo library only when you choose to save one, such as a game score card." (the share sheet's Save Image needs it) | 8 |
 | `UIBackgroundModes` | `location`, `remote-notification`, `fetch` | 4–5 |
 | `BGTaskSchedulerPermittedIdentifiers` | `za.co.relatives.app.refresh` | 5 |
 | `CFBundleURLTypes` | scheme `relatives` | 7 |

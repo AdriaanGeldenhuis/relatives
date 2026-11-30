@@ -1451,6 +1451,11 @@ require_once __DIR__ . '/../../shared/components/footer.php';
     // ── TRACKING INTEGRATION ─────────────────────────────────────
     var nativeBridge = window.TrackingBridge;
     var isNativeApp = !!nativeBridge || /\bRelatives(?:Android|IOS)(?:\/|App\b)/.test(navigator.userAgent);
+    // Apple rejects apps whose screens name other platforms, so the iPhone app gets its own wording.
+    var isIosApp = /RelativesIOS\//.test(navigator.userAgent);
+    var missingBridgeText = isIosApp
+        ? 'Update Relatives to enable live location sharing.'
+        : 'Update Android System WebView to enable live location sharing.';
     var setupDialog = document.getElementById('trackingSetupDialog');
     var activeNativeModes = ['enabled', 'battery_saver', 'approximate'];
 
@@ -1475,7 +1480,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             else nativeBridge.onTrackingScreenVisible();
         });
     } else if (isNativeApp) {
-        setOwnStatus('Update Android System WebView to enable live location sharing.');
+        setOwnStatus(missingBridgeText);
     }
 
     var lastUploadTime = 0;
@@ -1632,11 +1637,15 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             signed_out: 'Sign in to Relatives on this phone to share your location.',
             connection_lost: 'Connect to the internet to check whether this phone can share its location.',
             providers_disabled: 'Turn on Location in this phone’s Settings to send updates to your family.',
-            sharing: 'This phone is sharing with your family. You can stop sharing in Tracking or from your Location Tracking notification.',
-            android: 'Allow location and the Location Tracking notification when asked. Precise location improves your map pin. Choose Allow all the time to receive family refresh requests while the app is closed.',
+            sharing: isIosApp
+                ? 'This phone is sharing with your family. You can stop sharing in Tracking.'
+                : 'This phone is sharing with your family. You can stop sharing in Tracking or from your Location Tracking notification.',
+            android: isIosApp
+                ? 'Allow location when asked. Choose Always Allow so your family can see you while the app is closed. Precise Location improves your map pin.'
+                : 'Allow location and the Location Tracking notification when asked. Precise location improves your map pin. Choose Allow all the time to receive family refresh requests while the app is closed.',
             browser: 'Allow location when your browser asks. Your location updates while the map is open and visible.',
             browser_sharing: 'This browser is sharing with your family while the map is visible.',
-            missing_bridge: 'Update Android System WebView to enable live location sharing.',
+            missing_bridge: missingBridgeText,
             unsupported: 'Open Family Tracking in a browser that supports location access.',
         };
         document.getElementById('trackingSetupDescription').textContent = descriptions[state] || 'Checking location sharing…';

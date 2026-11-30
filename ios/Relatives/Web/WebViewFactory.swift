@@ -17,6 +17,12 @@ enum WebViewFactory {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        // `WKAppBoundDomains` in Info.plist turns on service workers (offline Home and games) for
+        // the site. With that key present, script injection, message handlers and cookie access
+        // work only on app-bound pages, so the web view must also refuse to navigate to any other
+        // site, which matches the trusted-host rule (`NavigationPolicy`). It is set here, before
+        // the web view exists; set later, it does not apply.
+        configuration.limitsNavigationsToAppBoundDomains = true
         let contentController = configuration.userContentController
         userScripts.forEach { contentController.addUserScript($0) }
         for (name, handler) in messageHandlers {

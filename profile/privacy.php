@@ -611,7 +611,10 @@ function openPermissionSettings(type) {
 
     let message = '';
 
-    if (isAndroid) {
+    if (/RelativesIOS\//.test(navigator.userAgent)) {
+        // The Relatives iPhone app asks iOS, not the browser, for these permissions.
+        message = `To enable ${type} access:\n\n1. Open the Settings app\n2. Scroll down and tap Relatives\n3. Tap "${type}" and allow access`;
+    } else if (isAndroid) {
         message = `To enable ${type} access:\n\n1. Tap the lock icon in your browser's address bar\n2. Tap "Permissions" or "Site settings"\n3. Find "${type}" and change it to "Allow"`;
     } else if (isIOS) {
         message = `To enable ${type} access:\n\n1. Open Settings app\n2. Scroll down and tap Safari (or your browser)\n3. Tap "Settings for Websites"\n4. Find "${type}" and allow access`;

@@ -380,6 +380,17 @@ Google Play purchases still work on Android.
 
 Done when: "Phase 8 — Polish" in the test checklist is ticked.
 
+**Status: code in place.** Server groups A5, E and F are in the same change.
+- Universal Links and password AutoFill: `/.well-known/apple-app-site-association` is answered by `.well-known/apple-app-site-association.php` (rewrite in the root `.htaccess`), with the Team ID from **`APPLE_TEAM_ID`** in the site's `.env`; until that is set it answers 404 and links keep opening in Safari. API paths, uploads, saved files and `/logout.php` stay in the browser. In the app: Associated Domains `applinks:` and `webcredentials:` for `www.relatives.co.za` (entitlements), and `SceneDelegate` opens a tapped site link through the same path as a notification link (`DeepLink.webPage`). The login form already carries `autocomplete="username"` and `current-password`.
+- Service workers: `WKAppBoundDomains` (`www.relatives.co.za`, `relatives.co.za`) and `limitsNavigationsToAppBoundDomains = true` on the configuration. The site has no third-party frames, and every navigation to another site was already cancelled or sent to Safari. **Re-run the Phase 1 and Phase 2 checklists on a device**: if anything here were wrong, the bridge would stop without an error.
+- Privacy manifest: `UserDefaults` (CA92.1) and system boot time (35F9.1, for the tracking clock's `CLOCK_MONOTONIC`), and the collected data types from `docs/04-APP-STORE.md` 3.2, all linked to the user, none for tracking, all for app functionality. **Confirm them against the App Privacy answers in App Store Connect; the two must match.**
+- App icon: one 1024 px image without an alpha channel (checked); Xcode makes the other sizes.
+- Purpose strings: camera now says photo or video (chat accepts video), microphone names voice messages, and `NSPhotoLibraryAddUsageDescription` is added: the share sheet for the games' score cards offers Save Image, which ends the app without it.
+- Accessibility: the native screens use Dynamic Type; the offline screen keeps its fixed dark colours in both modes, its clock is marked as updating, and VoiceOver moves to it when it appears. Permission dialogs are system alerts. On the plans screen the **Current plan** badge is hidden from VoiceOver because the button says the same.
+- Wording (group A5): pages opened in the iPhone app no longer name Android or Google Play: the family map setup and status, weather, tracking settings, zones, help, the subscription pages, account deletion, and the permission help in Privacy & Security. Browsers and the Android app keep their text.
+- Privacy and location policies (group F) describe the iPhone app: Always Allow, the system location indicator instead of a notification, motion activity read on the phone and not stored, how to stop; both stores are named. The privacy policy date is 30 November 2026.
+- Already done earlier: the temporary debug button went in Phase 5c, and `isInspectable` is set in debug builds only.
+
 ---
 
 ## Phase 9 — Testing, review, release

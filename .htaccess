@@ -16,6 +16,10 @@
     RewriteRule ^(?:migrations|vendor|config|App[[:space:]]Files|ios)(?:/|$) - [F,NC]
     RewriteRule ^(?:uploads|saves)/.*\.(?:php[0-9]*|phtml|phar|cgi|pl|shtml)(?:[./]|$) - [F,NC]
     RewriteRule ^uploads/messages/ messages/api/media.php [END]
+
+    # Universal Links and password AutoFill for the iPhone app. Apple fetches this path, with no
+    # extension and no redirects; the script reads the Team ID from APPLE_TEAM_ID.
+    RewriteRule ^\.well-known/apple-app-site-association$ .well-known/apple-app-site-association.php [END]
 </IfModule>
 
 # Manifest

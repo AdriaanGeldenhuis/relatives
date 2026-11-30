@@ -4,5 +4,10 @@
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:www.relatives.co.za</string>
+		<string>webcredentials:www.relatives.co.za</string>
+	</array>
 </dict>
 </plist>

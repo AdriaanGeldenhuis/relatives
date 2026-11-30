@@ -15,6 +15,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         webViewController = controller
         openLinks(connectionOptions.urlContexts)
+        connectionOptions.userActivities.forEach(openWebLink)
+    }
+
+    /// A Universal Link while the app is running.
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        openWebLink(userActivity)
     }
 
     /// `relatives://` links while the app is running.
@@ -28,6 +34,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillResignActive(_ scene: UIScene) {
         webViewController?.sceneWillResignActive()
+    }
+
+    private func openWebLink(_ activity: NSUserActivity) {
+        guard let page = DeepLink.webPage(activityType: activity.activityType, url: activity.webpageURL) else { return }
+        webViewController?.open(actionURL: page.absoluteString)
     }
 
     private func openLinks(_ contexts: Set<UIOpenURLContext>) {

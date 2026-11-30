@@ -227,6 +227,10 @@ With Apple's sandbox (device, test family listed in `APPLE_SANDBOX_FAMILY_IDS`)
 - [ ] VoiceOver can read the offline screen, permission dialogs and the purchase screen
 - [ ] Largest text size: native screens stay usable
 - [ ] Dark mode: native screens are readable
+- [ ] With `APPLE_TEAM_ID` set: `curl -sI https://www.relatives.co.za/.well-known/apple-app-site-association` → `200`, `Content-Type: application/json`, no redirect; without it → `404`
+- [ ] A link to `/logout.php` or an `/api/` URL in Notes opens Safari, not the app
+- [ ] Pages in the app show no "Android" or "Google Play": family map setup, weather location errors, tracking settings ("This phone"), zones, Help, Your subscription and Subscription & Billing for a family on Google Play, account deletion, Privacy & Security permission help
+- [ ] Share a game score card and choose Save Image: the photo permission prompt appears and the image is saved
 
 ## Battery (three matched runs per phone, as for Android)
 
