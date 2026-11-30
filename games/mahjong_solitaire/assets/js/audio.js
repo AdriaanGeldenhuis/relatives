@@ -10,6 +10,7 @@ var MahjongAudio = (function() {
     var masterGain = null;
 
     function init() {
+        if (ctx) return;
         try {
             ctx = new (window.AudioContext || window.webkitAudioContext)();
             masterGain = ctx.createGain();
@@ -22,7 +23,7 @@ var MahjongAudio = (function() {
 
     function resume() {
         if (ctx && ctx.state === 'suspended') {
-            ctx.resume();
+            ctx.resume().catch(function() {});
         }
     }
 
@@ -35,7 +36,7 @@ var MahjongAudio = (function() {
 
         // Resume context on user interaction
         if (ctx.state === 'suspended') {
-            ctx.resume();
+            ctx.resume().catch(function() {});
         }
 
         switch (sound) {

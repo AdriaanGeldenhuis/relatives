@@ -1,755 +1,306 @@
-/* =============================================
-   MAHJONG SOLITAIRE - Game Engine & Main
-   ============================================= */
+(() => {
+    const byId = id => document.getElementById(id);
+    const page = document.body.dataset;
+    const help = byId('overlay-help');
+    const settingsDialog = byId('overlay-settings');
+    const paused = byId('overlay-pause');
+    const results = byId('overlay-results');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const defaults = { theme: 'jade', sound: true, showTimer: true, highlightFree: true, timed: true };
+    const local = new Map();
+    const settings = { ...defaults, ...read('mahjong_settings', {}) };
+    const account = page.account || read('mahjong_last_account', 'local');
+    if (page.account) write('mahjong_last_account', page.account);
+    const bestKey = `mahjong_bests_${account}`;
+    let round;
+    let finishedRound;
+    let interval;
+    let lastLayout = 'simple';
 
-var MahjongGame = (function() {
-    'use strict';
+    MahjongRenderer.init(pick);
+    applySettings();
+    renderMenu();
+    byId('btn-help').addEventListener('click', () => help.showModal());
+    byId('btn-settings').addEventListener('click', () => settingsDialog.showModal());
+    settingsDialog.addEventListener('change', () => {
+        settings.theme = byId('setting-theme').value;
+        settings.sound = byId('setting-sound').checked;
+        settings.showTimer = byId('setting-timer').checked;
+        settings.highlightFree = byId('setting-highlight').checked;
+        saveSettings();
+    });
+    for (const button of document.querySelectorAll('[data-layout]')) {
+        button.addEventListener('click', () => start(button.dataset.layout));
+    }
+    for (const button of document.querySelectorAll('[data-timed]')) {
+        button.addEventListener('click', () => {
+            settings.timed = button.dataset.timed === 'true';
+            saveSettings();
+            renderMenu();
+        });
+    }
+    byId('btn-hint').addEventListener('click', hint);
+    byId('btn-undo').addEventListener('click', undo);
+    byId('btn-shuffle').addEventListener('click', shuffle);
+    byId('btn-pause').addEventListener('click', togglePause);
+    byId('btn-resume').addEventListener('click', togglePause);
+    byId('btn-restart').addEventListener('click', restart);
+    byId('btn-quit').addEventListener('click', goMenu);
+    byId('btn-play-again').addEventListener('click', restart);
+    byId('btn-menu').addEventListener('click', goMenu);
+    byId('btn-next-level').addEventListener('click', () => start(round.layout.key, round.layout.currentLevel + 1));
+    paused.addEventListener('cancel', event => { event.preventDefault(); togglePause(); });
+    results.addEventListener('cancel', event => { event.preventDefault(); goMenu(); });
 
-    // Game state
-    var tiles = [];
-    var tileIndex = {};  // Fast lookup by position
-    var selected = null;
-    var hovered = null;
-    var hintedTiles = [];
-    var moves = 0;
-    var startTime = 0;
-    var elapsedMs = 0;
-    var timeLimit = 180000;  // Default 3 minutes
-    var timeRemaining = 180000;
-    var running = false;
-    var paused = false;
-    var gameOver = false;
-    var currentLayout = 'simple';
-    var currentLevel = 1;
-    var maxLevels = 3;
-    var hintsRemaining = Infinity;
-    var shufflesRemaining = Infinity;
+    document.addEventListener('keydown', event => {
+        if (!round || page.view !== 'game' || results.open || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+        const key = event.key.toLowerCase();
+        if (key === 'escape' || key === 'p') {
+            event.preventDefault();
+            togglePause();
+        } else if (!paused.open && ['h', 'u', 's'].includes(key)) {
+            event.preventDefault();
+            if (key === 'h') hint();
+            else if (key === 'u') undo();
+            else shuffle();
+        }
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && round && page.view === 'game' && (round.phase === 'running' || round.phase === 'stuck')) togglePause();
+    });
 
-    // Settings
-    var settings = {
-        theme: 'jade',
-        sound: true,
-        showTimer: true,
-        highlightFree: false
-    };
-
-    var animFrame = null;
-    var lastTime = 0;
-
-    // Initialize
-    function boot() {
-        loadSettings();
-        applySettings();
-
-        MahjongRenderer.init('game-canvas');
-        MahjongAudio.init();
-
-        setupMenuListeners();
-        setupGameListeners();
-        setupOverlayListeners();
-
-        showScreen('menu');
+    function read(key, fallback) {
+        if (local.has(key)) return local.get(key);
+        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
     }
 
-    function loadSettings() {
-        try {
-            var saved = localStorage.getItem('mahjong_settings');
-            if (saved) {
-                settings = Object.assign(settings, JSON.parse(saved));
-            }
-        } catch (e) {}
+    function write(key, value) {
+        local.set(key, value);
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* The current session can still play. */ }
     }
 
-    function saveSettings() {
-        try {
-            localStorage.setItem('mahjong_settings', JSON.stringify(settings));
-        } catch (e) {}
+    function text(id, value) {
+        const node = byId(id);
+        if (node.textContent !== String(value)) node.textContent = value;
+    }
+
+    function time(ms, countdown = false) {
+        const seconds = (countdown ? Math.ceil : Math.floor)(Math.max(0, ms) / 1000);
+        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     }
 
     function applySettings() {
-        document.body.setAttribute('data-theme', settings.theme);
-        MahjongRenderer.setTheme(settings.theme);
+        if (!['jade', 'bamboo', 'night'].includes(settings.theme)) settings.theme = 'jade';
+        page.theme = settings.theme;
+        byId('setting-theme').value = settings.theme;
+        byId('setting-sound').checked = settings.sound;
+        byId('setting-timer').checked = settings.showTimer;
+        byId('setting-highlight').checked = settings.highlightFree;
         MahjongAudio.setEnabled(settings.sound);
+    }
 
-        var timerBox = document.getElementById('timer-box');
-        if (timerBox) {
-            timerBox.style.display = settings.showTimer ? '' : 'none';
+    function saveSettings() {
+        applySettings();
+        write('mahjong_settings', settings);
+    }
+
+    function recordId(layout, timed) { return `${layout.key}-${layout.currentLevel}-${timed ? 'timed' : 'untimed'}`; }
+
+    function renderMenu() {
+        const records = read(bestKey, {});
+        for (const toggle of document.querySelectorAll('[data-timed]')) toggle.setAttribute('aria-pressed', String((toggle.dataset.timed === 'true') === settings.timed));
+        for (const button of document.querySelectorAll('[data-layout]')) {
+            const layout = MahjongLayouts.getLayout(button.dataset.layout);
+            button.querySelector('[data-detail]').textContent = `${layout.positions.length} tiles · ${settings.timed ? time(layout.limit) : 'Untimed'}`;
+            const record = records[recordId(layout, settings.timed)];
+            const detail = button.querySelector('[data-record]');
+            detail.hidden = !record;
+            if (record) detail.textContent = `Best · ${record.moves} moves in ${time(record.elapsed)}`;
         }
     }
 
-    // ========== SCREENS ==========
-    function showScreen(name) {
-        document.querySelectorAll('.screen').forEach(function(s) {
-            s.classList.toggle('active', s.id === 'screen-' + name);
-        });
-
-        if (name === 'game') {
-            MahjongRenderer.resize();
-        }
+    function start(key, level = 1) {
+        clearInterval(interval);
+        if (settings.sound) { MahjongAudio.init(); MahjongAudio.play('select'); }
+        closeRoundDialogs();
+        lastLayout = key;
+        round = new MahjongEngine.Round(key, level, settings.timed);
+        page.view = 'game';
+        byId('screen-menu').hidden = true;
+        byId('lobby-header').inert = true;
+        byId('screen-game').hidden = false;
+        text('round-title', `${round.layout.name} · Level ${round.layout.currentLevel} of ${round.layout.maxLevels}`);
+        text('time-label', round.timed ? 'Time left' : 'Elapsed');
+        MahjongRenderer.build(round);
+        draw('Select two matching free tiles.', true);
+        interval = setInterval(() => {
+            if (!round || page.view !== 'game') return;
+            round.tick(performance.now());
+            drawClock();
+            finishIfNeeded();
+        }, 130);
     }
 
-    function showOverlay(name) {
-        document.querySelectorAll('.overlay').forEach(function(o) {
-            o.classList.toggle('active', o.id === 'overlay-' + name);
-        });
+    function closeRoundDialogs() {
+        if (paused.open) paused.close();
+        if (results.open) results.close();
     }
 
-    function hideOverlay(name) {
-        if (name) {
-            var el = document.getElementById('overlay-' + name);
-            if (el) el.classList.remove('active');
+    function restart() { if (round) start(round.layout.key, round.layout.currentLevel); }
+
+    function goMenu() {
+        clearInterval(interval);
+        round = null;
+        MahjongRenderer.clearEffects();
+        closeRoundDialogs();
+        page.view = 'menu';
+        byId('screen-game').hidden = true;
+        byId('lobby-header').inert = false;
+        byId('screen-menu').hidden = false;
+        renderMenu();
+        document.querySelector(`[data-layout='${lastLayout}']`)?.focus({ preventScroll: true });
+    }
+
+    function drawClock() {
+        const box = byId('timer-box');
+        box.hidden = !settings.showTimer;
+        const ms = round.timed ? round.layout.limit - round.elapsed : round.elapsed;
+        box.dataset.low = round.timed && ms <= 30000;
+        text('hud-timer', time(ms, round.timed));
+    }
+
+    function draw(message, focus = false) {
+        const cleared = (round.total - round.remaining.size) / 2;
+        const total = round.total / 2;
+        const meter = byId('pair-meter');
+        meter.max = total;
+        meter.value = cleared;
+        text('hud-pairs', `${cleared} / ${total}`);
+        text('hud-moves', round.moves);
+        text('hud-available', round.matches);
+        const stuck = round.phase === 'stuck';
+        byId('board-message').dataset.stuck = stuck;
+        if (stuck) text('board-message', round.shuffles > 0 ? 'No free pairs. Undo a match or shuffle the stack.' : 'No free pairs. Undo a match to continue.');
+        else if (message) text('board-message', message);
+        byId('empty-message').hidden = round.phase !== 'won';
+        byId('btn-hint').disabled = !round.canPlay() || !round.matches || round.hints <= 0;
+        byId('btn-undo').disabled = !(round.phase === 'running' || stuck) || !round.history.length;
+        byId('btn-shuffle').disabled = (!round.canPlay() && !stuck) || round.shuffles <= 0;
+        byId('btn-pause').disabled = !round.canPlay() && !stuck;
+        count('hint', round.hints, 'Hint');
+        count('shuffle', round.shuffles, 'Shuffle');
+        drawClock();
+        MahjongRenderer.update(settings.highlightFree, focus);
+        finishIfNeeded();
+    }
+
+    function count(id, remaining, label) {
+        const unlimited = remaining === Infinity;
+        text(id + '-count', unlimited ? '∞' : remaining);
+        byId('btn-' + id).setAttribute('aria-label', `${label}, ${unlimited ? 'unlimited uses' : remaining + ' remaining'}`);
+    }
+
+    function pick(id) {
+        if (!round) return;
+        const response = round.pick(id, performance.now());
+        if (!response) { finishIfNeeded(); return; }
+        const { type, ids } = response;
+        if (type === 'match') {
+            MahjongAudio.play('match');
+            MahjongRenderer.vanish(ids);
+            draw(round.phase === 'won' ? 'All pairs cleared.' : round.streak >= 3 ? `${round.streak} pairs in a row.` : 'Pair matched.');
+        } else if (type === 'blocked' || type === 'mismatch') {
+            MahjongAudio.play('error');
+            MahjongRenderer.feedback(ids);
+            draw(type === 'blocked' ? 'Pick a tile with an uncovered top and an open side.' : 'Those symbols don’t match.');
         } else {
-            document.querySelectorAll('.overlay').forEach(function(o) {
-                o.classList.remove('active');
-            });
-        }
-    }
-
-    // ========== MENU ==========
-    function setupMenuListeners() {
-        document.querySelectorAll('.mode-card').forEach(function(card) {
-            card.addEventListener('click', function() {
-                var layout = card.getAttribute('data-layout');
-                MahjongAudio.play('select');
-                startGame(layout);
-            });
-        });
-
-        document.getElementById('btn-settings').addEventListener('click', function() {
             MahjongAudio.play('select');
-            openSettings();
-        });
-
-        document.getElementById('btn-back-hub').addEventListener('click', function() {
-            window.location.href = '/games/';
-        });
-    }
-
-    function openSettings() {
-        document.getElementById('setting-theme').value = settings.theme;
-        document.getElementById('setting-sound').checked = settings.sound;
-        document.getElementById('setting-timer').checked = settings.showTimer;
-        document.getElementById('setting-highlight').checked = settings.highlightFree;
-        showOverlay('settings');
-    }
-
-    // ========== GAME START ==========
-    function startGame(layoutName, level) {
-        currentLayout = layoutName || 'simple';
-        currentLevel = level || 1;
-        var layout = MahjongLayouts.getLayout(currentLayout, currentLevel);
-        maxLevels = layout.maxLevels;
-
-        hintsRemaining = layout.hints;
-        shufflesRemaining = layout.shuffles;
-        timeLimit = layout.timeLimit || 180000;
-        timeRemaining = timeLimit;
-
-        // Generate tiles from layout
-        var positions = layout.generate();
-        tiles = [];
-        tileIndex = {};
-
-        var id = 0;
-        positions.forEach(function(pos) {
-            tiles.push({
-                id: id++,
-                x: pos.x,
-                y: pos.y,
-                z: pos.z,
-                symbol: null,
-                removed: false,
-                free: false
-            });
-        });
-
-        // Assign symbols (pairs)
-        assignSymbols();
-
-        // Calculate free tiles
-        updateFreeTiles();
-
-        // Reset state
-        selected = null;
-        hovered = null;
-        hintedTiles = [];
-        moves = 0;
-        startTime = Date.now();
-        elapsedMs = 0;
-        running = true;
-        paused = false;
-        gameOver = false;
-
-        // Update UI
-        updateHUD();
-        showScreen('game');
-        hideOverlay();
-
-        // Start game loop
-        startGameLoop();
-    }
-
-    function assignSymbols() {
-        var activeTiles = tiles.filter(function(t) { return !t.removed; });
-        var numPairs = activeTiles.length / 2;
-
-        // Get symbols (pass layout name for difficulty-appropriate symbols)
-        var symbols = MahjongLayouts.getSymbolsForCount(activeTiles.length, currentLayout);
-
-        // Create pairs
-        var symbolPairs = [];
-        symbols.forEach(function(s) {
-            symbolPairs.push(s);
-            symbolPairs.push(s);
-        });
-
-        // Shuffle
-        shuffleArray(symbolPairs);
-
-        // Assign to tiles
-        activeTiles.forEach(function(tile, i) {
-            tile.symbol = symbolPairs[i];
-        });
-    }
-
-    function shuffleArray(arr) {
-        for (var i = arr.length - 1; i > 0; i--) {
-            var j = Math.floor(Math.random() * (i + 1));
-            var temp = arr[i];
-            arr[i] = arr[j];
-            arr[j] = temp;
+            draw(type === 'deselected' ? 'Select two matching free tiles.' : `Selected ${round.byId.get(id).symbol}. Find its match.`);
         }
     }
 
-    // ========== FREE TILE ALGORITHM ==========
-    function buildTileIndex() {
-        tileIndex = {};
-        tiles.forEach(function(tile) {
-            if (tile.removed) return;
-            var key = tile.x + ',' + tile.y + ',' + tile.z;
-            tileIndex[key] = tile;
-        });
-    }
-
-    function getTileAt(x, y, z) {
-        var key = x + ',' + y + ',' + z;
-        return tileIndex[key] || null;
-    }
-
-    function isTileFree(tile) {
-        if (tile.removed) return false;
-
-        // Check if blocked from above
-        // A tile at (x, y, z) is blocked if there's a tile at z+1 that overlaps
-        if (isBlockedFromAbove(tile)) {
-            return false;
-        }
-
-        // Check if blocked on both left AND right
-        var blockedLeft = isBlockedOnLeft(tile);
-        var blockedRight = isBlockedOnRight(tile);
-
-        // Tile is free if at least one side is open
-        return !(blockedLeft && blockedRight);
-    }
-
-    function isBlockedFromAbove(tile) {
-        // Check z+1 layer for overlapping tiles
-        // Tiles overlap if their x,y ranges intersect
-        for (var i = 0; i < tiles.length; i++) {
-            var other = tiles[i];
-            if (other.removed || other.z !== tile.z + 1) continue;
-
-            // Check overlap (tiles are 1x1 logical units, but can be at half positions)
-            if (Math.abs(other.x - tile.x) < 1 && Math.abs(other.y - tile.y) < 1) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function isBlockedOnLeft(tile) {
-        // A tile is blocked on left if there's a tile at same z, immediately to the left
-        for (var i = 0; i < tiles.length; i++) {
-            var other = tiles[i];
-            if (other.removed || other.id === tile.id) continue;
-            if (other.z !== tile.z) continue;
-
-            // Check if tile is directly to the left
-            var dx = tile.x - other.x;
-            var dy = Math.abs(tile.y - other.y);
-
-            // Tile is to the left if dx is ~1 and y overlaps
-            if (dx > 0.5 && dx <= 1.1 && dy < 1) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function isBlockedOnRight(tile) {
-        // A tile is blocked on right if there's a tile at same z, immediately to the right
-        for (var i = 0; i < tiles.length; i++) {
-            var other = tiles[i];
-            if (other.removed || other.id === tile.id) continue;
-            if (other.z !== tile.z) continue;
-
-            // Check if tile is directly to the right
-            var dx = other.x - tile.x;
-            var dy = Math.abs(tile.y - other.y);
-
-            // Tile is to the right if dx is ~1 and y overlaps
-            if (dx > 0.5 && dx <= 1.1 && dy < 1) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function updateFreeTiles() {
-        buildTileIndex();
-        tiles.forEach(function(tile) {
-            tile.free = isTileFree(tile);
-        });
-    }
-
-    // ========== MATCHING ==========
-    function symbolsMatch(s1, s2) {
-        if (!s1 || !s2) return false;
-        return s1.type === s2.type && s1.value === s2.value;
-    }
-
-    function selectTile(tile) {
-        if (!tile || tile.removed || !tile.free) {
-            // Invalid selection - shake effect
-            if (tile && !tile.free) {
-                MahjongAudio.play('error');
-                MahjongRenderer.addShakeAnimation(tile);
-            }
-            return;
-        }
-
-        if (!selected) {
-            // First selection
-            selected = tile;
+    function hint() {
+        if (!round) return;
+        if (round.hint(performance.now())) {
             MahjongAudio.play('select');
-        } else if (selected.id === tile.id) {
-            // Deselect
-            selected = null;
+            draw('The highlighted tiles form a free pair.');
+        } else finishIfNeeded();
+    }
+
+    function undo() {
+        if (!round) return;
+        if (round.undo(performance.now())) {
+            MahjongRenderer.clearEffects();
             MahjongAudio.play('select');
-        } else {
-            // Second selection - check match
-            if (symbolsMatch(selected.symbol, tile.symbol)) {
-                // Match!
-                removePair(selected, tile);
-            } else {
-                // No match
-                MahjongAudio.play('error');
-                selected = null;
-            }
-        }
-
-        hintedTiles = [];
+            draw('Last pair restored.');
+        } else finishIfNeeded();
     }
 
-    function removePair(tile1, tile2) {
-        tile1.removed = true;
-        tile2.removed = true;
-        selected = null;
-        moves++;
-
-        MahjongAudio.play('match');
-        MahjongRenderer.addMatchParticles(tile1, tile2);
-        MahjongRenderer.addRemoveAnimation(tile1);
-        MahjongRenderer.addRemoveAnimation(tile2);
-
-        updateFreeTiles();
-        updateHUD();
-
-        // Check win
-        var remaining = tiles.filter(function(t) { return !t.removed; });
-        if (remaining.length === 0) {
-            setTimeout(function() { endGame(true); }, 500);
-            return;
-        }
-
-        // Check for available moves
-        if (!hasAvailableMoves()) {
-            setTimeout(function() { showNoMoves(); }, 500);
-        }
+    function shuffle() {
+        if (!round) return;
+        const action = round.shuffle(performance.now());
+        if (!action) { finishIfNeeded(); return; }
+        MahjongRenderer.clearEffects();
+        if (action.restacked) MahjongRenderer.build(round);
+        MahjongAudio.play('shuffle');
+        draw(action.restacked ? 'Remaining tiles laid out in fresh rows.' : 'Remaining tiles shuffled into a solvable deal.');
     }
 
-    // ========== HINT ==========
-    function findAvailableMatch() {
-        var freeTiles = tiles.filter(function(t) { return !t.removed && t.free; });
-
-        for (var i = 0; i < freeTiles.length; i++) {
-            for (var j = i + 1; j < freeTiles.length; j++) {
-                if (symbolsMatch(freeTiles[i].symbol, freeTiles[j].symbol)) {
-                    return [freeTiles[i], freeTiles[j]];
-                }
-            }
-        }
-        return null;
+    function togglePause() {
+        if (!round || page.view !== 'game') return;
+        if (round.phase === 'paused') {
+            round.resume(performance.now());
+            paused.close();
+            draw(null, true);
+        } else if (round.pause(performance.now())) {
+            drawClock();
+            paused.showModal();
+        } else finishIfNeeded();
     }
 
-    function hasAvailableMoves() {
-        return findAvailableMatch() !== null;
+    function finishIfNeeded() {
+        if (!round || round === finishedRound || !['won', 'expired'].includes(round.phase)) return;
+        const done = round;
+        finishedRound = done;
+        clearInterval(interval);
+        byId('btn-pause').disabled = true;
+        byId('btn-hint').disabled = true;
+        byId('btn-undo').disabled = true;
+        byId('btn-shuffle').disabled = true;
+        const won = done.phase === 'won';
+        if (won) MahjongAudio.play('win');
+        setTimeout(() => { if (round === done && page.view === 'game') showResults(done, won); }, won && !reducedMotion.matches ? 285 : 0);
     }
 
-    function showHint() {
-        if (hintsRemaining <= 0) return;
-
-        var match = findAvailableMatch();
-        if (match) {
-            hintedTiles = [match[0].id, match[1].id];
-            hintsRemaining--;
-            MahjongAudio.play('select');
-        }
+    function showResults(done, won) {
+        const { layout } = done;
+        const next = won && layout.currentLevel < layout.maxLevels;
+        byId('result-mark').dataset.won = won;
+        text('result-round', `${layout.name} · ${done.timed ? 'Timed' : 'Untimed'} · Level ${layout.currentLevel}`);
+        text('results-title', won ? 'Board cleared' : 'Time’s up');
+        text('results-time', time(done.elapsed));
+        text('results-moves', done.moves);
+        text('results-accuracy', `${done.moves ? Math.round(done.attemptsMatched / done.moves * 100) : 0}%`);
+        byId('result-record').hidden = !won || !saveRecord(done);
+        text('results-message', won ? (next ? `Level ${layout.currentLevel + 1} is ready.` : 'All three levels complete.') : 'Try the level again or choose an untimed round.');
+        byId('btn-next-level').hidden = !next;
+        byId('btn-play-again').className = `button ${next ? 'secondary' : 'primary'}`;
+        results.showModal();
+        byId(next ? 'btn-next-level' : 'btn-play-again').focus({ preventScroll: true });
     }
 
-    // ========== SHUFFLE ==========
-    function shuffleRemaining(silent) {
-        if (shufflesRemaining <= 0 && shufflesRemaining !== Infinity) return;
-
-        var activeTiles = tiles.filter(function(t) { return !t.removed; });
-
-        // Collect all symbols
-        var symbols = activeTiles.map(function(t) { return t.symbol; });
-        shuffleArray(symbols);
-
-        // Reassign
-        activeTiles.forEach(function(t, i) {
-            t.symbol = symbols[i];
-        });
-
-        if (shufflesRemaining !== Infinity) {
-            shufflesRemaining--;
-        }
-        hintedTiles = [];
-        selected = null;
-        updateFreeTiles();
-
-        if (!silent) {
-            MahjongAudio.play('shuffle');
-        }
+    function saveRecord(done) {
+        const records = read(bestKey, {});
+        const key = recordId(done.layout, done.timed);
+        const best = records[key];
+        const score = { moves: done.moves, elapsed: Math.round(done.elapsed), assists: done.assists };
+        const improved = !best || score.moves < best.moves || (score.moves === best.moves &&
+            (score.assists < best.assists || (score.assists === best.assists && score.elapsed < best.elapsed)));
+        if (improved) write(bestKey, { ...records, [key]: score });
+        return improved;
     }
 
-    function showNoMoves() {
-        // If unlimited shuffles, auto-shuffle silently
-        if (shufflesRemaining === Infinity) {
-            var attempts = 0;
-            while (!hasAvailableMoves() && attempts < 10) {
-                shuffleRemaining(true);
-                attempts++;
-            }
-            if (hasAvailableMoves()) {
-                MahjongAudio.play('shuffle');
-            }
-            return;
-        }
-
-        if (shufflesRemaining > 0) {
-            showOverlay('nomoves');
-        } else {
-            endGame(false);
-        }
+    if ('serviceWorker' in navigator && page.offline !== 'true') {
+        navigator.serviceWorker.register('/games/mahjong_solitaire/sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
-
-    // ========== GAME LOOP ==========
-    function startGameLoop() {
-        lastTime = performance.now();
-
-        function loop(time) {
-            if (!running) return;
-
-            var dt = (time - lastTime) / 1000;
-            lastTime = time;
-
-            if (!paused && !gameOver) {
-                elapsedMs = Date.now() - startTime;
-                timeRemaining = Math.max(0, timeLimit - elapsedMs);
-                updateTimer();
-
-                // Check if time ran out
-                if (timeRemaining <= 0) {
-                    endGame(false);
-                    return;
-                }
-            }
-
-            // Render
-            MahjongRenderer.render({
-                tiles: tiles,
-                selected: selected,
-                hovered: hovered,
-                hintedTiles: hintedTiles,
-                highlightFree: settings.highlightFree
-            });
-
-            animFrame = requestAnimationFrame(loop);
-        }
-
-        animFrame = requestAnimationFrame(loop);
-    }
-
-    function stopGameLoop() {
-        if (animFrame) {
-            cancelAnimationFrame(animFrame);
-            animFrame = null;
-        }
-    }
-
-    // ========== HUD ==========
-    function updateHUD() {
-        var remaining = tiles.filter(function(t) { return !t.removed; }).length;
-        document.getElementById('hud-tiles').textContent = remaining;
-        document.getElementById('hud-moves').textContent = moves;
-    }
-
-    function updateTimer() {
-        if (!settings.showTimer) return;
-        var el = document.getElementById('hud-timer');
-        if (el) {
-            el.textContent = formatTime(timeRemaining);
-            // Make timer red when low
-            if (timeRemaining < 30000) {
-                el.style.color = '#ef4444';
-            } else if (timeRemaining < 60000) {
-                el.style.color = '#f59e0b';
-            } else {
-                el.style.color = '';
-            }
-        }
-    }
-
-    function formatTime(ms) {
-        var s = Math.floor(ms / 1000);
-        var m = Math.floor(s / 60);
-        s = s % 60;
-        return m + ':' + (s < 10 ? '0' : '') + s;
-    }
-
-    // ========== PAUSE ==========
-    function pauseGame() {
-        if (!running || gameOver) return;
-        paused = true;
-
-        document.getElementById('pause-tiles').textContent = tiles.filter(function(t) { return !t.removed; }).length;
-        document.getElementById('pause-moves').textContent = moves;
-        document.getElementById('pause-time').textContent = formatTime(elapsedMs);
-
-        showOverlay('pause');
-    }
-
-    function resumeGame() {
-        paused = false;
-        startTime = Date.now() - elapsedMs;
-        hideOverlay('pause');
-    }
-
-    // ========== END GAME ==========
-    function endGame(won) {
-        gameOver = true;
-        running = false;
-        stopGameLoop();
-
-        var hasNextLevel = won && currentLevel < maxLevels;
-
-        document.getElementById('results-title').textContent = won ? 'Level ' + currentLevel + ' Complete!' : 'Game Over';
-        document.getElementById('results-time').textContent = formatTime(elapsedMs);
-        document.getElementById('results-moves').textContent = moves;
-
-        var message = '';
-        if (won) {
-            if (currentLevel === maxLevels) {
-                message = 'You mastered all levels!';
-            } else if (elapsedMs < 60000) {
-                message = 'Speed demon! Ready for level ' + (currentLevel + 1) + '?';
-            } else if (elapsedMs < 120000) {
-                message = 'Great job! Try level ' + (currentLevel + 1) + '!';
-            } else {
-                message = 'Well done! Continue to level ' + (currentLevel + 1) + '!';
-            }
-            MahjongAudio.play('win');
-        } else {
-            if (timeRemaining <= 0) {
-                message = 'Time\'s up!';
-            } else {
-                message = 'No more moves available.';
-            }
-        }
-        document.getElementById('results-message').textContent = message;
-
-        // Show/hide Next Level button
-        var nextLevelBtn = document.getElementById('btn-next-level');
-        if (nextLevelBtn) {
-            nextLevelBtn.style.display = hasNextLevel ? '' : 'none';
-        }
-
-        showOverlay('results');
-    }
-
-    function nextLevel() {
-        if (currentLevel < maxLevels) {
-            hideOverlay();
-            startGame(currentLayout, currentLevel + 1);
-        }
-    }
-
-    // ========== INPUT ==========
-    function setupGameListeners() {
-        var canvas = document.getElementById('game-canvas');
-
-        canvas.addEventListener('click', function(e) {
-            if (paused || gameOver) return;
-            var rect = canvas.getBoundingClientRect();
-            var x = e.clientX - rect.left;
-            var y = e.clientY - rect.top;
-
-            var tile = MahjongRenderer.screenToTile(x, y, tiles);
-            selectTile(tile);
-        });
-
-        canvas.addEventListener('mousemove', function(e) {
-            if (paused || gameOver) return;
-            var rect = canvas.getBoundingClientRect();
-            var x = e.clientX - rect.left;
-            var y = e.clientY - rect.top;
-
-            hovered = MahjongRenderer.screenToTile(x, y, tiles);
-        });
-
-        canvas.addEventListener('mouseleave', function() {
-            hovered = null;
-        });
-
-        document.getElementById('btn-pause').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            pauseGame();
-        });
-
-        document.getElementById('btn-hint').addEventListener('click', function() {
-            if (!paused && !gameOver) {
-                showHint();
-            }
-        });
-
-        document.getElementById('btn-shuffle').addEventListener('click', function() {
-            if (!paused && !gameOver && shufflesRemaining > 0) {
-                shuffleRemaining();
-            }
-        });
-
-        // Keyboard
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                if (document.querySelector('.overlay.active')) {
-                    hideOverlay();
-                    if (paused) resumeGame();
-                } else if (running && !gameOver) {
-                    pauseGame();
-                }
-            } else if (e.key === 'h' || e.key === 'H') {
-                if (running && !paused && !gameOver) {
-                    showHint();
-                }
-            }
-        });
-    }
-
-    // ========== OVERLAY LISTENERS ==========
-    function setupOverlayListeners() {
-        // Pause
-        document.getElementById('btn-resume').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            resumeGame();
-        });
-
-        document.getElementById('btn-restart').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            hideOverlay();
-            startGame(currentLayout);
-        });
-
-        document.getElementById('btn-quit').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            running = false;
-            stopGameLoop();
-            hideOverlay();
-            showScreen('menu');
-        });
-
-        // Results
-        document.getElementById('btn-play-again').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            hideOverlay();
-            startGame(currentLayout, currentLevel);
-        });
-
-        document.getElementById('btn-next-level').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            nextLevel();
-        });
-
-        document.getElementById('btn-menu').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            hideOverlay();
-            showScreen('menu');
-        });
-
-        // No moves
-        document.getElementById('btn-shuffle-confirm').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            hideOverlay();
-            shuffleRemaining();
-        });
-
-        document.getElementById('btn-give-up').addEventListener('click', function() {
-            MahjongAudio.play('select');
-            hideOverlay();
-            endGame(false);
-        });
-
-        // Settings
-        document.getElementById('btn-settings-close').addEventListener('click', function() {
-            settings.theme = document.getElementById('setting-theme').value;
-            settings.sound = document.getElementById('setting-sound').checked;
-            settings.showTimer = document.getElementById('setting-timer').checked;
-            settings.highlightFree = document.getElementById('setting-highlight').checked;
-
-            saveSettings();
-            applySettings();
-            MahjongAudio.play('select');
-            hideOverlay();
-        });
-    }
-
-    // Boot on DOM ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', boot);
-    } else {
-        boot();
-    }
-
-    // Handle resize
-    window.addEventListener('resize', function() {
-        if (running) {
-            MahjongRenderer.resize();
-        }
-    });
-
-    // Handle visibility
-    document.addEventListener('visibilitychange', function() {
-        if (document.hidden && running && !paused && !gameOver) {
-            pauseGame();
-        }
-    });
-
-    return {
-        startGame: startGame,
-        pauseGame: pauseGame,
-        resumeGame: resumeGame
-    };
-
 })();
