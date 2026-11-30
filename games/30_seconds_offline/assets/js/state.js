@@ -1,649 +1,282 @@
-/**
- * 30 Seconds Party - State Management Module
- * Handles all game state, localStorage persistence, and match logic
- */
-
-(function() {
-    'use strict';
-
-    const STORAGE_KEYS = {
-        DEVICE_ID: 'thirty_seconds_device_id',
-        CURRENT_MATCH: 'thirty_seconds_current_match',
-        MATCH_HISTORY: 'thirty_seconds_match_history',
-        SETTINGS: 'thirty_seconds_settings',
-        PROMPTS_CACHE: 'thirty_seconds_prompts'
+const PartyGame = (() => {
+    const SECONDS = 30;
+    const KEYS = {
+        match: 'thirty_seconds_current_match',
+        history: 'thirty_seconds_match_history',
+        settings: 'thirty_seconds_settings'
     };
-
-    const DEFAULT_SETTINGS = {
-        theme: 'dark',
-        strictMode: false,
-        targetScore: 30,
-        maxRounds: 10,
-        turnDuration: 30,
-        autoAdvanceOnStrike: true,
-        experimentalGuesserMic: false
+    const DECKS = {
+        mix: { name: 'Party Mix', symbol: '✦' },
+        chaos: { name: 'Chaos', symbol: '↯' },
+        family: { name: 'Family', symbol: '★' }
     };
+    const DEFAULTS = { deck: 'mix', endCondition: 'score', targetScore: 15, maxRounds: 3, strictMode: false };
+    const integer = (input, fallback, min, max) => Number.isInteger(Number(input)) ?
+        Math.min(max, Math.max(min, Number(input))) : fallback;
 
-    // Generate a unique device ID
-    function generateDeviceId() {
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        let result = '';
-        for (let i = 0; i < 32; i++) {
-            result += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        return result;
+    function settings(input = {}) {
+        return {
+            deck: Object.hasOwn(DECKS, input.deck) ? input.deck : DEFAULTS.deck,
+            endCondition: input.endCondition === 'rounds' ? 'rounds' : DEFAULTS.endCondition,
+            targetScore: integer(input.targetScore, DEFAULTS.targetScore, 5, 100),
+            maxRounds: integer(input.maxRounds, DEFAULTS.maxRounds, 1, 30),
+            strictMode: input.strictMode === true,
+            turnDuration: SECONDS
+        };
     }
 
-    // Seeded random number generator for deterministic deck shuffling
-    function seededRandom(seed) {
-        const x = Math.sin(seed++) * 10000;
-        return x - Math.floor(x);
+    function create(teams, options, now = Date.now()) {
+        return {
+            v: 2, id: globalThis.crypto?.randomUUID?.() ?? now + '-' + Math.random().toString(36).slice(2),
+            createdAt: new Date(now).toISOString(), status: 'active',
+            teams: teams.map((team, id) => ({ id, name: team.name, players: [...team.players], score: 0 })),
+            settings: settings(options), bags: {}, currentTurnIndex: 0, currentTurn: null, turnHistory: []
+        };
     }
 
-    // Shuffle array with seed for reproducibility
-    function shuffleWithSeed(array, seed) {
-        const shuffled = [...array];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(seededRandom(seed + i) * (i + 1));
-            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-        return shuffled;
+    function hydrate(match) {
+        if (!match?.id || !Array.isArray(match.teams) || match.teams.length < 2 ||
+            !match.teams.every(team => typeof team?.name === 'string' && Array.isArray(team.players) && team.players.length === 2) ||
+            !Array.isArray(match.turnHistory) || !Number.isInteger(match.currentTurnIndex) || match.currentTurnIndex < 0) return null;
+        if (match.v === 2) return match;
+        // Keep scores, player names, and the current card from the previous release.
+        match.v = 2;
+        match.status = match.status === 'completed' ? 'completed' : 'active';
+        match.settings = settings(match.settings ?? {});
+        match.bags = {};
+        const turn = match.currentTurn;
+        if (turn && Array.isArray(turn.items) && turn.items.length === 5) {
+            const started = Date.parse(turn.startedAt);
+            turn.phase = Number.isFinite(started) ? 'playing' : 'ready';
+            turn.deadline = Number.isFinite(started) ? started + SECONDS * 1000 : null;
+            turn.focusedIndex = integer(turn.focusedIndex, 0, 0, 4);
+            turn.actions = (turn.actions || []).filter(action => ['correct', 'strike'].includes(action.type))
+                .map(action => ({ index: action.index, previous: 'open' }));
+            for (const item of turn.items) item.status = item.status === 'struck' ? 'strike' : item.status === 'correct' ? 'correct' : 'open';
+            if (!focusable(turn.items[turn.focusedIndex])) {
+                const open = turn.items.findIndex(focusable);
+                if (open >= 0) turn.focusedIndex = open;
+                else review(match, 'complete', Date.now());
+            }
+        } else match.currentTurn = null;
+        return match;
     }
 
-    window.GameState = {
-        // Current match state
-        match: null,
-
-        // Loaded prompts
-        prompts: null,
-
-        // Settings
-        settings: { ...DEFAULT_SETTINGS },
-
-        /**
-         * Initialize the state module
-         */
-        init: async function() {
-            this.loadSettings();
-            this.loadDeviceId();
-            await this.loadPrompts();
-            this.loadCurrentMatch();
-        },
-
-        /**
-         * Get or create device ID
-         */
-        loadDeviceId: function() {
-            let deviceId = localStorage.getItem(STORAGE_KEYS.DEVICE_ID);
-            if (!deviceId) {
-                deviceId = generateDeviceId();
-                localStorage.setItem(STORAGE_KEYS.DEVICE_ID, deviceId);
-            }
-            this.deviceId = deviceId;
-            return deviceId;
-        },
-
-        /**
-         * Load settings from localStorage
-         */
-        loadSettings: function() {
-            try {
-                const stored = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-                if (stored) {
-                    this.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(stored) };
-                }
-            } catch (e) {
-                console.warn('Failed to load settings:', e);
-                this.settings = { ...DEFAULT_SETTINGS };
-            }
-            this.applyTheme();
-            return this.settings;
-        },
-
-        /**
-         * Save settings to localStorage
-         */
-        saveSettings: function(newSettings = {}) {
-            this.settings = { ...this.settings, ...newSettings };
-            try {
-                localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(this.settings));
-            } catch (e) {
-                console.warn('Failed to save settings:', e);
-            }
-            this.applyTheme();
-        },
-
-        /**
-         * Apply current theme
-         */
-        applyTheme: function() {
-            document.documentElement.setAttribute('data-theme', this.settings.theme);
-        },
-
-        /**
-         * Toggle theme
-         */
-        toggleTheme: function() {
-            const newTheme = this.settings.theme === 'dark' ? 'light' : 'dark';
-            this.saveSettings({ theme: newTheme });
-        },
-
-        /**
-         * Load prompts from JSON file or cache
-         */
-        loadPrompts: async function() {
-            try {
-                // Try to load from cache first
-                const cached = localStorage.getItem(STORAGE_KEYS.PROMPTS_CACHE);
-                if (cached) {
-                    this.prompts = JSON.parse(cached);
-                }
-
-                // Fetch fresh prompts (will update cache)
-                const response = await fetch('/games/30_seconds_offline/prompts/prompts.json');
-                if (response.ok) {
-                    this.prompts = await response.json();
-                    try {
-                        localStorage.setItem(STORAGE_KEYS.PROMPTS_CACHE, JSON.stringify(this.prompts));
-                    } catch (e) {
-                        // Cache quota exceeded, continue without caching
-                    }
-                }
-            } catch (e) {
-                console.warn('Failed to load prompts:', e);
-                // Use cached version if available
-                if (!this.prompts) {
-                    throw new Error('No prompts available. Please ensure you are online for first load.');
-                }
-            }
-            return this.prompts;
-        },
-
-        /**
-         * Load current match from localStorage
-         */
-        loadCurrentMatch: function() {
-            try {
-                const stored = localStorage.getItem(STORAGE_KEYS.CURRENT_MATCH);
-                if (stored) {
-                    this.match = JSON.parse(stored);
-                }
-            } catch (e) {
-                console.warn('Failed to load current match:', e);
-                this.match = null;
-            }
-            return this.match;
-        },
-
-        /**
-         * Save current match to localStorage
-         */
-        saveCurrentMatch: function() {
-            if (this.match) {
-                try {
-                    localStorage.setItem(STORAGE_KEYS.CURRENT_MATCH, JSON.stringify(this.match));
-                } catch (e) {
-                    console.warn('Failed to save current match:', e);
-                }
-            }
-        },
-
-        /**
-         * Create a new match
-         */
-        createMatch: function(teams, options = {}) {
-            const seed = Date.now();
-            const settings = { ...this.settings, ...options };
-
-            // Shuffle prompts with seed for reproducibility
-            const promptIds = this.prompts.prompts.map(p => p.id);
-            const shuffledDeck = shuffleWithSeed(promptIds, seed);
-
-            this.match = {
-                id: generateDeviceId().substring(0, 8),
-                seed: seed,
-                createdAt: new Date().toISOString(),
-                status: 'active', // active, paused, completed
-
-                // Teams configuration
-                teams: teams.map((team, index) => ({
-                    id: index,
-                    name: team.name || `Team ${index + 1}`,
-                    players: [team.playerA, team.playerB],
-                    score: 0,
-                    turnsPlayed: 0,
-                    correctItems: 0,
-                    struckItems: 0
-                })),
-
-                // Game settings
-                settings: {
-                    targetScore: settings.targetScore,
-                    maxRounds: settings.maxRounds,
-                    turnDuration: settings.turnDuration,
-                    strictMode: settings.strictMode,
-                    endCondition: options.endCondition || 'score' // 'score' or 'rounds'
-                },
-
-                // Deck and turn tracking
-                deck: shuffledDeck,
-                deckIndex: 0,
-                currentTurnIndex: 0,
-
-                // Current turn state
-                currentTurn: null,
-
-                // History of all turns
-                turnHistory: []
-            };
-
-            this.saveCurrentMatch();
-            return this.match;
-        },
-
-        /**
-         * Get current team for this turn
-         */
-        getCurrentTeam: function() {
-            if (!this.match) return null;
-            const teamIndex = this.match.currentTurnIndex % this.match.teams.length;
-            return this.match.teams[teamIndex];
-        },
-
-        /**
-         * Get current explainer for this turn
-         */
-        getCurrentExplainer: function() {
-            const team = this.getCurrentTeam();
-            if (!team) return null;
-            // Alternate between players: even turns = player A, odd turns = player B
-            const playerIndex = Math.floor(this.match.currentTurnIndex / this.match.teams.length) % 2;
-            return team.players[playerIndex];
-        },
-
-        /**
-         * Get current guesser for this turn
-         */
-        getCurrentGuesser: function() {
-            const team = this.getCurrentTeam();
-            if (!team) return null;
-            const playerIndex = Math.floor(this.match.currentTurnIndex / this.match.teams.length) % 2;
-            return team.players[1 - playerIndex]; // Opposite of explainer
-        },
-
-        /**
-         * Get the next prompt card from the deck
-         */
-        getNextCard: function() {
-            if (!this.match || !this.prompts) return null;
-
-            // Check if deck is exhausted
-            if (this.match.deckIndex >= this.match.deck.length) {
-                // Reshuffle with new seed
-                const newSeed = this.match.seed + this.match.deckIndex;
-                const promptIds = this.prompts.prompts.map(p => p.id);
-                this.match.deck = shuffleWithSeed(promptIds, newSeed);
-                this.match.deckIndex = 0;
-            }
-
-            const promptId = this.match.deck[this.match.deckIndex];
-            const prompt = this.prompts.prompts.find(p => p.id === promptId);
-            this.match.deckIndex++;
-            this.saveCurrentMatch();
-
-            return prompt;
-        },
-
-        /**
-         * Start a new turn
-         */
-        startTurn: function() {
-            const card = this.getNextCard();
-            if (!card) return null;
-
-            const team = this.getCurrentTeam();
-            const explainer = this.getCurrentExplainer();
-
-            this.match.currentTurn = {
-                teamId: team.id,
-                explainer: explainer,
-                guesser: this.getCurrentGuesser(),
-                card: card,
-                items: card.items.map((item, index) => ({
-                    index: index,
-                    text: item,
-                    status: 'normal', // normal, struck, correct
-                    timestamp: null
-                })),
-                focusedIndex: 0,
-                startedAt: null,
-                endedAt: null,
-                timeRemaining: this.match.settings.turnDuration,
-                actions: [] // Log of all actions
-            };
-
-            this.saveCurrentMatch();
-            return this.match.currentTurn;
-        },
-
-        /**
-         * Mark turn as actually started (timer running)
-         */
-        beginTurnTimer: function() {
-            if (this.match && this.match.currentTurn) {
-                this.match.currentTurn.startedAt = new Date().toISOString();
-                this.saveCurrentMatch();
-            }
-        },
-
-        /**
-         * Set focused item
-         */
-        setFocusedItem: function(index) {
-            if (!this.match || !this.match.currentTurn) return;
-            if (index < 0 || index > 4) return;
-
-            this.match.currentTurn.focusedIndex = index;
-            this.match.currentTurn.actions.push({
-                type: 'focus',
-                index: index,
-                timestamp: Date.now()
-            });
-            this.saveCurrentMatch();
-        },
-
-        /**
-         * Mark an item as correct
-         */
-        markItemCorrect: function(index) {
-            if (!this.match || !this.match.currentTurn) return false;
-            const item = this.match.currentTurn.items[index];
-
-            if (item.status !== 'normal') return false;
-
-            item.status = 'correct';
-            item.timestamp = Date.now();
-
-            this.match.currentTurn.actions.push({
-                type: 'correct',
-                index: index,
-                timestamp: Date.now()
-            });
-
-            this.saveCurrentMatch();
-            return true;
-        },
-
-        /**
-         * Strike through an item (forbidden word spoken)
-         */
-        strikeItem: function(index) {
-            if (!this.match || !this.match.currentTurn) return false;
-            const item = this.match.currentTurn.items[index];
-
-            if (item.status !== 'normal') return false;
-
-            item.status = 'struck';
-            item.timestamp = Date.now();
-
-            this.match.currentTurn.actions.push({
-                type: 'strike',
-                index: index,
-                timestamp: Date.now()
-            });
-
-            this.saveCurrentMatch();
-            return true;
-        },
-
-        /**
-         * Undo last action
-         */
-        undoLastAction: function() {
-            if (!this.match || !this.match.currentTurn) return false;
-
-            const actions = this.match.currentTurn.actions;
-            if (actions.length === 0) return false;
-
-            // Find last correct or strike action
-            for (let i = actions.length - 1; i >= 0; i--) {
-                const action = actions[i];
-                if (action.type === 'correct' || action.type === 'strike') {
-                    const item = this.match.currentTurn.items[action.index];
-                    item.status = 'normal';
-                    item.timestamp = null;
-                    actions.splice(i, 1);
-                    this.saveCurrentMatch();
-                    return true;
-                }
-            }
-
-            return false;
-        },
-
-        /**
-         * End the current turn and calculate score
-         */
-        endTurn: function() {
-            if (!this.match || !this.match.currentTurn) return null;
-
-            const turn = this.match.currentTurn;
-            turn.endedAt = new Date().toISOString();
-
-            // Calculate turn score
-            let correct = 0;
-            let struck = 0;
-            turn.items.forEach(item => {
-                if (item.status === 'correct') correct++;
-                if (item.status === 'struck') struck++;
-            });
-
-            const turnResult = {
-                turnIndex: this.match.currentTurnIndex,
-                teamId: turn.teamId,
-                teamName: this.match.teams[turn.teamId].name,
-                explainer: turn.explainer,
-                guesser: turn.guesser,
-                cardId: turn.card.id,
-                items: turn.items.map(i => ({ text: i.text, status: i.status })),
-                correct: correct,
-                struck: struck,
-                startedAt: turn.startedAt,
-                endedAt: turn.endedAt
-            };
-
-            // Update team score
-            const team = this.match.teams[turn.teamId];
-            team.score += correct;
-            team.turnsPlayed++;
-            team.correctItems += correct;
-            team.struckItems += struck;
-
-            // Add to history
-            this.match.turnHistory.push(turnResult);
-
-            // Clear current turn
-            this.match.currentTurn = null;
-
-            // Advance turn index
-            this.match.currentTurnIndex++;
-
-            this.saveCurrentMatch();
-            return turnResult;
-        },
-
-        /**
-         * Check if match is over
-         */
-        isMatchOver: function() {
-            if (!this.match) return false;
-
-            const settings = this.match.settings;
-
-            // Check score target
-            if (settings.endCondition === 'score') {
-                return this.match.teams.some(t => t.score >= settings.targetScore);
-            }
-
-            // Check rounds
-            const totalTurns = this.match.teams.length * settings.maxRounds;
-            return this.match.currentTurnIndex >= totalTurns;
-        },
-
-        /**
-         * Get match winner(s)
-         */
-        getWinners: function() {
-            if (!this.match) return [];
-
-            const maxScore = Math.max(...this.match.teams.map(t => t.score));
-            return this.match.teams.filter(t => t.score === maxScore);
-        },
-
-        /**
-         * Get MVP (player with most correct items as explainer)
-         */
-        getMVP: function() {
-            if (!this.match) return null;
-
-            const playerStats = {};
-
-            this.match.turnHistory.forEach(turn => {
-                const key = `${turn.teamId}-${turn.explainer}`;
-                if (!playerStats[key]) {
-                    playerStats[key] = {
-                        teamId: turn.teamId,
-                        name: turn.explainer,
-                        correct: 0,
-                        turns: 0
-                    };
-                }
-                playerStats[key].correct += turn.correct;
-                playerStats[key].turns++;
-            });
-
-            const stats = Object.values(playerStats);
-            if (stats.length === 0) return null;
-
-            stats.sort((a, b) => b.correct - a.correct);
-            return stats[0];
-        },
-
-        /**
-         * Complete the match
-         */
-        completeMatch: function() {
-            if (!this.match) return;
-
-            this.match.status = 'completed';
-            this.match.completedAt = new Date().toISOString();
-            this.match.winners = this.getWinners().map(t => t.name);
-            this.match.mvp = this.getMVP();
-
-            // Save to history
-            this.addToMatchHistory(this.match);
-
-            // Clear current match
-            this.saveCurrentMatch();
-        },
-
-        /**
-         * Add match to history
-         */
-        addToMatchHistory: function(match) {
-            try {
-                let history = [];
-                const stored = localStorage.getItem(STORAGE_KEYS.MATCH_HISTORY);
-                if (stored) {
-                    history = JSON.parse(stored);
-                }
-
-                // Add summary to history
-                history.unshift({
-                    id: match.id,
-                    date: match.completedAt,
-                    teams: match.teams.map(t => ({ name: t.name, score: t.score })),
-                    winners: match.winners,
-                    mvp: match.mvp,
-                    totalTurns: match.turnHistory.length
-                });
-
-                // Keep only last 20 matches
-                history = history.slice(0, 20);
-
-                localStorage.setItem(STORAGE_KEYS.MATCH_HISTORY, JSON.stringify(history));
-            } catch (e) {
-                console.warn('Failed to save match history:', e);
-            }
-        },
-
-        /**
-         * Get match history
-         */
-        getMatchHistory: function() {
-            try {
-                const stored = localStorage.getItem(STORAGE_KEYS.MATCH_HISTORY);
-                if (stored) {
-                    return JSON.parse(stored);
-                }
-            } catch (e) {
-                console.warn('Failed to load match history:', e);
-            }
-            return [];
-        },
-
-        /**
-         * Clear current match
-         */
-        clearCurrentMatch: function() {
-            this.match = null;
-            localStorage.removeItem(STORAGE_KEYS.CURRENT_MATCH);
-        },
-
-        /**
-         * Generate state string for QR/viewer
-         */
-        generateStateString: function() {
-            if (!this.match) return '';
-
-            const state = {
-                v: 1, // version
-                id: this.match.id,
-                t: this.match.teams.map(t => ({
-                    n: t.name,
-                    s: t.score
-                })),
-                ti: this.match.currentTurnIndex,
-                ct: this.match.currentTurn ? {
-                    tm: this.match.currentTurn.teamId,
-                    ex: this.match.currentTurn.explainer,
-                    it: this.match.currentTurn.items.map(i => i.status.charAt(0)) // n/s/c
-                } : null
-            };
-
-            // Encode to base64 for URL safety
-            return btoa(JSON.stringify(state));
-        },
-
-        /**
-         * Parse state string from QR/viewer
-         */
-        parseStateString: function(stateString) {
-            try {
-                const decoded = atob(stateString);
-                return JSON.parse(decoded);
-            } catch (e) {
-                console.error('Failed to parse state string:', e);
-                return null;
-            }
-        },
-
-        /**
-         * Get sorted teams by score
-         */
-        getTeamsByScore: function() {
-            if (!this.match) return [];
-            return [...this.match.teams].sort((a, b) => b.score - a.score);
+    function shuffle(items, random) {
+        const list = [...items];
+        for (let i = list.length - 1; i > 0; i--) {
+            const other = Math.floor(random() * (i + 1));
+            [list[i], list[other]] = [list[other], list[i]];
         }
-    };
+        return list;
+    }
+
+    function unique(items) {
+        return [...new Map(items.map(item => [item.toLocaleLowerCase(), item])).values()];
+    }
+
+    function decks(source) {
+        const chaos = unique(source.chaos);
+        const funny = new Set(chaos.map(item => item.toLocaleLowerCase()));
+        const regular = unique(source.prompts.flatMap(card => card.items)).filter(word => !funny.has(word.toLocaleLowerCase()));
+        const family = unique(source.prompts.filter(card => card.category === 'kids').flatMap(card => card.items));
+        if ([chaos, regular, family].some(list => list.length < 5)) throw new Error('Party deck is incomplete.');
+        return { chaos, regular, family };
+    }
+
+    function deal(match, pools, random) {
+        const key = match.settings.deck;
+        const sources = key === 'mix' ? ['regular', 'regular', 'regular', 'regular', 'chaos'] : Array(5).fill(key);
+        const words = [];
+        for (const pool of sources) {
+            let bag = (match.bags[pool] ??= []);
+            let index = bag.findIndex(word => !words.includes(word));
+            if (index < 0) {
+                bag = match.bags[pool] = shuffle(pools[pool], random);
+                index = bag.findIndex(word => !words.includes(word));
+            }
+            words.push(bag.splice(index, 1)[0]);
+        }
+        return shuffle(words, random);
+    }
+
+    function next(match) {
+        const count = match.teams.length;
+        const index = match.currentTurnIndex % count;
+        const cycle = Math.floor(match.currentTurnIndex / count);
+        const team = match.teams[index];
+        return { team, index, round: cycle + 1, explainer: team.players[cycle % 2], guesser: team.players[1 - cycle % 2] };
+    }
+
+    function begin(match, pools, now, random = Math.random) {
+        if (match.status !== 'active' || (match.currentTurn && match.currentTurn.phase !== 'ready')) return false;
+        const player = next(match);
+        match.currentTurn ??= {
+            teamId: player.team.id, explainer: player.explainer, guesser: player.guesser,
+            items: deal(match, pools, random).map(text => ({ text, status: 'open' })),
+            focusedIndex: 0, actions: []
+        };
+        Object.assign(match.currentTurn, { phase: 'playing', startedAt: new Date(now).toISOString(), deadline: now + SECONDS * 1000 });
+        return true;
+    }
+
+    function review(match, reason, now) {
+        const turn = match.currentTurn;
+        if (turn?.phase !== 'playing') return false;
+        turn.phase = 'review';
+        turn.reason = reason;
+        turn.endedAt = new Date(Math.min(now, turn.deadline)).toISOString();
+        return true;
+    }
+
+    function tick(match, now) {
+        const turn = match?.currentTurn;
+        return turn?.phase === 'playing' && now >= turn.deadline && review(match, 'time', now);
+    }
+
+    function finish(match, now) {
+        return tick(match, now) || review(match, 'early', now);
+    }
+
+    function focusable(item) { return item.status === 'open' || item.status === 'pass'; }
+
+    function focus(match, index, now) {
+        if (tick(match, now)) return false;
+        const turn = match?.currentTurn;
+        if (turn?.phase !== 'playing' || !turn.items[index] || !focusable(turn.items[index])) return false;
+        turn.focusedIndex = index;
+        return true;
+    }
+
+    function mark(match, action, now) {
+        if (tick(match, now)) return false;
+        const turn = match?.currentTurn;
+        if (turn?.phase !== 'playing' || !['correct', 'pass'].includes(action)) return false;
+        const index = turn.focusedIndex;
+        const item = turn.items[index];
+        if (!focusable(item)) return false;
+        if (item.status !== action) turn.actions.push({ index, previous: item.status });
+        item.status = action;
+
+        const order = Array.from({ length: turn.items.length }, (_, offset) => (index + offset + 1) % turn.items.length);
+        const nextIndex = order.find(i => turn.items[i].status === 'open') ?? order.find(i => focusable(turn.items[i]));
+        if (nextIndex === undefined) review(match, 'complete', now);
+        else turn.focusedIndex = nextIndex;
+        return true;
+    }
+
+    function undo(match, now) {
+        if (tick(match, now)) return false;
+        const turn = match?.currentTurn;
+        if (turn?.phase !== 'playing') return false;
+        const action = turn.actions.pop();
+        if (!action) return false;
+        turn.items[action.index].status = action.previous;
+        turn.focusedIndex = action.index;
+        return true;
+    }
+
+    function heard(match, now) {
+        if (tick(match, now)) return false;
+        const turn = match?.currentTurn;
+        if (turn?.phase !== 'playing') return false;
+        const item = turn.items[turn.focusedIndex];
+        if (item.heard) return false;
+        item.heard = true;
+        return true;
+    }
+
+    function adjust(match, index, status) {
+        const turn = match?.currentTurn;
+        if (turn?.phase !== 'review' || !turn.items[index] || !['correct', 'strike'].includes(status)) return false;
+        const item = turn.items[index];
+        item.status = item.status === status ? 'open' : status;
+        return true;
+    }
+
+    function bank(match, now) {
+        const turn = match?.currentTurn;
+        if (turn?.phase !== 'review' || match.status !== 'active') return false;
+        const { team } = next(match);
+        const result = {
+            turnIndex: match.currentTurnIndex, teamId: team.id, teamName: team.name,
+            explainer: turn.explainer, guesser: turn.guesser,
+            startedAt: turn.startedAt, endedAt: turn.endedAt,
+            correct: turn.items.filter(item => item.status === 'correct').length,
+            items: turn.items.map(({ text, status }) => ({ text, status }))
+        };
+        team.score += result.correct;
+        match.turnHistory.push(result);
+        match.currentTurnIndex++;
+        match.currentTurn = null;
+        complete(match, now);
+        return true;
+    }
+
+    function complete(match, now) {
+        if (match.status !== 'active' || match.currentTurn || match.currentTurnIndex % match.teams.length !== 0) return false;
+        const over = match.settings.endCondition === 'rounds' ?
+            match.currentTurnIndex >= match.teams.length * match.settings.maxRounds :
+            match.teams.some(team => team.score >= match.settings.targetScore);
+        if (!over) return false;
+        match.status = 'completed';
+        match.completedAt = new Date(now).toISOString();
+        return true;
+    }
+
+    function ranked(teams) { return [...teams].sort((a, b) => b.score - a.score); }
+
+    function winners(teams) {
+        const scores = ranked(teams);
+        return scores.filter(team => team.score === scores[0].score);
+    }
+
+    function bestTurn(match) {
+        return match.turnHistory.reduce((best, turn) => !best || turn.correct > best.correct ? turn : best, null);
+    }
+
+    function summary(match) {
+        return {
+            id: match.id, date: match.completedAt, teams: match.teams.map(({ name, score }) => ({ name, score })),
+            winners: winners(match.teams).map(team => team.name), totalTurns: match.turnHistory.length
+        };
+    }
+
+    function remember(history, match) {
+        return [summary(match), ...history.filter(item => item.id !== match.id)].slice(0, 20);
+    }
+
+    function snapshot(match) {
+        const data = {
+            v: 2, t: match.teams.map(team => ({ n: team.name, s: team.score })),
+            r: match.currentTurnIndex, done: match.status === 'completed'
+        };
+        const bytes = new TextEncoder().encode(JSON.stringify(data));
+        return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function parseSnapshot(code) {
+        if (typeof code !== 'string' || !code || code.length > 12500) return null;
+        try {
+            const bytes = atob(code.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/'));
+            let data;
+            try {
+                data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes, byte => byte.charCodeAt(0))));
+            } catch {
+                data = JSON.parse(bytes);
+            }
+            if (![1, 2].includes(data?.v) || !Array.isArray(data.t) || data.t.length < 2 || data.t.length > 100 ||
+                !data.t.every(team => team && typeof team.n === 'string' && team.n.length < 201 &&
+                    Number.isInteger(team.s) && team.s >= 0 && team.s < 100000)) return null;
+            return {
+                teams: data.t.map((team, id) => ({ id, name: team.n, score: team.s })),
+                turns: integer(data.r ?? data.ti, 0, 0, 100000), done: data.done === true
+            };
+        } catch {
+            return null;
+        }
+    }
+
+    return { SECONDS, KEYS, DECKS, DEFAULTS, create, hydrate, decks, next, begin, tick, finish,
+        focus, mark, undo, heard, adjust, bank, complete, ranked, winners, bestTurn, remember, snapshot, parseSnapshot };
 })();

@@ -1,851 +1,622 @@
-/**
- * 30 Seconds Party - Main Application Controller
- * Coordinates all modules and handles page-specific logic
- */
-
-(function() {
-    'use strict';
-
-    window.ThirtySecondsApp = {
-        // Current page
-        currentPage: null,
-
-        // Turn state
-        turnActive: false,
-
-        /**
-         * Initialize the application
-         */
-        init: async function(page) {
-            this.currentPage = page;
-
-            // Initialize core modules
-            await GameState.init();
-            GameUI.init();
-
-            // Apply saved theme
-            GameState.applyTheme();
-
-            // Initialize page-specific logic
-            switch (page) {
-                case 'index':
-                    this.initIndexPage();
-                    break;
-                case 'lobby':
-                    this.initLobbyPage();
-                    break;
-                case 'turn':
-                    this.initTurnPage();
-                    break;
-                case 'scoreboard':
-                    this.initScoreboardPage();
-                    break;
-                case 'results':
-                    this.initResultsPage();
-                    break;
-                case 'view':
-                    this.initViewPage();
-                    break;
-            }
-
-            console.log(`30 Seconds Party initialized on page: ${page}`);
-        },
-
-        // ==========================================
-        // INDEX PAGE
-        // ==========================================
-
-        initIndexPage: function() {
-            const startBtn = document.getElementById('start-match-btn');
-            const continueBtn = document.getElementById('continue-match-btn');
-            const historyBtn = document.getElementById('history-btn');
-
-            if (startBtn) {
-                startBtn.addEventListener('click', () => {
-                    window.location.href = 'lobby.php';
-                });
-            }
-
-            // Show continue button if there's an active match
-            if (GameState.match && GameState.match.status === 'active') {
-                if (continueBtn) {
-                    continueBtn.classList.remove('hidden');
-                    continueBtn.addEventListener('click', () => {
-                        if (GameState.match.currentTurn) {
-                            window.location.href = 'turn.php';
-                        } else {
-                            window.location.href = 'scoreboard.php';
-                        }
-                    });
-                }
-            }
-
-            // History button
-            if (historyBtn) {
-                historyBtn.addEventListener('click', () => {
-                    this.showMatchHistory();
-                });
-            }
-
-            // Show offline status
-            this.updateOfflineStatus();
-        },
-
-        updateOfflineStatus: function() {
-            const statusEl = document.getElementById('offline-status');
-            if (statusEl) {
-                statusEl.textContent = navigator.onLine ? 'Online' : 'Offline Ready';
-                statusEl.className = navigator.onLine ? 'status-online' : 'status-offline';
-            }
-        },
-
-        showMatchHistory: function() {
-            const history = GameState.getMatchHistory();
-            const container = document.getElementById('history-container');
-
-            if (!container) return;
-
-            if (history.length === 0) {
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <div class="empty-state-icon">📝</div>
-                        <div class="empty-state-title">No Match History</div>
-                        <div class="empty-state-text">Complete a match to see it here!</div>
-                    </div>
-                `;
-            } else {
-                container.innerHTML = history.map(match => `
-                    <div class="history-item">
-                        <div>
-                            <div class="history-round">${match.winners?.join(' & ') || 'Unknown'}</div>
-                            <div class="history-team">${GameUI.formatDate(match.date)}</div>
-                        </div>
-                        <div class="history-score">${match.teams[0]?.score || 0}</div>
-                    </div>
-                `).join('');
-            }
-
-            GameUI.showScreen('history-screen');
-        },
-
-        // ==========================================
-        // LOBBY PAGE
-        // ==========================================
-
-        initLobbyPage: function() {
-            this.teams = [];
-            this.teamCounter = 0;
-
-            // Add initial teams
-            this.addTeam();
-            this.addTeam();
-
-            // Setup buttons
-            document.getElementById('add-team-btn')?.addEventListener('click', () => {
-                this.addTeam();
-            });
-
-            document.getElementById('start-game-btn')?.addEventListener('click', () => {
-                this.startGame();
-            });
-
-            // Setup settings
-            this.initLobbySettings();
-        },
-
-        addTeam: function() {
-            this.teamCounter++;
-            const teamId = this.teamCounter;
-
-            const teamCard = document.createElement('div');
-            teamCard.className = 'team-card';
-            teamCard.dataset.teamId = teamId;
-            teamCard.innerHTML = `
-                <div class="team-card-header">
-                    <span class="team-card-number">Team ${teamId}</span>
-                    <button class="team-card-remove" onclick="ThirtySecondsApp.removeTeam(${teamId})">×</button>
-                </div>
-                <div class="form-group">
-                    <input type="text" class="form-input team-name-input" placeholder="Team name (optional)">
-                </div>
-                <div class="team-players">
-                    <div class="player-input-group">
-                        <label class="player-label">Player A</label>
-                        <input type="text" class="player-input player-a-input" placeholder="Name" required>
-                    </div>
-                    <div class="player-input-group">
-                        <label class="player-label">Player B</label>
-                        <input type="text" class="player-input player-b-input" placeholder="Name" required>
-                    </div>
-                </div>
-            `;
-
-            document.getElementById('team-list')?.appendChild(teamCard);
-            this.teams.push({ id: teamId });
-        },
-
-        removeTeam: function(teamId) {
-            if (this.teams.length <= 2) {
-                GameUI.showToast('Minimum 2 teams required', 'error');
-                return;
-            }
-
-            const card = document.querySelector(`.team-card[data-team-id="${teamId}"]`);
-            if (card) {
-                card.remove();
-                this.teams = this.teams.filter(t => t.id !== teamId);
-            }
-        },
-
-        initLobbySettings: function() {
-            // Target score stepper
-            const scoreValue = document.getElementById('target-score-value');
-            document.getElementById('score-minus')?.addEventListener('click', () => {
-                let val = parseInt(scoreValue.textContent) || 30;
-                val = Math.max(10, val - 5);
-                scoreValue.textContent = val;
-            });
-            document.getElementById('score-plus')?.addEventListener('click', () => {
-                let val = parseInt(scoreValue.textContent) || 30;
-                val = Math.min(100, val + 5);
-                scoreValue.textContent = val;
-            });
-
-            // Max rounds stepper
-            const roundsValue = document.getElementById('max-rounds-value');
-            document.getElementById('rounds-minus')?.addEventListener('click', () => {
-                let val = parseInt(roundsValue.textContent) || 10;
-                val = Math.max(3, val - 1);
-                roundsValue.textContent = val;
-            });
-            document.getElementById('rounds-plus')?.addEventListener('click', () => {
-                let val = parseInt(roundsValue.textContent) || 10;
-                val = Math.min(30, val + 1);
-                roundsValue.textContent = val;
-            });
-
-            // Strict mode toggle
-            document.getElementById('strict-mode-toggle')?.addEventListener('change', (e) => {
-                GameState.saveSettings({ strictMode: e.target.checked });
-            });
-
-            // End condition radio
-            document.querySelectorAll('input[name="end-condition"]').forEach(radio => {
-                radio.addEventListener('change', (e) => {
-                    const isScore = e.target.value === 'score';
-                    document.getElementById('score-setting').classList.toggle('hidden', !isScore);
-                    document.getElementById('rounds-setting').classList.toggle('hidden', isScore);
-                });
-            });
-        },
-
-        startGame: function() {
-            // Collect team data
-            const teamCards = document.querySelectorAll('.team-card');
-            const teams = [];
-
-            let valid = true;
-            teamCards.forEach(card => {
-                const teamName = card.querySelector('.team-name-input')?.value.trim();
-                const playerA = card.querySelector('.player-a-input')?.value.trim();
-                const playerB = card.querySelector('.player-b-input')?.value.trim();
-
-                if (!playerA || !playerB) {
-                    valid = false;
-                    return;
-                }
-
-                teams.push({
-                    name: teamName || `${playerA} & ${playerB}`,
-                    playerA: playerA,
-                    playerB: playerB
-                });
-            });
-
-            if (!valid || teams.length < 2) {
-                GameUI.showToast('Please fill in all player names', 'error');
-                return;
-            }
-
-            // Get settings
-            const endCondition = document.querySelector('input[name="end-condition"]:checked')?.value || 'score';
-            const targetScore = parseInt(document.getElementById('target-score-value')?.textContent) || 30;
-            const maxRounds = parseInt(document.getElementById('max-rounds-value')?.textContent) || 10;
-
-            // Create match
-            GameState.createMatch(teams, {
-                endCondition: endCondition,
-                targetScore: targetScore,
-                maxRounds: maxRounds
-            });
-
-            // Navigate to turn
-            window.location.href = 'turn.php';
-        },
-
-        // ==========================================
-        // TURN PAGE
-        // ==========================================
-
-        initTurnPage: function() {
-            if (!GameState.match || GameState.match.status !== 'active') {
-                window.location.href = 'index.php';
-                return;
-            }
-
-            // Initialize modules
-            WordMatcher.init({ strictMode: GameState.settings.strictMode });
-
-            // Setup speech recognition
-            const speechSupported = SpeechRecognition.init({
-                onResult: (result) => this.handleSpeechResult(result),
-                onForbiddenWord: (data) => this.handleForbiddenWord(data),
-                onNumberDetected: (num) => this.handleNumberDetected(num),
-                onStateChange: (state) => this.updateSpeechStatus(state),
-                onError: (error) => this.handleSpeechError(error)
-            });
-
-            // Update speech status display
-            this.updateSpeechSupport(speechSupported);
-
-            // Check if turn is in progress
-            if (GameState.match.currentTurn && GameState.match.currentTurn.startedAt) {
-                // Resume turn
-                this.resumeTurn();
-            } else {
-                // Start new turn
-                this.showGateScreen();
-            }
-
-            // Setup event listeners
-            this.setupTurnEventListeners();
-        },
-
-        showGateScreen: function() {
-            GameUI.showScreen('gate-screen');
-
-            const team = GameState.getCurrentTeam();
-            const explainer = GameState.getCurrentExplainer();
-
-            document.getElementById('gate-team-name').textContent = team.name;
-            document.getElementById('gate-explainer-name').textContent = explainer;
-
-            document.getElementById('reveal-card-btn')?.addEventListener('click', () => {
-                this.startNewTurn();
-            }, { once: true });
-        },
-
-        startNewTurn: function() {
-            // Create turn state
-            GameState.startTurn();
-
-            // Show gameplay screen
-            GameUI.showScreen('gameplay-screen');
-
-            // Render items
-            this.renderItems();
-
-            // Initialize timer
-            GameTimer.init({
-                duration: GameState.match.settings.turnDuration,
-                onTick: (remaining) => this.handleTimerTick(remaining),
-                onWarning: () => GameUI.haptic('warning'),
-                onDanger: () => GameUI.haptic('warning'),
-                onComplete: () => this.endTurn()
-            });
-
-            // Show start button
-            document.getElementById('start-timer-btn')?.classList.remove('hidden');
-        },
-
-        resumeTurn: function() {
-            GameUI.showScreen('gameplay-screen');
-            this.renderItems();
-
-            // Calculate remaining time
-            const turn = GameState.match.currentTurn;
-            const elapsed = (Date.now() - new Date(turn.startedAt).getTime()) / 1000;
-            const remaining = Math.max(0, GameState.match.settings.turnDuration - elapsed);
-
-            if (remaining <= 0) {
-                this.endTurn();
-                return;
-            }
-
-            // Initialize timer with remaining time
-            GameTimer.init({
-                duration: remaining,
-                onTick: (remaining) => this.handleTimerTick(remaining),
-                onComplete: () => this.endTurn()
-            });
-
-            // Auto-start since we're resuming
-            this.startTimer();
-        },
-
-        startTimer: function() {
-            GameState.beginTurnTimer();
-            GameTimer.start();
-            this.turnActive = true;
-
-            document.getElementById('start-timer-btn')?.classList.add('hidden');
-
-            // Start speech recognition
-            const items = GameState.match.currentTurn.items;
-            const focusedIndex = GameState.match.currentTurn.focusedIndex;
-            SpeechRecognition.start(items, focusedIndex);
-
-            GameUI.haptic('medium');
-        },
-
-        renderItems: function() {
-            const container = document.getElementById('items-list');
-            const turn = GameState.match.currentTurn;
-
-            if (!container || !turn) return;
-
-            container.innerHTML = turn.items.map((item, index) => `
-                <div class="item-card ${item.status !== 'normal' ? item.status : ''} ${index === turn.focusedIndex ? 'focused' : ''}"
-                     data-index="${index}"
-                     onclick="ThirtySecondsApp.handleItemClick(${index})">
-                    <div class="item-number">${index + 1}</div>
-                    <div class="item-content">
-                        <div class="item-text">${item.text}</div>
-                        <div class="item-forbidden">${WordMatcher.getForbiddenDisplay(item.text)}</div>
-                    </div>
-                </div>
-            `).join('');
-        },
-
-        handleItemClick: function(index) {
-            const turn = GameState.match.currentTurn;
-            if (!turn || !this.turnActive) return;
-
-            const item = turn.items[index];
-
-            if (item.status === 'normal') {
-                // If clicking focused item, mark correct
-                if (index === turn.focusedIndex) {
-                    this.markCorrect(index);
-                } else {
-                    // Switch focus
-                    this.setFocus(index);
-                }
-            }
-        },
-
-        setFocus: function(index) {
-            GameState.setFocusedItem(index);
-            SpeechRecognition.updateContext(GameState.match.currentTurn.items, index);
-            this.renderItems();
-            GameUI.haptic('light');
-        },
-
-        markCorrect: function(index) {
-            if (GameState.markItemCorrect(index)) {
-                GameTimer.triggerHaptic('correct');
-                this.renderItems();
-                this.advanceToNextItem();
-            }
-        },
-
-        strikeItem: function(index) {
-            if (GameState.strikeItem(index)) {
-                GameTimer.triggerHaptic('strike');
-                this.renderItems();
-
-                if (GameState.settings.autoAdvanceOnStrike) {
-                    this.advanceToNextItem();
-                }
-            }
-        },
-
-        advanceToNextItem: function() {
-            const turn = GameState.match.currentTurn;
-            // Find next normal item
-            for (let i = 0; i < 5; i++) {
-                const nextIndex = (turn.focusedIndex + 1 + i) % 5;
-                if (turn.items[nextIndex].status === 'normal') {
-                    this.setFocus(nextIndex);
-                    return;
-                }
-            }
-        },
-
-        handleTimerTick: function(remaining) {
-            // Update any additional UI if needed
-        },
-
-        handleSpeechResult: function(result) {
-            const transcriptEl = document.getElementById('transcript-text');
-            if (transcriptEl) {
-                transcriptEl.textContent = result.full || 'Listening...';
-                transcriptEl.className = result.interim ? 'transcript-text interim' : 'transcript-text';
-            }
-        },
-
-        handleForbiddenWord: function(data) {
-            console.log('Forbidden word detected:', data);
-            this.strikeItem(data.index);
-            GameUI.showToast(`"${data.matchedWords[0]}" is forbidden!`, 'error', 2000);
-        },
-
-        handleNumberDetected: function(num) {
-            if (num >= 1 && num <= 5) {
-                this.setFocus(num - 1);
-            }
-        },
-
-        updateSpeechSupport: function(supported) {
-            const statusEl = document.getElementById('speech-status');
-            if (statusEl) {
-                if (!supported) {
-                    statusEl.innerHTML = `<span class="mic-indicator"></span> Manual mode (speech not supported)`;
-                    statusEl.classList.add('error');
-                }
-            }
-        },
-
-        updateSpeechStatus: function(state) {
-            const statusEl = document.getElementById('speech-status');
-            const indicator = statusEl?.querySelector('.mic-indicator');
-
-            if (indicator) {
-                indicator.classList.toggle('listening', state.isListening);
-            }
-
-            if (statusEl) {
-                statusEl.classList.toggle('active', state.isListening);
-                statusEl.classList.toggle('error', state.state === 'error');
-            }
-        },
-
-        handleSpeechError: function(error) {
-            console.warn('Speech error:', error);
-            // Don't show toast for common transient errors
-            if (error.error !== 'no-speech' && error.error !== 'aborted') {
-                GameUI.showToast(error.message, 'error', 3000);
-            }
-        },
-
-        setupTurnEventListeners: function() {
-            document.getElementById('start-timer-btn')?.addEventListener('click', () => {
-                this.startTimer();
-            });
-
-            document.getElementById('undo-btn')?.addEventListener('click', () => {
-                if (GameState.undoLastAction()) {
-                    this.renderItems();
-                    GameUI.showToast('Undone', 'info', 1000);
-                }
-            });
-
-            document.getElementById('end-turn-btn')?.addEventListener('click', () => {
-                this.endTurn();
-            });
-        },
-
-        endTurn: function() {
-            this.turnActive = false;
-            GameTimer.stop();
-            SpeechRecognition.stop();
-
-            const result = GameState.endTurn();
-
-            // Check if match is over
-            if (GameState.isMatchOver()) {
-                GameState.completeMatch();
-                window.location.href = 'results.php';
-            } else {
-                window.location.href = 'scoreboard.php';
-            }
-        },
-
-        // ==========================================
-        // SCOREBOARD PAGE
-        // ==========================================
-
-        initScoreboardPage: function() {
-            if (!GameState.match) {
-                window.location.href = 'index.php';
-                return;
-            }
-
-            this.renderScoreboard();
-            this.renderNextTurnInfo();
-            this.renderLastTurnSummary();
-
-            document.getElementById('next-turn-btn')?.addEventListener('click', () => {
-                window.location.href = 'turn.php';
-            });
-
-            document.getElementById('show-qr-btn')?.addEventListener('click', () => {
-                this.showViewerQR();
-            });
-        },
-
-        renderScoreboard: function() {
-            const container = document.getElementById('scoreboard');
-            const teams = GameState.getTeamsByScore();
-            const targetScore = GameState.match.settings.targetScore;
-
-            container.innerHTML = teams.map((team, index) => {
-                const isLeader = index === 0;
-                const rankClass = index === 0 ? 'gold' : index === 1 ? 'silver' : index === 2 ? 'bronze' : '';
-
-                return `
-                    <div class="score-row ${isLeader ? 'active' : ''}">
-                        <div class="score-team">
-                            <div class="score-rank ${rankClass}">${index + 1}</div>
-                            <span class="score-name">${team.name}</span>
-                        </div>
-                        <div class="score-value">${team.score}</div>
-                    </div>
-                `;
-            }).join('');
-        },
-
-        renderNextTurnInfo: function() {
-            const team = GameState.getCurrentTeam();
-            const explainer = GameState.getCurrentExplainer();
-            const guesser = GameState.getCurrentGuesser();
-
-            document.getElementById('next-team-name').textContent = team.name;
-            document.getElementById('next-explainer').textContent = explainer;
-            document.getElementById('next-guesser').textContent = guesser;
-        },
-
-        renderLastTurnSummary: function() {
-            const history = GameState.match.turnHistory;
-            if (history.length === 0) return;
-
-            const lastTurn = history[history.length - 1];
-            const container = document.getElementById('last-turn-summary');
-
-            if (container) {
-                container.innerHTML = `
-                    <div class="card">
-                        <div class="card-header">
-                            <div class="card-title">Last Turn: ${lastTurn.teamName}</div>
-                            <div class="card-subtitle">${lastTurn.explainer} explained, ${lastTurn.guesser} guessed</div>
-                        </div>
-                        <div class="history-list">
-                            ${lastTurn.items.map(item => `
-                                <div class="history-item">
-                                    <span class="history-round ${item.status}">${item.text}</span>
-                                    <span class="history-score ${item.status}">${
-                                        item.status === 'correct' ? '✓' :
-                                        item.status === 'struck' ? '✗' : '○'
-                                    }</span>
-                                </div>
-                            `).join('')}
-                        </div>
-                        <div class="mt-md text-center">
-                            <strong>+${lastTurn.correct} points</strong>
-                        </div>
-                    </div>
-                `;
-            }
-        },
-
-        showViewerQR: function() {
-            const stateString = GameState.generateStateString();
-            const viewerUrl = `${window.location.origin}/games/30_seconds_offline/view.php?state=${stateString}`;
-
-            const modal = GameUI.showModal({
-                title: 'Spectator View',
-                content: `
-                    <div id="qr-container" class="qr-container"></div>
-                    <div class="text-center mt-md">
-                        <small style="color: var(--text-muted);">Scan to view current game state</small>
-                    </div>
-                `,
-                buttons: [{ label: 'Close' }]
-            });
-
-            setTimeout(() => {
-                const qrContainer = document.getElementById('qr-container');
-                if (qrContainer) {
-                    GameUI.createQRCode(qrContainer, viewerUrl);
-                }
-            }, 100);
-        },
-
-        // ==========================================
-        // RESULTS PAGE
-        // ==========================================
-
-        initResultsPage: function() {
-            if (!GameState.match || GameState.match.status !== 'completed') {
-                window.location.href = 'index.php';
-                return;
-            }
-
-            // Fire confetti
-            setTimeout(() => GameUI.fireConfetti(), 300);
-
-            this.renderWinner();
-            this.renderMVP();
-            this.renderFinalScoreboard();
-
-            document.getElementById('share-btn')?.addEventListener('click', () => {
-                this.shareResults();
-            });
-
-            document.getElementById('new-match-btn')?.addEventListener('click', () => {
-                GameState.clearCurrentMatch();
-                window.location.href = 'lobby.php';
-            });
-
-            document.getElementById('home-btn')?.addEventListener('click', () => {
-                GameState.clearCurrentMatch();
-                window.location.href = 'index.php';
-            });
-        },
-
-        renderWinner: function() {
-            const winners = GameState.getWinners();
-            const maxScore = Math.max(...GameState.match.teams.map(t => t.score));
-
-            document.getElementById('winner-name').textContent = winners.map(w => w.name).join(' & ');
-            document.getElementById('winner-score').textContent = maxScore;
-        },
-
-        renderMVP: function() {
-            const mvp = GameState.getMVP();
-            const container = document.getElementById('mvp-container');
-
-            if (mvp && container) {
-                container.innerHTML = `
-                    <div class="mvp-card">
-                        <div class="mvp-icon">⭐</div>
-                        <div class="mvp-info">
-                            <div class="mvp-label">MVP - Best Explainer</div>
-                            <div class="mvp-name">${mvp.name}</div>
-                            <div class="mvp-stat">${mvp.correct} correct in ${mvp.turns} turns</div>
-                        </div>
-                    </div>
-                `;
-            }
-        },
-
-        renderFinalScoreboard: function() {
-            const container = document.getElementById('final-scoreboard');
-            const teams = GameState.getTeamsByScore();
-            const maxScore = Math.max(...teams.map(t => t.score));
-
-            container.innerHTML = teams.map((team, index) => {
-                const isWinner = team.score === maxScore;
-                const rankClass = index === 0 ? 'gold' : index === 1 ? 'silver' : index === 2 ? 'bronze' : '';
-
-                return `
-                    <div class="score-row ${isWinner ? 'winner' : ''}">
-                        <div class="score-team">
-                            <div class="score-rank ${rankClass}">${index + 1}</div>
-                            <span class="score-name">${team.name}</span>
-                        </div>
-                        <div class="score-value">${team.score}</div>
-                    </div>
-                `;
-            }).join('');
-        },
-
-        shareResults: async function() {
-            ShareCard.generateResultCard(GameState.match);
-            const shared = await ShareCard.share('30 Seconds Party Results');
-
-            if (!shared) {
-                GameUI.showToast('Image saved to downloads', 'success');
-            }
-        },
-
-        // ==========================================
-        // VIEW PAGE (Spectator)
-        // ==========================================
-
-        initViewPage: function() {
-            const params = new URLSearchParams(window.location.search);
-            const stateString = params.get('state');
-
-            if (!stateString) {
-                this.showViewerError('No state provided');
-                return;
-            }
-
-            const state = GameState.parseStateString(stateString);
-            if (!state) {
-                this.showViewerError('Invalid state data');
-                return;
-            }
-
-            this.renderViewerState(state);
-        },
-
-        showViewerError: function(message) {
-            document.getElementById('viewer-content').innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-state-icon">❌</div>
-                    <div class="empty-state-title">Error</div>
-                    <div class="empty-state-text">${message}</div>
-                </div>
-            `;
-        },
-
-        renderViewerState: function(state) {
-            const container = document.getElementById('viewer-content');
-
-            // Render teams
-            let teamsHtml = state.t.map((team, index) => `
-                <div class="score-row">
-                    <div class="score-team">
-                        <div class="score-rank">${index + 1}</div>
-                        <span class="score-name">${team.n}</span>
-                    </div>
-                    <div class="score-value">${team.s}</div>
-                </div>
-            `).join('');
-
-            // Render current turn if active
-            let turnHtml = '';
-            if (state.ct) {
-                const statusMap = { 'n': 'normal', 's': 'struck', 'c': 'correct' };
-                turnHtml = `
-                    <div class="card mt-lg">
-                        <div class="card-header">
-                            <div class="card-title">Current Turn</div>
-                            <div class="card-subtitle">${state.ct.ex} is explaining</div>
-                        </div>
-                        <div class="items-list">
-                            ${state.ct.it.map((status, index) => `
-                                <div class="item-card ${statusMap[status]}">
-                                    <div class="item-number">${index + 1}</div>
-                                    <div class="item-text">${statusMap[status] === 'correct' ? '✓' : statusMap[status] === 'struck' ? '✗' : '?'}</div>
-                                </div>
-                            `).join('')}
-                        </div>
-                    </div>
-                `;
-            }
-
-            container.innerHTML = `
-                <div class="spectator-banner">
-                    <div class="spectator-banner-title">🔇 KEEP QUIET</div>
-                    <div class="spectator-banner-text">You're viewing as a spectator. This is a snapshot, not live.</div>
-                </div>
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-title">Scoreboard</div>
-                        <div class="card-subtitle">Match #${state.id}</div>
-                    </div>
-                    <div class="scoreboard">
-                        ${teamsHtml}
-                    </div>
-                </div>
-                ${turnHtml}
-                <div class="mt-lg text-center">
-                    <small style="color: var(--text-muted);">Turn ${state.ti + 1}</small>
-                </div>
-            `;
-        }
+(() => {
+    const page = document.body.dataset;
+    const GAME = '/games/30_seconds_offline/';
+    const CLUES = GAME + 'prompts/prompts.json?v=' + page.version;
+    const $ = id => document.getElementById(id);
+    const text = (id, content) => {
+        const node = $(id);
+        if (node.textContent !== String(content)) node.textContent = content;
     };
+    const element = (tag, className, content) => {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (content !== undefined) node.textContent = content;
+        return node;
+    };
+    const points = number => number + (number === 1 ? ' point' : ' points');
+
+    function renderScores(id, teams, currentId) {
+        $(id).replaceChildren(...PartyGame.ranked(teams).map(team => {
+            const row = element('li', 'score-row');
+            row.dataset.team = team.id % 6;
+            row.dataset.current = team.id === currentId;
+            const swatch = element('span', 'team-swatch');
+            swatch.setAttribute('aria-hidden', 'true');
+            row.append(swatch, element('strong', 'score-name', team.name), element('span', 'score-number', team.score));
+            return row;
+        }));
+    }
+
+    if (page.entry === 'viewer') {
+        const present = code => {
+            const data = PartyGame.parseSnapshot(code);
+            $('viewer-scores').hidden = !data;
+            if (!data) text('viewer-status', 'That link or code didn’t contain a scoreboard.');
+            else {
+                const played = data.turns + (data.turns === 1 ? ' turn played' : ' turns played');
+                text('viewer-status', (data.done ? 'Final scores · ' : 'Snapshot · ') + played);
+                renderScores('viewer-scores', data.teams);
+            }
+        };
+        const code = new URLSearchParams(location.search).get('state');
+        if (code !== null) present(code);
+        $('viewer-form').addEventListener('submit', event => {
+            event.preventDefault();
+            const value = $('viewer-code').value.trim();
+            let code = value;
+            try { code = new URL(value).searchParams.get('state'); } catch { /* A pasted state code works too. */ }
+            present(code);
+        });
+        return;
+    }
+
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const keys = PartyGame.KEYS;
+    const memory = new Map();
+    const localOnly = new Set();
+    const names = [
+        'The Wafflers', 'Brain Freeze', 'Sofa Athletes', 'The Snack Pack', 'Loose Marbles', 'The Side-Eyes',
+        'Clue Cousins', 'The Giggle Fit', 'The Last Brain Cell', 'Fast & Curious', 'Waffle On', 'Panic & the Disco',
+        'The Braai Bunch', 'Mildly Competitive', 'Biscuit Detectives', 'The Gravy Train', 'The Wrong Answers',
+        'The Rubber Chickens', 'Guessing for Snacks', 'Nacho Average Team', 'The Hiccup Club', 'The Drama Llamas',
+        'Trolley Dash', 'Plot Twist', 'Uneven Odds', 'Clueless by Choice', 'The Squawkers', 'Bea’s Knees'
+    ];
+    const reactions = [
+        'A dramatic rehearsal.', 'One point. One legend.', 'The room is warming up.',
+        'Proper game-show material.', 'So close the buzzer got nervous.', 'Clean sweep! Somebody check their pockets.'
+    ];
+    const labels = { open: 'Unscored', pass: 'Passed', correct: 'Guessed', strike: 'Clue slip' };
+    const stored = parse(read(keys.settings), {});
+    const preferences = {
+        sound: stored?.sound !== false,
+        theme: stored?.theme === 'light' ? 'light' : 'dark',
+        voice: stored?.voice === true
+    };
+    const form = $('party-form');
+    const replacement = $('replace-dialog');
+    const clues = $('clue-tabs');
+    const voice = new PartyVoice.Listener(onVoice, message => {
+        $('mic-status').hidden = false;
+        text('mic-status', message);
+    });
+    let rawMatch = read(keys.match);
+    let match = PartyGame.hydrate(parse(rawMatch));
+    let pools;
+    let loading = false;
+    let deckError = false;
+    let clockInterval;
+    let lastSecond = PartyGame.SECONDS;
+    let animations;
+    let pendingStart;
+
+    const tabs = Array.from({ length: 5 }, (_, index) => {
+        const button = element('button', 'clue-tab', index + 1);
+        button.type = 'button';
+        button.addEventListener('click', () => move(now => PartyGame.focus(match, index, now)));
+        clues.append(button);
+        return button;
+    });
+    const reviewRows = Array.from({ length: 5 }, (_, index) => {
+        const row = element('li', 'review-clue');
+        const copy = element('div', '');
+        const name = element('strong', '');
+        const status = element('small', '');
+        copy.append(name, status);
+        const toggles = ['correct', 'strike'].map(key => {
+            const button = element('button', 'button review-toggle', key === 'correct' ? '✓' : '×');
+            button.dataset.status = key;
+            button.type = 'button';
+            button.addEventListener('click', () => {
+                if (adoptUpdate() || !PartyGame.adjust(match, index, key)) return;
+                saveMatch();
+                renderReview();
+            });
+            return button;
+        });
+        row.append(copy, ...toggles);
+        $('review-clues').append(row);
+        return { name, status, toggles };
+    });
+
+    applyPreferences();
+    form.elements.target.value = stored?.targetScore ?? PartyGame.DEFAULTS.targetScore;
+    form.elements.rounds.value = stored?.maxRounds ?? PartyGame.DEFAULTS.maxRounds;
+    $('strict-clues').checked = stored?.strictMode === true;
+    const selectedDeck = Object.hasOwn(PartyGame.DECKS, stored?.deck) ? stored.deck : 'mix';
+    form.elements.deck.value = selectedDeck;
+    form.elements.condition.value = stored?.endCondition === 'rounds' ? 'rounds' : 'score';
+    updateFormat();
+
+    function read(key) {
+        if (localOnly.has(key)) return memory.get(key) ?? null;
+        try { return localStorage.getItem(key); } catch { return memory.get(key) ?? null; }
+    }
+
+    function parse(raw, fallback = null) {
+        try { return JSON.parse(raw) ?? fallback; } catch { return fallback; }
+    }
+
+    function write(key, value) {
+        const raw = JSON.stringify(value);
+        memory.set(key, raw);
+        try {
+            localStorage.setItem(key, raw);
+            localOnly.delete(key);
+        } catch { localOnly.add(key); }
+        return raw;
+    }
+
+    function saveMatch() {
+        rawMatch = write(keys.match, match);
+        if (match.status === 'completed') write(keys.history, PartyGame.remember(history(), match));
+    }
+
+    function history() {
+        const items = parse(read(keys.history), []);
+        return Array.isArray(items) ? items.filter(item => item && Array.isArray(item.teams)) : [];
+    }
+
+    function adoptUpdate() {
+        const latest = read(keys.match);
+        if (latest === rawMatch) return false;
+        rawMatch = latest;
+        match = PartyGame.hydrate(parse(rawMatch));
+        if (page.screen === 'home') home();
+        else if (page.screen !== 'setup') showMatch();
+        return true;
+    }
+
+    function show(screen, focusId) {
+        const previous = page.screen;
+        if (previous === 'play' && screen !== 'play') {
+            clearInterval(clockInterval);
+            clockInterval = undefined;
+            voice.stop();
+        }
+        if (previous === 'results' && screen !== 'results') PartyShare.stopConfetti();
+        page.screen = screen;
+        for (const section of document.querySelectorAll('main > .screen')) section.hidden = section.id !== 'screen-' + screen;
+        if (previous !== screen) {
+            const route = { home: '', setup: 'lobby.php', ready: 'scoreboard.php', play: 'turn.php', review: 'turn.php', results: 'results.php' }[screen];
+            if (location.pathname !== GAME + route) window.history.replaceState(null, '', GAME + route);
+            window.scrollTo(0, 0);
+            if (focusId) $(focusId).focus({ preventScroll: true });
+        }
+    }
+
+    function home() {
+        const button = $('resume-party');
+        button.hidden = !match;
+        text('resume-party', match?.status === 'completed' ? 'Last match' : 'Resume match');
+        show('home', 'new-party');
+    }
+
+    function setup(deck) {
+        if (deck) form.elements.deck.value = deck;
+        if (!$('team-fields').children.length) {
+            addTeam({ name: names[0] });
+            addTeam({ name: names[1] });
+        }
+        show('setup', 'setup-title');
+    }
+
+    function addTeam(team, focus = false) {
+        const container = $('team-fields');
+        if (container.children.length >= 6) return;
+        const card = $('team-template').content.firstElementChild.cloneNode(true);
+        const name = card.querySelector('[data-field="name"]');
+        name.value = team?.name ?? randomName();
+        card.querySelector('[data-field="first"]').value = team?.players?.[0] ?? '';
+        card.querySelector('[data-field="second"]').value = team?.players?.[1] ?? '';
+        card.querySelector('.remove-team').addEventListener('click', () => {
+            if (container.children.length <= 2) return;
+            card.remove();
+            updateTeams();
+            $('add-team').focus();
+        });
+        container.append(card);
+        updateTeams();
+        if (focus) name.focus();
+    }
+
+    function updateTeams() {
+        const cards = [...$('team-fields').children];
+        cards.forEach((card, index) => {
+            card.dataset.team = index;
+            card.querySelector('.team-label').textContent = 'Team ' + (index + 1);
+            const remove = card.querySelector('.remove-team');
+            remove.hidden = cards.length <= 2;
+            remove.setAttribute('aria-label', 'Remove team ' + (index + 1));
+        });
+        $('add-team').disabled = cards.length >= 6;
+    }
+
+    function randomName(excluded = []) {
+        const taken = new Set([...excluded, ...Array.from($('team-fields').querySelectorAll('[data-field="name"]'), input => input.value)]);
+        const open = names.filter(name => !taken.has(name));
+        return open[Math.floor(Math.random() * open.length)];
+    }
+
+    function updateFormat() {
+        const rounds = form.elements.condition.value === 'rounds';
+        $('target-row').hidden = form.elements.target.disabled = rounds;
+        $('rounds-row').hidden = form.elements.rounds.disabled = !rounds;
+        text('condition-tip', rounds ? 'Every team plays this many turns. The highest score wins.' :
+            'Finish the round when a team reaches the target so every team gets the same number of turns.');
+    }
+
+    function newMatch(teams, options) {
+        match = PartyGame.create(teams, options);
+        saveMatch();
+        write(keys.settings, { ...match.settings, ...preferences });
+        showMatch();
+    }
+
+    function submitSetup(event) {
+        event.preventDefault();
+        adoptUpdate();
+        const teams = [...$('team-fields').children].map((card, index) => {
+            const field = key => card.querySelector('[data-field="' + key + '"]').value.trim();
+            return { name: field('name') || 'Team ' + (index + 1), players: [field('first') || 'Player 1', field('second') || 'Player 2'] };
+        });
+        const options = {
+            deck: form.elements.deck.value, endCondition: form.elements.condition.value,
+            targetScore: form.elements.target.valueAsNumber, maxRounds: form.elements.rounds.valueAsNumber,
+            strictMode: $('strict-clues').checked
+        };
+        if (match?.status === 'active') {
+            pendingStart = { teams, options };
+            replacement.showModal();
+        } else newMatch(teams, options);
+    }
+
+    async function loadDeck() {
+        if (loading || pools) return;
+        loading = true;
+        deckError = false;
+        deckStatus();
+        try {
+            const response = await fetch(CLUES);
+            if (!response.ok) throw new Error('Deck unavailable');
+            pools = PartyGame.decks(await response.json());
+        } catch {
+            deckError = true;
+        } finally {
+            loading = false;
+            deckStatus();
+        }
+    }
+
+    function deckStatus() {
+        const prepared = Boolean(pools || match?.currentTurn?.phase === 'ready');
+        $('start-clock').disabled = !prepared;
+        $('retry-deck').hidden = !deckError;
+        text('reveal-note', prepared ? 'The clock starts as soon as the first word appears.' :
+            deckError ? 'The deck couldn’t load. Reload it to start.' : 'Loading the deck…');
+    }
+
+    function showMatch(animate = false) {
+        if (!match) { home(); return; }
+        if (PartyGame.tick(match, Date.now()) || PartyGame.complete(match, Date.now())) saveMatch();
+        const phase = match.currentTurn?.phase;
+        if (match.status === 'completed') showResults(animate);
+        else if (phase === 'playing') showPlay();
+        else if (phase === 'review') {
+            renderReview();
+            show('review', 'review-title');
+        } else showReady();
+    }
+
+    function showReady() {
+        const { team, index, round, explainer, guesser } = PartyGame.next(match);
+        const deck = PartyGame.DECKS[match.settings.deck].name;
+        text('round-line', 'Round ' + round + ' · Team ' + (index + 1) + ' of ' + match.teams.length + ' · ' + deck);
+        text('ready-title', explainer);
+        text('handoff-hint', team.name + ' is up. Keep the screen to yourself until the buzzer.');
+        text('explainer-name', explainer);
+        text('guesser-name', guesser);
+        const format = match.settings.endCondition === 'rounds' ?
+            match.settings.maxRounds + (match.settings.maxRounds === 1 ? ' round per team' : ' rounds per team') :
+            'Target ' + points(match.settings.targetScore);
+        text('match-format', format);
+        renderScores('ready-scores', match.teams, team.id);
+        const previous = match.turnHistory.at(-1);
+        $('last-turn').hidden = !previous;
+        if (previous) {
+            text('last-points', '+' + previous.correct);
+            text('last-turn-text', previous.teamName + ' scored ' + points(previous.correct) + ' last turn.');
+        }
+        deckStatus();
+        show('ready', 'ready-title');
+    }
+
+    function startTurn() {
+        if (adoptUpdate() || (!pools && match.currentTurn?.phase !== 'ready')) return;
+        PartyAudio.wake();
+        if (!PartyGame.begin(match, pools, Date.now())) return;
+        saveMatch();
+        PartyAudio.play('start');
+        showPlay();
+        if (preferences.voice) voice.start();
+    }
+
+    function showPlay() {
+        const comingIn = page.screen !== 'play';
+        const { team, round } = PartyGame.next(match);
+        text('play-team', team.name + ' · Round ' + round);
+        renderClue(comingIn);
+        show('play', 'clue-word');
+        if (comingIn) {
+            $('mic-status').hidden = true;
+            lastSecond = Math.ceil((match.currentTurn.deadline - Date.now()) / 1000);
+            clockInterval = setInterval(updateClock, 65);
+        }
+        updateClock();
+    }
+
+    function updateClock() {
+        if (page.screen !== 'play' || match?.currentTurn?.phase !== 'playing') return;
+        const now = Date.now();
+        if (now >= match.currentTurn.deadline) {
+            if (adoptUpdate()) return;
+            if (PartyGame.tick(match, now)) {
+                saveMatch();
+                PartyAudio.play('buzzer');
+                navigator.vibrate?.([30, 40, 70]);
+                showMatch();
+            }
+            return;
+        }
+        const duration = PartyGame.SECONDS * 1000;
+        const remaining = Math.min(duration, match.currentTurn.deadline - now);
+        const seconds = Math.ceil(remaining / 1000);
+        $('clock-face').style.setProperty('--progress', remaining / duration);
+        $('clock-face').dataset.urgent = seconds <= 5;
+        if (seconds !== lastSecond && seconds <= 5) PartyAudio.play('tick');
+        lastSecond = seconds;
+        text('timer-seconds', seconds);
+    }
+
+    function renderClue(entering = false) {
+        const turn = match.currentTurn;
+        const focus = turn.focusedIndex;
+        const clue = turn.items[focus].text;
+        const deck = match.settings.deck;
+        const changed = $('clue-word').textContent !== clue;
+        text('clue-label', 'Clue ' + (focus + 1) + ' of 5');
+        text('clue-word', clue);
+        text('clue-suit', PartyGame.DECKS[deck].symbol);
+        $('clue-card').dataset.deck = deck;
+        if (!reducedMotion.matches && (changed || entering)) {
+            animations?.cancel();
+            animations = $('clue-card').animate([
+                { transform: 'translateY(4px) scale(.977)', opacity: .84 },
+                { transform: 'translateY(0) scale(1)', opacity: 1 }
+            ], { duration: 145, easing: 'ease-out' });
+        }
+        tabs.forEach((tab, index) => {
+            const item = turn.items[index];
+            tab.dataset.status = item.status;
+            tab.disabled = item.status === 'correct' || item.status === 'strike';
+            tab.setAttribute('aria-pressed', index === focus);
+            tab.setAttribute('aria-label', 'Clue ' + (index + 1) + ', ' + labels[item.status]);
+            tab.textContent = (index + 1) + (item.status === 'correct' ? ' ✓' : item.status === 'pass' ? ' ·' : item.status === 'strike' ? ' ×' : '');
+        });
+        text('live-score', turn.items.filter(item => item.status === 'correct').length);
+        $('undo-clue').disabled = !turn.actions.length;
+    }
+
+    function move(action, sound) {
+        if (page.screen !== 'play' || adoptUpdate() || match?.currentTurn?.phase !== 'playing') return;
+        const changed = action(Date.now());
+        const reviewing = match.currentTurn.phase === 'review';
+        if (changed || reviewing) saveMatch();
+        if (reviewing) {
+            PartyAudio.play(match.currentTurn.reason === 'time' ? 'buzzer' : changed && sound ? sound : 'pass');
+            showMatch();
+        } else if (changed) {
+            if (sound) PartyAudio.play(sound);
+            renderClue();
+        }
+    }
+
+    function onVoice(transcript) {
+        if (page.screen !== 'play' || match?.currentTurn?.phase !== 'playing') return;
+        const turn = match.currentTurn;
+        const result = PartyVoice.interpret(transcript, turn.items[turn.focusedIndex].text, match.settings.strictMode);
+        if ('index' in result) move(now => PartyGame.focus(match, result.index, now));
+        else if (result.heard) move(now => PartyGame.heard(match, now));
+    }
+
+    function renderReview() {
+        const turn = match.currentTurn;
+        const tally = turn.items.filter(item => item.status === 'correct').length;
+        text('review-team', PartyGame.next(match).team.name + ' · Turn review');
+        const sweep = turn.reason === 'complete' && tally === 5;
+        text('review-title', turn.reason === 'time' ? 'Time’s up!' : sweep ? 'Clean sweep!' : 'That’s a wrap!');
+        text('review-reaction', sweep ? 'Somebody check their pockets.' : reactions[tally]);
+        text('round-score', tally + ' / 5');
+        text('review-announcer', points(tally) + ' for this turn');
+        const bank = $('bank-turn');
+        bank.firstChild.nodeValue = 'Bank ' + points(tally) + ' ';
+        turn.items.forEach((item, index) => {
+            const { name, status, toggles } = reviewRows[index];
+            name.textContent = item.text;
+            status.textContent = labels[item.status] + (item.heard ? ' · Check mic flag' : '');
+            toggles.forEach(button => {
+                const correct = button.dataset.status === 'correct';
+                button.setAttribute('aria-label', (correct ? 'Guessed: ' : 'Clue slip: ') + item.text);
+                button.setAttribute('aria-pressed', item.status === button.dataset.status);
+            });
+        });
+    }
+
+    function showResults(animate) {
+        const champions = PartyGame.winners(match.teams);
+        const shared = champions.length > 1;
+        text('results-title', shared ? 'It’s a tie!' : champions[0].name + ' win!');
+        text('winner-copy', shared ? champions.map(team => team.name).join(' and ') + ' share the win. Expect a rematch.' :
+            'Bragging rights secured. At least until the next round.');
+        text('winning-score', champions[0].score);
+        renderScores('final-scores', match.teams);
+        const best = PartyGame.bestTurn(match);
+        $('best-turn').hidden = !best;
+        if (best) {
+            text('best-score', best.correct + '/5');
+            text('best-summary', 'Best turn · ' + best.explainer + ' for ' + best.teamName);
+        }
+        text('card-status', '');
+        show('results', 'results-title');
+        if (animate) {
+            PartyShare.celebrate($('party-confetti'));
+            PartyAudio.play('win');
+        }
+    }
+
+    function openHistory() {
+        const rows = history().map(item => {
+            const row = element('li', 'history-entry');
+            const leaders = Array.isArray(item.winners) ? item.winners : [];
+            const time = new Date(item.date);
+            row.append(element('strong', '', leaders.length > 1 ? 'Tie · ' + leaders.join(' & ') : (leaders[0] || 'Finished match')),
+                element('span', 'small muted', item.teams.map(team => team.name + ' ' + team.score).join(' · ')));
+            if (Number.isFinite(time.getTime())) row.append(element('span', 'small muted', time.toLocaleDateString()));
+            return row;
+        });
+        $('history-list').replaceChildren(...(rows.length ? rows : [element('li', 'history-entry', 'Play a match to start your history.')]));
+        $('history-dialog').showModal();
+    }
+
+    function shareScores() {
+        if (!match) return;
+        const link = new URL(GAME + 'view.php', location.origin);
+        link.searchParams.set('state', PartyGame.snapshot(match));
+        $('share-link').value = link.href;
+        $('share-qr').hidden = !PartyShare.qr($('share-qr'), link.href);
+        text('share-status', '');
+        $('share-dialog').showModal();
+    }
+
+    function applyPreferences() {
+        page.theme = preferences.theme;
+        PartyAudio.setEnabled(preferences.sound);
+        $('setting-sound').checked = preferences.sound;
+        $('setting-theme').checked = preferences.theme === 'light';
+        $('setting-voice').disabled = !PartyVoice.available;
+        $('setting-voice').checked = PartyVoice.available && preferences.voice;
+        if (!PartyVoice.available) text('voice-help', 'Voice commands are unavailable in this browser. Tap the clue buttons to play.');
+    }
+
+    $('party-home').addEventListener('click', event => { event.preventDefault(); home(); });
+    $('new-party').addEventListener('click', () => setup());
+    $('resume-party').addEventListener('click', () => showMatch());
+    for (const button of document.querySelectorAll('[data-deck-link]')) {
+        button.addEventListener('click', () => setup(button.dataset.deckLink));
+    }
+    $('add-team').addEventListener('click', () => addTeam(null, true));
+    $('shuffle-names').addEventListener('click', () => {
+        const assigned = [];
+        for (const input of $('team-fields').querySelectorAll('[data-field="name"]')) {
+            input.value = randomName(assigned);
+            assigned.push(input.value);
+        }
+    });
+    for (const input of form.elements.condition) input.addEventListener('change', updateFormat);
+    form.addEventListener('submit', submitSetup);
+    $('replace-match').addEventListener('click', () => {
+        const requested = pendingStart;
+        replacement.close();
+        if (requested) newMatch(requested.teams, requested.options);
+    });
+    replacement.addEventListener('close', () => { pendingStart = undefined; });
+    $('start-clock').addEventListener('click', startTurn);
+    $('retry-deck').addEventListener('click', loadDeck);
+    $('pass-clue').addEventListener('click', () => move(now => PartyGame.mark(match, 'pass', now), 'pass'));
+    $('correct-clue').addEventListener('click', () => move(now => PartyGame.mark(match, 'correct', now), 'correct'));
+    $('undo-clue').addEventListener('click', () => move(now => PartyGame.undo(match, now), 'undo'));
+    $('finish-turn').addEventListener('click', () => move(now => PartyGame.finish(match, now), 'pass'));
+    $('bank-turn').addEventListener('click', () => {
+        if (adoptUpdate() || !PartyGame.bank(match, Date.now())) return;
+        PartyAudio.wake();
+        saveMatch();
+        showMatch(match.status === 'completed');
+    });
+    $('rematch').addEventListener('click', () => {
+        if (match?.status === 'completed') newMatch(match.teams, match.settings);
+    });
+    $('open-rules').addEventListener('click', () => $('rules-dialog').showModal());
+    $('open-settings').addEventListener('click', () => $('settings-dialog').showModal());
+    $('open-history').addEventListener('click', openHistory);
+    $('ready-share').addEventListener('click', shareScores);
+    $('final-share').addEventListener('click', shareScores);
+    $('settings-dialog').addEventListener('change', () => {
+        preferences.sound = $('setting-sound').checked;
+        preferences.theme = $('setting-theme').checked ? 'light' : 'dark';
+        const wasListening = preferences.voice;
+        preferences.voice = $('setting-voice').checked;
+        applyPreferences();
+        write(keys.settings, { ...parse(read(keys.settings), {}), ...preferences });
+        if (preferences.sound) PartyAudio.wake();
+        if (page.screen !== 'play' || wasListening === preferences.voice) return;
+        if (preferences.voice) voice.start();
+        else { voice.stop(); $('mic-status').hidden = true; }
+    });
+    $('copy-scores').addEventListener('click', async () => {
+        const field = $('share-link');
+        try {
+            await navigator.clipboard.writeText(field.value);
+            text('share-status', 'Score link copied.');
+        } catch {
+            field.focus();
+            field.select();
+            text('share-status', 'Copy the selected score link.');
+        }
+    });
+    $('share-card').addEventListener('click', async () => {
+        const button = $('share-card');
+        button.disabled = true;
+        try { text('card-status', await PartyShare.share(match)); }
+        catch { text('card-status', 'The results image couldn’t be shared.'); }
+        finally { button.disabled = false; }
+    });
+    window.addEventListener('storage', event => {
+        if (event.key === keys.match) adoptUpdate();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (page.screen !== 'play') return;
+        if (document.hidden) voice.stop();
+        else updateClock();
+    });
+    document.addEventListener('keydown', event => {
+        if (page.screen !== 'play' || event.repeat || event.altKey || event.metaKey || event.ctrlKey ||
+            document.querySelector('dialog[open]') || event.target.closest('input, select, textarea, a')) return;
+        const key = event.key.toLowerCase();
+        if (key === 'arrowright' || (key === ' ' && !event.target.closest('button'))) {
+            event.preventDefault();
+            move(now => PartyGame.mark(match, 'correct', now), 'correct');
+        } else if (key === 'arrowleft') {
+            event.preventDefault();
+            move(now => PartyGame.mark(match, 'pass', now), 'pass');
+        } else if (key === 'u') {
+            event.preventDefault();
+            move(now => PartyGame.undo(match, now), 'undo');
+        } else if (/^[1-5]$/.test(key)) {
+            event.preventDefault();
+            move(now => PartyGame.focus(match, Number(key) - 1, now));
+        }
+    });
+
+    if (match && JSON.stringify(match) !== rawMatch) saveMatch();
+    let entry = page.entry;
+    if (page.offline === 'true') {
+        const route = location.pathname.slice(GAME.length);
+        entry = ({ 'lobby.php': 'setup', 'turn.php': 'match', 'scoreboard.php': 'match', 'results.php': 'results' })[route] ?? 'home';
+    }
+    if (entry === 'setup') setup();
+    else if (entry !== 'home' && match) showMatch();
+    else home();
+    loadDeck();
+    if ('serviceWorker' in navigator && page.offline !== 'true') {
+        navigator.serviceWorker.register(GAME + 'sw.js', { updateViaCache: 'none' }).catch(() => {});
+    }
 })();
