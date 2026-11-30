@@ -6,7 +6,7 @@
     "start_url": "/games/neon_nibbler/",
     "scope": "/games/neon_nibbler/",
     "display": "standalone",
-    "orientation": "any",
+    "orientation": "landscape",
     "background_color": "#090b13",
     "theme_color": "#090b13",
     "icons": [

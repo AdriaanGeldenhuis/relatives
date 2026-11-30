@@ -1,5 +1,5 @@
 const GAME = '/games/neon_nibbler/';
-const VERSION = '2.0';
+const VERSION = '2.1';
 const CACHE = 'neon-nibbler-cabinet-' + VERSION;
 const OFFLINE_SHELL = GAME + '?offline=1';
 const SCRIPTS = ['levels', 'particles', 'audio', 'input', 'storage', 'api', 'ui', 'renderer', 'engine', 'game'];

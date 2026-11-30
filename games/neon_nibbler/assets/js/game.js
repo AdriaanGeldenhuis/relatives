@@ -2,8 +2,11 @@
     const byId = id => document.getElementById(id);
     const page = document.body.dataset;
     const help = byId('help-dialog');
+    const playView = byId('play-view');
+    const touchScreen = matchMedia('(pointer: coarse)');
     let visit = 0;
     let resultKey = null;
+    let gameFullscreen = false;
 
     NeonStorage.init(page.accountId);
     const prefs = NeonStorage.getPrefs();
@@ -15,15 +18,18 @@
     NeonInput.init({ steer: NeonEngine.steer, boost: NeonEngine.boost, pause: togglePause, start: startRun });
 
     byId('btn-play').addEventListener('click', startRun);
-    byId('btn-pause').addEventListener('click', togglePause);
     byId('btn-resume').addEventListener('click', togglePause);
-    byId('btn-quit').addEventListener('click', NeonEngine.end);
+    byId('btn-quit').addEventListener('click', () => {
+        NeonEngine.end();
+        if (playView.hidden) leaveFullscreen();
+    });
     byId('btn-retry').addEventListener('click', startRun);
     byId('btn-home').addEventListener('click', () => {
         visit++;
         resultKey = null;
         NeonAudio.menuSelect();
         NeonEngine.home();
+        leaveFullscreen();
     });
 
     byId('btn-help').addEventListener('click', () => {
@@ -68,8 +74,34 @@
         resultKey = null;
         enableAudio();
         NeonEngine.begin();
+        enterFullscreen();
         return true;
     }
+
+    async function enterFullscreen() {
+        if (!touchScreen.matches || !document.fullscreenEnabled || document.fullscreenElement || !playView.requestFullscreen) return;
+        try {
+            await playView.requestFullscreen({ navigationUI: 'hide' });
+            if (playView.hidden) leaveFullscreen();
+            else await screen.orientation?.lock?.('landscape');
+        } catch {
+            // The play layout can turn itself when the browser cannot lock orientation.
+        }
+    }
+
+    function leaveFullscreen() {
+        if (document.fullscreenElement === playView) document.exitFullscreen().catch(() => {});
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement === playView) {
+            gameFullscreen = true;
+        } else if (gameFullscreen) {
+            gameFullscreen = false;
+            try { screen.orientation?.unlock?.(); } catch { /* The browser already released the lock. */ }
+            if (!playView.hidden) NeonEngine.pause();
+        }
+    });
 
     function togglePause() {
         if (NeonEngine.getState() === 'paused') return NeonEngine.resume();

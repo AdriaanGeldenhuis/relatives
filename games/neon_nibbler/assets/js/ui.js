@@ -3,24 +3,24 @@ const NeonUI = (() => {
     const screens = ['start', 'game', 'pause', 'results', 'level-complete'];
     const scoreText = score => String(score).padStart(5, '0');
     const levelText = level => String(level).padStart(2, '0');
+    let currentScreen = 'start';
+    let runMessage = 'Steer to start';
+    let pulseActive = false;
 
     function showScreen(name, moveFocus = true) {
+        currentScreen = name;
+        const active = name !== 'start';
         byId('game-wrapper').dataset.screen = name;
+        document.body.classList.toggle('in-run', active);
+        byId('play-view').hidden = !active;
+        byId('game-lobby').inert = active;
+        byId('lobby-header').inert = active;
         for (const screen of screens) {
-            byId('screen-' + screen).hidden = screen !== name && !(screen === 'game' && name !== 'start');
+            byId('screen-' + screen).hidden = screen !== name && !(screen === 'game' && active);
         }
         byId('screen-game').inert = name !== 'game';
-        byId('hud').hidden = name === 'start';
-        byId('touch-controls').hidden = name !== 'game';
-        byId('circuit-title').textContent = name === 'results' ? 'Last run' : 'Current run';
-        byId('boost-meter').hidden = name === 'results';
-        byId('arena-status').textContent = {
-            start: 'Ready to play',
-            game: 'Live run',
-            pause: 'Paused',
-            results: 'Run complete',
-            'level-complete': 'Maze cleared'
-        }[name];
+        byId('control-dock').inert = name !== 'game';
+        updateStatus();
 
         const pause = byId('btn-pause');
         pause.disabled = !['game', 'pause'].includes(name);
@@ -60,23 +60,33 @@ const NeonUI = (() => {
     }
 
     function updateBoost(state) {
-        const status = byId('boost-status');
-        status.textContent = state;
-        status.dataset.state = state;
+        byId('boost-status').textContent = state;
         const button = byId('btn-boost');
         button.dataset.state = state;
         button.setAttribute('aria-disabled', String(state !== 'Ready'));
-        byId('touch-boost-label').textContent = state;
+    }
+
+    function updateStatus() {
+        const pulse = currentScreen === 'game' && pulseActive;
+        byId('pulse-timer').hidden = !pulse;
+        const status = byId('arena-status');
+        status.hidden = pulse;
+        status.textContent = {
+            start: 'Ready', game: runMessage, pause: 'Paused',
+            results: 'Run complete', 'level-complete': 'Maze cleared'
+        }[currentScreen];
     }
 
     function setMessage(message) {
-        byId('playfield-message').hidden = message !== 'ready';
+        runMessage = message === 'ready' ? 'Steer to start' : message === 'respawn' ? 'Life lost' : 'Live run';
         byId('respawn-message').hidden = message !== 'respawn';
+        updateStatus();
     }
 
     function showPulse(active) {
-        byId('pulse-timer').hidden = !active;
+        pulseActive = active;
         byId('screen-game').classList.toggle('pulse-mode', active);
+        updateStatus();
     }
 
     function updatePulse(fraction) {

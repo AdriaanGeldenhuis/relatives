@@ -396,6 +396,7 @@ const NeonEngine = (() => {
             time: runTime,
             pulse: pulse > 0,
             boosted: boosted(),
+            ready: state === 'ready',
             hit: state === 'respawning' || (state === 'results' && lives === 0)
         });
     }
