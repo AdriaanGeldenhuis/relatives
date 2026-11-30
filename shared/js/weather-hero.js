@@ -7,7 +7,9 @@
     const clockFormat = new Intl.DateTimeFormat('en-ZA', {
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC'
     });
-    const androidApp = Boolean(window.TrackingBridge) || /\bRelativesAndroid(?:\/|App\b)/.test(navigator.userAgent);
+    const androidApp = Boolean(window.TrackingBridge) || /\bRelatives(?:Android|IOS)(?:\/|App\b)/.test(navigator.userAgent);
+    // Apple rejects apps whose screens name other platforms, so the iPhone app gets its own wording.
+    const iosApp = /RelativesIOS\//.test(navigator.userAgent);
 
     async function getDeviceLocation() {
         if (!window.isSecureContext) throw new Error('Device location requires an HTTPS connection.');
@@ -19,7 +21,9 @@
         if (androidApp) {
             const bridge = window.TrackingBridge;
             if (!bridge?.prepareWeatherLocation) {
-                throw new Error('Update Relatives and Android System WebView to use device location in the app.');
+                throw new Error(iosApp
+                    ? 'Update Relatives to use device location in the app.'
+                    : 'Update Relatives and Android System WebView to use device location in the app.');
             }
             if (!await bridge.prepareWeatherLocation()) {
                 throw new Error('The app could not start a location request. Try again.');
@@ -31,9 +35,11 @@
                 // Weather needs neighbourhood-level accuracy, including when opening the full forecast.
                 resolve({ lat: Number(coords.latitude.toFixed(2)), lon: Number(coords.longitude.toFixed(2)) });
             }, ({ code }) => {
-                const denied = androidApp
-                    ? 'Location permission was denied. Allow location for Relatives in Android Settings and try again.'
-                    : 'Location permission was denied. Allow location for this site in your browser and try again.';
+                const denied = !androidApp
+                    ? 'Location permission was denied. Allow location for this site in your browser and try again.'
+                    : iosApp
+                        ? 'Location permission was denied. Allow location in Settings → Relatives and try again.'
+                        : 'Location permission was denied. Allow location for Relatives in Android Settings and try again.';
                 const message = code === 1 ? denied : code === 3
                     ? 'Finding your location took too long. Try again.'
                     : 'Your device could not find a location. Check that device location is on and try again.';

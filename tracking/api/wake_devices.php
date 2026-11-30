@@ -22,7 +22,8 @@ if (!TrackingWake::isId($clientId) || !in_array($mode, ['manual', 'automatic'], 
 if (!TrackingPolicy::confirmedWake($db)) {
     Response::success(['complete' => true]);
 }
-$policy = TrackingPolicy::native((new SettingsRepo($db, new TrackingCache($cache)))->get($ctx->familyId), true);
+$trackingCache = new TrackingCache($cache);
+$policy = TrackingPolicy::native((new SettingsRepo($db, $trackingCache))->get($ctx->familyId), true);
 if (!$policy['allowed']) {
     Response::success(['complete' => true]);
 }
@@ -51,6 +52,7 @@ if ((int) $lock->fetchColumn() === 1) {
         $start = Time::nowMs();
         $jobs = [];
         $tokens = [];
+        $iphones = [];
         foreach ($wake->pendingDispatch($ctx, $id) as $device) {
             $expires = (int) $device['expires_ms'];
             $remaining = $expires - Time::nowMs();
@@ -58,6 +60,14 @@ if ((int) $lock->fetchColumn() === 1) {
                 continue;
             }
             $tokenId = (int) $device['token_id'];
+            if ($device['device_type'] === 'ios') {
+                // iOS allows an app few silent pushes an hour. Only a Wake a person asked for
+                // skips the hold; a held iPhone collects the request from its next upload reply.
+                if ($mode !== 'manual' && $trackingCache->getSilentPushHold($tokenId)) {
+                    continue;
+                }
+                $iphones[$tokenId] = true;
+            }
             $tokens[$tokenId] = $device['token'];
             $jobs[$tokenId] = [
                 'token' => $device['token'],
@@ -68,6 +78,7 @@ if ((int) $lock->fetchColumn() === 1) {
                 ],
                 'android' => ['ttl' => (int) ceil($remaining / 1000) . 's',
                     'collapse_key' => 'wake_tracking', 'priority' => 'normal'],
+                'apns' => FirebaseMessaging::apnsSilent(intdiv($expires, 1000), 'wake_tracking'),
             ];
         }
         if ($jobs) {
@@ -85,6 +96,9 @@ if ((int) $lock->fetchColumn() === 1) {
                 }
                 $wake->markSent($id, $tokenId, $state);
                 $accepted += (int) ($state === 'sent');
+                if ($state === 'sent' && isset($iphones[$tokenId])) {
+                    $trackingCache->setSilentPushHold($tokenId, TrackingPolicy::iosSilentGap());
+                }
             }
             TrackingPolicy::metric('wake_dispatch', [
                 'targets' => count($jobs), 'accepted' => $accepted, 'duration_ms' => Time::nowMs() - $start,

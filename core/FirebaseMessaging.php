@@ -230,11 +230,8 @@ class FirebaseMessaging {
                     'token' => $job['token'],
                     'data' => $this->stringifyData($data),
                     'android' => ($job['android'] ?? []) + ['priority' => 'high'],
-                    'apns' => ['payload' => ['aps' => [
-                        'alert' => ['title' => $data['title'], 'body' => $data['body']],
-                        'sound' => $data['sound'],
-                        'badge' => 1,
-                    ]]],
+                    // FCM uses this block for iPhone tokens only. Silent pushes bring their own.
+                    'apns' => $job['apns'] ?? self::apnsAlert($data),
                 ]];
                 $retryAfter = 0;
                 $ch = curl_init($url);
@@ -288,6 +285,50 @@ class FirebaseMessaging {
             curl_multi_close($multi);
         }
         return $results;
+    }
+
+    /**
+     * APNs block for a visible alert. FCM ignores it for Android tokens.
+     * No badge: the iPhone app clears its badge when opened. An empty sound is
+     * left out, because iOS plays a sound only when the push names one.
+     * Options: thread-id, category, apns-expiration (Unix seconds), apns-collapse-id.
+     */
+    public static function apnsAlert(array $data, array $options = []): array {
+        $aps = ['alert' => [
+            'title' => (string) ($data['title'] ?? 'Relatives'),
+            'body' => (string) ($data['body'] ?? ''),
+        ]];
+        if (($data['sound'] ?? '') !== '') {
+            $aps['sound'] = (string) $data['sound'];
+        }
+        foreach (['thread-id', 'category'] as $key) {
+            if (isset($options[$key]) && $options[$key] !== '') {
+                $aps[$key] = (string) $options[$key];
+            }
+        }
+        $headers = ['apns-push-type' => 'alert', 'apns-priority' => '10'];
+        foreach (['apns-expiration', 'apns-collapse-id'] as $key) {
+            if (isset($options[$key]) && $options[$key] !== '') {
+                $headers[$key] = (string) $options[$key];
+            }
+        }
+        return ['headers' => $headers, 'payload' => ['aps' => $aps]];
+    }
+
+    /**
+     * APNs block for a background push: it wakes the iPhone app and shows nothing.
+     * Apple requires priority 5 for a push that carries only content-available.
+     */
+    public static function apnsSilent(int $expiresUnix, string $collapseId): array {
+        return [
+            'headers' => [
+                'apns-push-type' => 'background',
+                'apns-priority' => '5',
+                'apns-expiration' => (string) max(0, $expiresUnix),
+                'apns-collapse-id' => $collapseId,
+            ],
+            'payload' => ['aps' => ['content-available' => 1]],
+        ];
     }
 
     public static function retryAfter(string $value): int {

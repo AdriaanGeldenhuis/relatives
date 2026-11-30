@@ -37,16 +37,47 @@ $manager = new SubscriptionManager($db);
 if ($platform === 'google_play' && !in_array($productId, SubscriptionManager::GOOGLE_PLAY_MONTHLY_PRODUCTS, true)) {
     Response::error('unsupported_product', 422);
 }
+// For the App Store, purchase_token is the StoreKit transaction id.
+if ($platform === 'apple_app_store' && (!in_array($productId, SubscriptionManager::APP_STORE_MONTHLY_PRODUCTS, true)
+    || !preg_match('/^[0-9]{1,32}$/D', $purchaseToken))) {
+    Response::error('unsupported_product', 422);
+}
 session_write_close();
 
+// Each attempt asks the store up to twice. A family's owner gets 20 attempts in ten minutes, far
+// more than a purchase, a restore and their retries need. 429 tells the app to try again later.
+$attemptsKey = 'subscription:verify:' . $familyId;
+$attempts = $cache->get($attemptsKey);
+$attempts = is_array($attempts) && ($attempts['until'] ?? 0) > time() ? $attempts : ['count' => 0, 'until' => time() + 600];
+if ($attempts['count'] >= 20) {
+    header('Retry-After: ' . max(1, $attempts['until'] - time()));
+    Response::error('too_many_attempts', 429);
+}
+$attempts['count']++;
+$cache->set($attemptsKey, $attempts, max(1, $attempts['until'] - time()));
+
 try {
-    $verifier = $platform === 'google_play' ? new GooglePlayVerifier() : new AppleAppStoreVerifier($db);
+    $verifier = $platform === 'google_play' ? new GooglePlayVerifier() : new AppleAppStoreVerifier();
     $result = $verifier->verifySubscription($productId, $purchaseToken);
     if (($result['status'] ?? null) === 'unavailable') {
         Response::error('store_verification_unavailable', 503);
     }
     if (($result['ok'] ?? false) !== true || $result['status'] !== 'active') {
         Response::error('purchase_not_verified', 422);
+    }
+
+    if ($platform === 'apple_app_store') {
+        // Sandbox purchases (TestFlight, App Review) may activate only the listed test families.
+        if (!AppleAppStoreVerifier::allowedFor($familyId, $result)) {
+            Response::error('sandbox_purchase_not_allowed', 403);
+        }
+        // One subscription keeps its original transaction id through renewals and plan changes,
+        // so it stays one row; the newest transaction names the current plan.
+        $productId = $result['product_id'];
+        $purchaseToken = $result['original_transaction_id'];
+        if (!in_array($productId, SubscriptionManager::APP_STORE_MONTHLY_PRODUCTS, true)) {
+            Response::error('unsupported_product', 422);
+        }
     }
 
     $manager->activateSubscription($familyId, $platform, $productId, $purchaseToken, $result);

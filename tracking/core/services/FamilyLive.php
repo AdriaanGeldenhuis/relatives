@@ -48,11 +48,12 @@ final class FamilyLive
 
     private function eligiblePhones(SiteContext $ctx): array
     {
-        $stmt = $this->db->prepare("SELECT f.id AS token_id, f.token, f.installation_id, f.user_id, f.wake_session_hash
+        $stmt = $this->db->prepare("SELECT f.id AS token_id, f.token, f.device_type, f.installation_id, f.user_id,
+                f.wake_session_hash
             FROM fcm_tokens f JOIN users u ON u.id = f.user_id
             JOIN sessions s ON s.user_id = u.id AND s.session_token = f.wake_session_hash AND s.expires_at > NOW()
             WHERE u.family_id = ? AND u.status = 'active' AND u.location_sharing = 1
-              AND f.device_type = 'android' AND f.installation_id IS NOT NULL AND f.wake_capability = 'silent_ready'
+              AND f.device_type IN ('android', 'ios') AND f.installation_id IS NOT NULL AND f.wake_capability = 'silent_ready'
               AND CASE WHEN JSON_VALID(f.device_info) THEN JSON_UNQUOTE(JSON_EXTRACT(f.device_info, '$.family_live')) END = 'true'");
         $stmt->execute([$ctx->familyId]);
         return $stmt->fetchAll();
@@ -91,7 +92,14 @@ final class FamilyLive
                         VALUES (?, ?, ?, ?, 'starting', ?, 1)"
                     : "INSERT INTO tracking_live_phones (family_id, user_id, device_id, auth_session, state)
                         VALUES (?, ?, ?, ?, 'starting')");
+                $listed = [];
                 foreach ($targets as $target) {
+                    // A phone is listed once, whatever the registry holds for its installation.
+                    $phone = $target['user_id'] . ':' . strtolower((string) $target['installation_id']);
+                    if (isset($listed[$phone])) {
+                        continue;
+                    }
+                    $listed[$phone] = true;
                     $values = [$family, $target['user_id'], $target['installation_id'], $target['wake_session_hash']];
                     $insert->execute($invites ? [...$values, $now] : $values);
                 }

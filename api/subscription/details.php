@@ -64,6 +64,7 @@ try {
     $owner->execute([$familyId]);
     $canManage = (int) $owner->fetchColumn() === (int) $user['id'];
     $google = new GooglePlayVerifier();
+    $apple = new AppleAppStoreVerifier();
 
     echo json_encode([
         'ok' => true,
@@ -71,6 +72,11 @@ try {
         'google_play' => $canManage && $google->isConfigured() ? [
             'account_id' => GooglePlayVerifier::familyAccountId($familyId),
             'product_ids' => $subscriptionManager->googlePlayProducts(),
+        ] : null,
+        // The iPhone app tags each purchase with this token (StoreKit appAccountToken).
+        'apple_app_store' => $canManage && $apple->isConfigured() ? [
+            'account_token' => AppleAppStoreVerifier::familyAccountToken($familyId),
+            'product_ids' => $subscriptionManager->appStoreProducts(),
         ] : null,
         'subscription' => $subscription ?: null,
         'status' => $status,
@@ -82,8 +88,9 @@ try {
 } catch (Exception $e) {
     error_log('Subscription details error: ' . $e->getMessage());
     http_response_code(500);
+    // The log has the detail; a database message does not belong in a reply.
     echo json_encode([
         'ok' => false,
-        'error' => $e->getMessage()
+        'error' => 'subscription_details_unavailable'
     ]);
 }

@@ -1,10 +1,10 @@
 <div class="doc-header">
     <h2 class="doc-title">Relatives Privacy Policy</h2>
-    <p class="doc-updated">Last updated <time datetime="2026-11-24">24 November 2026</time></p>
+    <p class="doc-updated">Last updated <time datetime="2026-11-30">30 November 2026</time></p>
 </div>
 
 <div class="doc-body">
-    <p class="doc-intro">This Privacy Policy explains how we collect, use, store, and protect your data when using the Relatives app ("the App"). This policy applies to the Relatives Android app and website.</p>
+    <p class="doc-intro">This Privacy Policy explains how we collect, use, store, and protect your data when using the Relatives app ("the App"). This policy applies to the Relatives mobile apps for Android and iPhone, and the website.</p>
     <p class="highlight"><a href="/legal/delete-account.php">Request deletion of your Relatives account and its data</a></p>
 
 
@@ -31,13 +31,14 @@
 
     <h4>C. Location Data (Optional)</h4>
     <p>Relatives collects location for family location sharing after you enable sharing and grant location permission. On Android, this includes when the app is closed or not in use while sharing is active. If you grant background access, the app can recover sharing after Android stops it and respond to a family member’s refresh request.</p>
+    <p>On iPhone, once you turn sharing on, it continues after you switch to another app or lock the phone, until you stop sharing or the app is closed. There is no permanent notification: iPhone itself shows when the app is using your location. If you choose Always Allow, sharing can also start again after the app has been closed, and the phone can respond to a family member’s refresh request when iOS allows. Without Always Allow, sharing starts again the next time you open the app. The iPhone app also reads motion activity (walking, driving or still) on the device to decide how often to take a position; that activity is not stored by Relatives.</p>
     <ul>
         <li>GPS coordinates</li>
         <li>Accuracy radius</li>
         <li>Time of the fix, movement, speed, altitude and heading when available</li>
     </ul>
     <p>Your family group can see shared positions and available history. When you ask for directions, the relevant coordinates are sent to a mapping provider (Mapbox or OSRM). Offline fixes may be held briefly on your device for delivery when your connection returns.</p>
-    <p>Use Stop sharing in the Android map or the Location Tracking notification to stop this device. Use Location Sharing in <a href="/profile/privacy.php">Privacy &amp; Security</a> to hide your position and history from family members and block new uploads across your account.</p>
+    <p>Use Stop sharing on the family map, or on Android the Location Tracking notification, to stop this device. On iPhone you can also set Location for Relatives to Never in the Settings app. Use Location Sharing in <a href="/profile/privacy.php">Privacy &amp; Security</a> to hide your position and history from family members and block new uploads across your account.</p>
 
     <h4>D. Device Information</h4>
     <ul>
@@ -91,8 +92,8 @@
                 <li>Our email delivery provider receives the email address and message needed to deliver account emails, such as password resets.</li>
                 <li>OpenWeather receives the location or search term needed to return weather or place results.</li>
                 <li>Mapbox or OSRM receives the coordinates needed for directions.</li>
-                <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications.</li>
-                <li>Google Play or the applicable store for subscriptions and purchase verification</li>
+                <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications. For the iPhone app it hands them to the Apple Push Notification service, which delivers them to the phone.</li>
+                <li>Google Play or the Apple App Store, for subscriptions and purchase verification</li>
                 <li>OpenAI when you use an AI feature, such as voice chat, to process the text or transcript you submit and the context needed for that response</li>
             </ul>
         </li>

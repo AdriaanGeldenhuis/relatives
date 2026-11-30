@@ -3,7 +3,8 @@
     if (!panel) return;
     const status = panel.querySelector('[role="status"]');
     const buttons = [...panel.querySelectorAll('button')];
-    const native = /RelativesAndroid/.test(navigator.userAgent);
+    const native = /RelativesAndroid|RelativesIOS\//.test(navigator.userAgent);
+    const ios = /RelativesIOS\//.test(navigator.userAgent);
     const channel = native ? 'fcm' : 'web';
     const url = '/api/push/devices.php';
     let registration;
@@ -11,7 +12,7 @@
     let busy = false;
     let nativeStatus;
     let deviceStatus;
-    if (native) panel.querySelector('[data-push-action="disable"]').textContent = 'Android settings';
+    if (native) panel.querySelector('[data-push-action="disable"]').textContent = ios ? 'Open Settings' : 'Android settings';
 
     async function request(action, values = {}) {
         const response = await fetch(url, {
@@ -47,10 +48,14 @@
     function showDeviceStatus() {
         const test = panel.querySelector('[data-push-action="test"]');
         if (nativeStatus?.supported === false) {
-            status.textContent = 'Android push needs Google Play services on this device.';
+            status.textContent = ios
+                ? 'Notifications are not available in this version of the app.'
+                : 'Android push needs Google Play services on this device.';
             buttons.forEach(button => { button.disabled = true; });
         } else if (nativeStatus?.enabled === false) {
-            status.textContent = 'Family Chat alerts are off in Android settings.';
+            status.textContent = ios
+                ? 'Notifications for Relatives are off in Settings.'
+                : 'Family Chat alerts are off in Android settings.';
             test.disabled = true;
         } else {
             if (deviceStatus) status.textContent = deviceStatus;
@@ -87,7 +92,9 @@
         if (native && action !== 'test') {
             if (action === 'enable') window.TrackingBridge?.requestNotificationPermission();
             else window.TrackingBridge?.openNotificationSettings();
-            status.textContent = 'Check notifications for Relatives in Android Settings.';
+            status.textContent = ios
+                ? 'Check notifications for Relatives in Settings.'
+                : 'Check notifications for Relatives in Android Settings.';
             return;
         }
         busy = true;

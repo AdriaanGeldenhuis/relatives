@@ -181,11 +181,22 @@ final class PushOutbox
         $jobs = [];
         foreach ($fcm as $id => $item) {
             $payload = $item['payload'];
+            $sound = $payload['silent'] === '1' ? '' : 'default';
             $jobs[$id] = [
                 'token' => $item['device']['token'], 'data' => $payload,
-                'notification' => ['title' => $payload['title'], 'body' => $payload['body'],
-                    'sound' => $payload['silent'] === '1' ? '' : 'default'],
+                'notification' => ['title' => $payload['title'], 'body' => $payload['body'], 'sound' => $sound],
                 'android' => ['ttl' => $item['ttl'] . 's'],
+                // iPhone: the same alert replaces itself, groups by type, and offers
+                // "Mark as read" on chat messages.
+                'apns' => FirebaseMessaging::apnsAlert(
+                    ['title' => $payload['title'], 'body' => $payload['body'], 'sound' => $sound],
+                    [
+                        'apns-expiration' => (string) $item['job']['expires_unix'],
+                        'apns-collapse-id' => 'relatives-' . $payload['notification_id'],
+                        'thread-id' => $payload['type'],
+                        'category' => isset($payload['message_id']) ? 'CHAT_MESSAGE' : '',
+                    ]
+                ),
             ];
         }
         $remaining = (int) (($deadline - microtime(true)) * 1000);

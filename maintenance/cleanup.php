@@ -20,6 +20,11 @@ exit(ScheduledJobs::run($db, 'maintenance-cleanup', static function () use ($db,
         'chat changes' => $db->exec('DELETE FROM message_changes WHERE created_at < NOW() - INTERVAL 30 DAY'),
         'schedule records' => $db->exec('DELETE FROM scheduled_deliveries WHERE created_at < NOW() - INTERVAL 90 DAY'),
     ];
+    // Present once migrations/ios-app-store-v1.sql is applied.
+    if ($db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'app_store_notifications'")->fetchColumn()) {
+        $deleted['App Store notices'] = $db->exec('DELETE FROM app_store_notifications WHERE received_at < NOW() - INTERVAL 90 DAY');
+    }
     $cache->clearExpired();
     foreach ($deleted as $type => $count) {
         printf("Removed %d expired %s records.\n", $count, $type);

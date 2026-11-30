@@ -18,6 +18,7 @@ declare(strict_types=1);
  *   trk:dir:{profile}:{hash}     - 21600s Directions
  *   trk:alerts:{familyId}        - 600s  Alert rules
  *   trk:alerts_cd:{fam}:{rule}:{uid}:{tid} - cooldown  Alert cooldown
+ *   trk:silent:{tokenId}         - var   Silent push hold for one iPhone
  */
 class TrackingCache
 {
@@ -206,6 +207,18 @@ class TrackingCache
     public function setAlertCooldown(int $familyId, string $rule, int $userId, int $targetId, int $ttl): bool
     {
         return $this->cache->set("trk:alerts_cd:{$familyId}:{$rule}:{$userId}:{$targetId}", '1', $ttl);
+    }
+
+    // --- Silent push hold (iPhones) ---
+
+    public function getSilentPushHold(int $tokenId): bool
+    {
+        return $this->cache->get("trk:silent:{$tokenId}") !== null;
+    }
+
+    public function setSilentPushHold(int $tokenId, int $ttl): bool
+    {
+        return $this->cache->set("trk:silent:{$tokenId}", '1', $ttl);
     }
 
     // --- Helpers ---

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/bootstrap.php';
+require_once __DIR__ . '/../core/native_app.php';
 header('Cache-Control: private, no-store');
 $user = (new Auth($db))->getCurrentUser();
 if (!$user) {
@@ -9,6 +10,8 @@ if (!$user) {
     exit;
 }
 $pageTitle = 'Help';
+// Apple rejects apps whose screens name other platforms, so the iPhone app gets its own wording.
+$iosApp = relatives_native_app() === 'ios';
 $pageInlineStylesheets = [__DIR__ . '/css/help.css'];
 require __DIR__ . '/../shared/components/header.php';
 ?>
@@ -57,12 +60,20 @@ require __DIR__ . '/../shared/components/header.php';
         </details>
         <details>
             <summary>Set up notifications on this device</summary>
-            <p>Open notification settings to enable or test alerts on this device. On an iPhone or iPad, add Relatives to your Home Screen before enabling alerts.</p>
+            <?php if ($iosApp): ?>
+            <p>Open notification settings to enable or test alerts on this iPhone.</p>
+            <?php else: ?>
+            <p>Open notification settings to enable or test alerts on this device. In Safari on an iPhone or iPad, add Relatives to your Home Screen before enabling alerts, or use the Relatives iPhone app.</p>
+            <?php endif; ?>
             <a href="/profile/notifications.php">Open device notification settings</a>
         </details>
         <details>
             <summary>Location and Wake</summary>
-            <p>Set up sharing on each phone that wants to share. The Android app asks for location and the tracking notification. Choose Allow all the time if you want the phone to respond to refresh requests while the app is closed. In a browser, keep the map visible for updates.</p>
+            <?php if ($iosApp): ?>
+            <p>Set up sharing on each phone that wants to share. The app asks for location. Choose Always Allow if you want this iPhone to respond to refresh requests while the app is closed. You can stop sharing at any time in Family Tracking.</p>
+            <?php else: ?>
+            <p>Set up sharing on each phone that wants to share. The Android app asks for location and the tracking notification; the iPhone app asks for location. Choose Allow all the time on Android, or Always Allow on iPhone, if you want the phone to respond to refresh requests while the app is closed. In a browser, keep the map visible for updates.</p>
+            <?php endif; ?>
             <a href="/tracking/app/?setup=1">Set up family tracking</a>
         </details>
         <p id="helpEmpty" role="status" hidden>No help topics match your search.</p>

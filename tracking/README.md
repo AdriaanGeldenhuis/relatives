@@ -125,8 +125,10 @@ Native apps use the same session-based authentication as the web app:
 | `recorded_at` | string | No | ISO 8601 timestamp (defaults to now) |
 | `device_id` | string | No | Unique device identifier |
 | `consent_scope` | UUID | No | A new ID each time this installation explicitly starts sharing |
-| `platform` | string | No | "ios" or "android" |
+| `platform` | string | No | "ios" or "android". Both count as native phones: they can pick up a pending Wake from an upload, take the map pin over from a browser tab, and take it over from a member's other phone that stands still |
 | `app_version` | string | No | App version string |
+
+The iPhone app registers its push token with `device_type: "ios"` and the same `installation_id`, `wake_capability` and `device_info.family_live` fields as Android, so Wake and family live sessions treat both platforms alike. Silent pushes to iPhones are rationed (see Location and Wake acknowledgements).
 
 ### Android schedule
 
@@ -136,7 +138,7 @@ Fetch `data.tracking_policy` from `session_status.php` on activation and reconne
 
 Apply migrations 005 and 006 before enabling the map and phone protocol. The deploy workflow applies both through `maintenance/release-check.php`.
 
-A visible map renews its viewer lease every 30 seconds. Each viewer lease lasts 75 seconds. The first viewer starts one session for the family and sends one start push to each eligible Android installation. When the last viewer leaves, the session stays joinable for a 30-second grace, so a quick app switch does not end it. While a viewer stays, the server invites phones that have not checked in again: 30 seconds after an unanswered first invitation, then every 90 seconds for a phone that was live in the last 5 minutes, every 3 minutes otherwise, and every 5 minutes for a phone that must be opened first.
+A visible map renews its viewer lease every 30 seconds. Each viewer lease lasts 75 seconds. The first viewer starts one session for the family and sends one start push to each eligible Android or iPhone installation. When the last viewer leaves, the session stays joinable for a 30-second grace, so a quick app switch does not end it. While a viewer stays, the server invites phones that have not checked in again: 30 seconds after an unanswered first invitation, then every 90 seconds for a phone that was live in the last 5 minutes, every 3 minutes otherwise, and every 5 minutes for a phone that must be opened first.
 
 Every lease carries `id`, `remaining_ms`, `pulse_ms` (30000) and `sample_ms` (5000 by default, `TRACKING_LIVE_SAMPLE_MS`). Every accepted `batch.php` reply carries `family_live`: the family's active lease plus `joinable` and `server_time_ms`, or null when no session is running. `joinable` is false during the leave grace. Set `TRACKING_FAMILY_LIVE_REPLY=0` to leave it out.
 
@@ -151,6 +153,8 @@ With nobody watching, a still phone sends `check_in: {device_id}` with an empty 
 Send up to 100 fixes in `POST /tracking/api/batch.php`. Assign an installation `device_id` and a stable `client_event_id` to every queued fix. Capture time can be sent as UTC `recorded_at_ms` or in the supported `recorded_at` format. Read each result by its index and event ID. `stored` and `duplicate` acknowledge a persisted fix. `skipped` and `error` are permanent point outcomes with a reason. Retain points whose acknowledgement is missing or whose transport failed. A 401 requires sign-in. A 403 with `location_sharing_disabled` requires renewed consent. A `tracking_disabled` result suspends collection.
 
 The signed-in viewer sends `client_request_id`, `mode` (`manual` or `automatic`), and the page's CSRF token. A family refresh is coalesced for up to 60 seconds. Android uploads or reconnects can pick up a pending request if the data message was delayed. The installation acknowledges with `request_id`, `device_id`, and its state. After `acquire`, attach `wake_request_id` to the fresh fix. Dispatch and receipts are internal. Only a committed observation selected as the current map position confirms a refresh.
+
+Silent pushes (`wake_tracking`, `family_live_start`) carry an APNs background block for iPhone tokens. iOS allows an app only a few background pushes an hour, so the server sends at most one silent push per iPhone installation every `TRACKING_IOS_SILENT_GAP` seconds (default 1200, range 300-3600). A Wake a person tapped (`mode: "manual"`) is always sent. A held iPhone stays a target and picks the request up from `pending_wake` or `family_live` in its next upload reply. Android is not rationed.
 
 Migration 004 adds evidence timestamps and boundary versions. An upload near an uncertain edge holds the last confirmed side, and the repair job only seeds unknown state. An ordered delayed crossing may appear in Events after the push delivery window has elapsed. Confirmed live alerts persist their event and outbox entries in the location transaction.
 

@@ -38,15 +38,25 @@ $viewer = $input['viewer_id'] ?? null;
 if (!in_array($action, ['view', 'leave'], true) || !TrackingWake::isId($viewer)) {
     Response::error('invalid_live_viewer', 422);
 }
+$trackingCache = new TrackingCache($cache);
 if ($action === 'view') {
-    (new SettingsRepo($db, new TrackingCache($cache)))->get($ctx->familyId);
+    (new SettingsRepo($db, $trackingCache))->get($ctx->familyId);
 }
 ignore_user_abort(true);
 $result = $live->view($ctx, $viewer, $action === 'view');
 $lease = $result['session'];
 if ($lease !== null && $result['targets']) {
     $jobs = [];
+    $iphones = [];
     foreach ($result['targets'] as $index => $target) {
+        if (($target['device_type'] ?? '') === 'ios') {
+            // iOS allows an app few silent pushes an hour. A held iPhone stays invited and
+            // joins from family_live in its next upload reply.
+            if ($trackingCache->getSilentPushHold((int) $target['token_id'])) {
+                continue;
+            }
+            $iphones[$index] = true;
+        }
         $jobs[$index] = [
             'token' => $target['token'],
             'data' => [
@@ -59,6 +69,8 @@ if ($lease !== null && $result['targets']) {
             // App 1.9.5 drops a start push after expires_at_ms, so the push lives as long as the lease.
             'android' => ['ttl' => (int) ceil($lease['remaining_ms'] / 1000) . 's',
                 'collapse_key' => 'family_live_start', 'priority' => 'high'],
+            'apns' => FirebaseMessaging::apnsSilent(
+                intdiv($lease['server_time_ms'] + $lease['remaining_ms'], 1000), 'family_live_start'),
         ];
     }
     $dispatch = [];
@@ -74,7 +86,13 @@ if ($lease !== null && $result['targets']) {
     $anyAccepted = (bool) array_filter($dispatch, static fn(array $result): bool => ($result['state'] ?? '') === 'accepted');
     try {
         foreach ($result['targets'] as $index => $target) {
+            if (!isset($jobs[$index])) {
+                continue;
+            }
             $state = $dispatch[$index]['state'] ?? 'temporary';
+            if ($state === 'accepted' && isset($iphones[$index])) {
+                $trackingCache->setSilentPushHold((int) $target['token_id'], TrackingPolicy::iosSilentGap());
+            }
             if ($state === 'invalid_token') {
                 $db->prepare('DELETE FROM fcm_tokens WHERE id = ? AND BINARY token = BINARY ?')
                     ->execute([$target['token_id'], $target['token']]);

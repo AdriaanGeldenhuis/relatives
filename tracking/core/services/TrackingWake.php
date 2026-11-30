@@ -28,7 +28,7 @@ final class TrackingWake
             THEN JSON_UNQUOTE(JSON_EXTRACT(ft.device_info, '$.family_live')) END, '') <> 'true'" : '';
         $stmt = $this->db->prepare("
             SELECT ft.id AS token_id, ft.token, u.id AS user_id, ft.installation_id, ft.wake_capability
-            FROM users u JOIN fcm_tokens ft ON ft.user_id = u.id AND ft.device_type = 'android'
+            FROM users u JOIN fcm_tokens ft ON ft.user_id = u.id AND ft.device_type IN ('android', 'ios')
             WHERE u.family_id = ? AND u.status = 'active' AND u.location_sharing = 1
             AND ft.installation_id IS NOT NULL AND ft.wake_capability = ?
             AND NOT (u.id = ? AND ft.wake_session_hash = ? AND ? = 1)
@@ -129,13 +129,13 @@ final class TrackingWake
 
     public function pendingDispatch(SiteContext $ctx, string $id): array
     {
-        $stmt = $this->db->prepare("SELECT t.token_id, t.user_id, ft.token, t.installation_id, r.expires_ms
+        $stmt = $this->db->prepare("SELECT t.token_id, t.user_id, ft.token, ft.device_type, t.installation_id, r.expires_ms
             FROM tracking_wake_requests r JOIN tracking_wake_targets t ON t.request_id = r.request_id
             JOIN users sender ON sender.id = r.requester_id AND sender.family_id = r.family_id AND sender.status = 'active'
             JOIN fcm_tokens ft ON ft.id = t.token_id AND ft.user_id = t.user_id AND ft.installation_id = t.installation_id
             JOIN users u ON u.id = t.user_id AND u.family_id = r.family_id AND u.status = 'active' AND u.location_sharing = 1
             WHERE r.request_id = ? AND r.family_id = ? AND r.expires_ms > ? AND t.state = 'queued'
-                AND ft.device_type = 'android' AND ft.wake_capability = ?
+                AND ft.device_type IN ('android', 'ios') AND ft.wake_capability = ?
                 AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id
                     AND s.session_token = ft.wake_session_hash AND s.expires_at > NOW())");
         $stmt->execute([$id, $ctx->familyId, Time::nowMs(), self::SILENT_READY]);
@@ -270,10 +270,10 @@ final class TrackingWake
             JOIN users sender ON sender.id = r.requester_id AND sender.family_id = r.family_id AND sender.status = 'active'
             WHERE t.request_id = ? AND t.user_id = ? AND t.installation_id = ? AND r.family_id = ? AND r.created_ms >= ?
                 AND EXISTS (SELECT 1 FROM fcm_tokens f WHERE f.installation_id = t.installation_id
-                    AND f.user_id = t.user_id AND f.device_type = ? AND f.wake_session_hash = ?)
+                    AND f.user_id = t.user_id AND f.device_type IN ('android', 'ios') AND f.wake_session_hash = ?)
             LIMIT 1 FOR UPDATE");
         $stmt->execute([$id, $ctx->userId, $device, $ctx->familyId,
-            TrackingPolicy::cutoff($this->db, $ctx->familyId, $ctx->userId), 'android', $ctx->sessionHash()]);
+            TrackingPolicy::cutoff($this->db, $ctx->familyId, $ctx->userId), $ctx->sessionHash()]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/session_boot.php';
+require_once __DIR__ . '/../core/native_app.php';
 
 header('Cache-Control: no-store');
 $user = null;
@@ -72,7 +73,11 @@ require __DIR__ . '/layout-start.php';
 <article class="legal-document">
     <h2>Request account deletion</h2>
     <p>Use this form to request deletion of your account and associated personal data, including the location history linked to your account. The Relatives privacy team processes these requests. A family administrator does not need to approve your request.</p>
+    <?php if (relatives_native_app() === 'ios'): // Apple rejects apps whose screens name other platforms. ?>
+    <p>Store subscriptions need to be cancelled separately. You can submit this request before cancelling. Manage an App Store subscription in <a href="https://apps.apple.com/account/subscriptions">your App Store account</a>, or cancel a subscription bought elsewhere in the store where it was bought.</p>
+    <?php else: ?>
     <p>Store subscriptions need to be cancelled separately. You can submit this request before cancelling. Manage your subscription in <a href="https://play.google.com/store/account/subscriptions">Google Play</a> or the <a href="https://apps.apple.com/account/subscriptions">App Store</a>.</p>
+    <?php endif; ?>
     <?php if ($error !== ''): ?>
         <p role="alert"><?= htmlspecialchars($error) ?></p>
     <?php endif; ?>

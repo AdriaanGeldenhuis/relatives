@@ -1,0 +1,104 @@
+{
+  "identifier" : "5E2A9C41",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "ZAF"
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "7B31D0A6",
+      "localizations" : [
+
+      ],
+      "name" : "Relatives Plans",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "109.00",
+          "familyShareable" : false,
+          "groupNumber" : 3,
+          "internalID" : "3C8F1A20",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Up to 3 family members",
+              "displayName" : "Starter",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "relatives.starter.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Starter monthly",
+          "subscriptionGroupID" : "7B31D0A6",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "149.00",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "3C8F1A21",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Up to 6 family members",
+              "displayName" : "Family",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "relatives.family.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Family monthly",
+          "subscriptionGroupID" : "7B31D0A6",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "199.00",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "3C8F1A22",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlimited family members",
+              "displayName" : "Big Family",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "relatives.big.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Big Family monthly",
+          "subscriptionGroupID" : "7B31D0A6",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

@@ -99,7 +99,7 @@ try {
 
         $installation = $input['installation_id'] ?? null;
         $capability = $input['wake_capability'] ?? null;
-        $native = $deviceType === 'android'
+        $native = in_array($deviceType, ['android', 'ios'], true)
             && is_string($installation)
             && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $installation)
             && in_array($capability, ['ready', 'silent_ready', 'paused', 'permission', 'notifications'], true)
@@ -112,6 +112,11 @@ try {
             $stmt = $db->prepare('DELETE FROM fcm_tokens WHERE token = ?
                 AND (installation_id IS NULL OR installation_id <> ? OR device_type <> ?)');
             $stmt->execute([$token, $installation, $deviceType]);
+            // One installation is one phone of one kind. The unique key includes the device type,
+            // so the same id sent under the other native type would become a second row.
+            $stmt = $db->prepare("DELETE FROM fcm_tokens WHERE installation_id = ?
+                AND device_type IN ('android', 'ios') AND device_type <> ?");
+            $stmt->execute([$installation, $deviceType]);
             $stmt = $db->prepare('INSERT INTO fcm_tokens
                 (user_id, token, device_type, device_info, installation_id, wake_capability, wake_session_hash, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())

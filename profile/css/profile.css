@@ -531,6 +531,13 @@ select.form-input option { background: var(--family-paper); }
 
 .manage-link-icon { font-size: 1rem; }
 
+.manage-note {
+    margin: 0;
+    padding: 11px 13px;
+    font-size: 0.84rem;
+    color: var(--family-muted);
+}
+
 /* ============================================
    EMPTY STATE
    ============================================ */

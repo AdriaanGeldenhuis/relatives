@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
 
-if (str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'RelativesAndroid/')) {
+require_once __DIR__ . '/../core/native_app.php';
+
+if (relatives_native_app() !== null) {
     http_response_code(403);
     header('Content-Type: application/json');
-    echo json_encode(['success' => false, 'error' => 'Use Google Play to manage subscriptions.']);
+    echo json_encode(['success' => false, 'error' => 'Manage your subscription in the store where you subscribed.']);
     exit;
 }
 
