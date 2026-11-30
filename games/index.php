@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../core/session_boot.php';
 
 if (empty($_SESSION['user_id'])) {
-    header('Location: /login.php');
+    header('Location: /login.php?redirect=%2Fgames%2F', true, 302);
     exit;
 }
 require_once __DIR__ . '/../core/bootstrap.php';
@@ -19,14 +19,37 @@ header('Cache-Control: private, no-store');
 $userId = (int)$user['id'];
 $familyId = (int)$user['family_id'];
 
-// Title, icon, description, directory, card color, label and play modes.
 $games = [
-    'flash' => ['Flash Challenge', '⚡', 'Race the clock in a daily 30-second trivia challenge.', 'flash_challenge', 'honey', 'Daily trivia', 'solo'],
-    'snake' => ['Snake Arcade', '🐍', 'Chase a high score in Classic, Zen or the 60-second Daily Sprint.', 'snake', 'blue', 'Arcade · Offline', 'solo offline'],
-    'neon' => ['Neon Nibbler', '💠', 'Collect sparks and dodge sentinels as you explore the maze.', 'neon_nibbler', 'sky', 'Maze chase · Offline', 'solo offline'],
-    'blockforge' => ['BlockForge', '🧱', 'Clear lines in solo play, a daily puzzle or the family board.', 'blockforge', 'rose', 'Block puzzle · Offline', 'solo family offline'],
-    '30seconds' => ['30 Seconds Party', '⏱️', 'Split into teams and help your partner guess the words before time runs out.', '30_seconds_offline', 'lilac', 'Team game · Offline', 'family offline'],
-    'memory' => ['Memory Match', '🧠', 'Match free tiles to clear the board. Choose from three layouts.', 'mahjong_solitaire', 'cream', 'Tile puzzle', 'solo']
+    'flash' => [
+        'name' => 'Flash Challenge', 'path' => 'flash_challenge', 'type' => 'Daily trivia', 'modes' => 'solo',
+        'copy' => 'Race the clock in a new 30-second quiz every day.',
+        'art' => '/games/assets/flash-stage.webp', 'size' => [1200, 800]
+    ],
+    'snake' => [
+        'name' => 'Snake Arcade', 'path' => 'snake', 'type' => 'Arcade · Offline', 'modes' => 'solo offline',
+        'copy' => 'Chase your best in Classic, Zen or the 60-second Daily Sprint.',
+        'art' => '/games/snake/assets/img/snake-cabinet-v1.webp', 'size' => [1440, 960]
+    ],
+    'neon' => [
+        'name' => 'Neon Nibbler', 'path' => 'neon_nibbler', 'type' => 'Maze chase · Offline', 'modes' => 'solo offline',
+        'copy' => 'Boost through a neon maze, collect sparks and dodge sentinels.',
+        'art' => '/games/neon_nibbler/assets/img/maze-cover.webp', 'size' => [1536, 1024]
+    ],
+    'blockforge' => [
+        'name' => 'BlockForge', 'path' => 'blockforge', 'type' => 'Block puzzle · Offline', 'modes' => 'solo family offline',
+        'copy' => 'Clear lines in solo play, a daily puzzle or the family board.',
+        'art' => '/games/blockforge/assets/img/foundry-cover.webp', 'size' => [1536, 1024]
+    ],
+    '30seconds' => [
+        'name' => '30 Seconds Party', 'path' => '30_seconds_offline', 'type' => 'Team game · Offline', 'modes' => 'family offline',
+        'copy' => 'Pass the phone and race the buzzer with five clues per turn.',
+        'art' => '/games/30_seconds_offline/assets/img/buzzer-party.webp', 'size' => [1400, 933]
+    ],
+    'memory' => [
+        'name' => 'Memory Match', 'path' => 'mahjong_solitaire', 'type' => 'Tile puzzle', 'modes' => 'solo',
+        'copy' => 'Pair porcelain tiles and clear a layered stack in three layouts.',
+        'art' => '/games/mahjong_solitaire/assets/img/porcelain-cover.webp', 'size' => [1536, 1024]
+    ]
 ];
 $scoreSources = [
     'flash' => ['flash_attempts', 'challenge_date', '1 = 1'],
@@ -34,7 +57,7 @@ $scoreSources = [
     'neon' => ['neon_scores', 'created_at', 'flagged = 0'],
     'blockforge' => ['blockforge_scores', 'created_at', '1 = 1']
 ];
-$tabs = ['all' => 'All games'] + array_intersect_key(array_map(static fn(array $game): string => $game[0], $games), $scoreSources);
+$tabs = ['all' => 'All games'] + array_intersect_key(array_map(static fn(array $game): string => $game['name'], $games), $scoreSources);
 $familyScores = array_fill_keys(array_keys($tabs), []);
 $globalScores = $familyScores;
 $combinedParts = [];
@@ -122,61 +145,90 @@ require_once __DIR__ . '/../shared/components/header.php';
 ?>
 
 <main class="family-main games-main">
-    <header class="family-hero app-hero photo-hero photo-hero-wide games-hero">
-        <div class="family-hero-content">
-            <h1 class="family-hero-title">Family arcade</h1>
-            <div class="games-daily">
-                <span aria-hidden="true">⚡</span>
-                <div>
-                    <strong>Flash Challenge</strong>
-                    <p class="family-hero-summary"><?= $flashPlayedToday ? 'You played today' : 'Daily trivia · 30 seconds' ?></p>
-                </div>
-            </div>
-            <div class="family-actions">
-                <a href="/games/flash_challenge/" class="family-button family-button-primary"><?= $flashPlayedToday ? 'See today’s result' : 'Play today’s challenge' ?></a>
-                <a href="#leaderboards" class="family-button">Leaderboards</a>
+    <header class="arcade-hero" data-scene>
+        <div class="arcade-hero-art" aria-hidden="true">
+            <img class="scene-art" src="/games/assets/arcade-controls.webp" width="1536" height="1024" alt="" fetchpriority="high" draggable="false">
+        </div>
+        <span class="scene-light" aria-hidden="true"></span>
+        <div class="arcade-hero-copy">
+            <h1>Family <em>Arcade</em></h1>
+            <p class="arcade-daily"><span class="arcade-bolt" aria-hidden="true"></span> Flash Challenge <span><?= $flashPlayedToday ? 'Played today' : 'Daily trivia · 30 seconds' ?></span></p>
+            <div class="arcade-hero-actions">
+                <a href="/games/flash_challenge/" class="arcade-button arcade-primary"><?= $flashPlayedToday ? 'See today’s result' : 'Play today’s challenge' ?> <span class="arcade-chevron" aria-hidden="true"></span></a>
+                <a href="#leaderboards" class="arcade-button arcade-hero-secondary">Leaderboards</a>
             </div>
         </div>
-        <?php renderFamilyScene('games'); ?>
     </header>
 
     <section id="allGames" class="games-section" aria-labelledby="gamesHeading">
         <div class="games-heading">
-            <h2 class="family-section-title" id="gamesHeading">Pick a game</h2>
-            <button type="button" class="family-button games-surprise" id="gamesSurprise" hidden>Surprise me</button>
+            <h2 class="arcade-heading" id="gamesHeading">Pick a game</h2>
+            <div class="arcade-controls" id="arcadeControls" hidden>
+                <button type="button" class="arcade-button games-surprise" id="gamesSurprise"><span class="arcade-die" aria-hidden="true"></span> Surprise me</button>
+                <button type="button" class="arcade-button arcade-mode" id="arcadeMode" role="switch" aria-checked="true" aria-label="Game mode">
+                    <span class="mode-indicator" aria-hidden="true"></span> Game mode <strong id="arcadeModeValue" aria-hidden="true">On</strong>
+                </button>
+            </div>
         </div>
-        <div class="games-filters" id="gamesModes" role="group" aria-label="How to play" hidden>
+        <div class="games-filters" id="gamesModes" role="group" aria-label="Filter games" hidden>
             <?php foreach (['all' => 'All games', 'solo' => 'Solo', 'family' => 'Family', 'offline' => 'Offline'] as $mode => $label): ?>
                 <button type="button" data-mode="<?= $mode ?>" aria-pressed="<?= $mode === 'all' ? 'true' : 'false' ?>"><?= $label ?></button>
             <?php endforeach; ?>
         </div>
-        <div class="games-suggestion" id="gamesSuggestion" hidden>
-            <div><span>Try this</span><h3 id="gamesSuggestionName"></h3></div>
-            <a class="family-button family-button-primary" id="gamesSuggestionLink">Play</a>
-        </div>
         <p class="games-sr-only" id="gamesBrowseStatus" role="status"></p>
         <div class="games-grid">
-            <?php foreach ($games as $key => [$name, $icon, $description, $directory, $tone, $type, $modes]): ?>
-                <a class="game-card" data-tone="<?= $tone ?>" data-play-modes="<?= $modes ?>"
-                   href="/games/<?= $directory ?>/" aria-labelledby="game-<?= $key ?>">
-                    <div class="game-card-top">
-                        <span class="game-icon" aria-hidden="true"><?= $icon ?></span>
-                        <span class="game-type"><?= $type ?></span>
-                    </div>
-                    <h3 id="game-<?= $key ?>"><?= $name ?></h3>
-                    <p><?= $description ?></p>
-                    <div class="game-card-action">
-                        <span>Play</span>
-                        <?php if ($key === 'flash' && $flashPlayedToday): ?>
-                            <small>Played today</small>
-                        <?php elseif (isset($personalBests[$key])): ?>
-                            <small>Your best <?= number_format($personalBests[$key]) ?></small>
-                        <?php endif; ?>
-                    </div>
-                </a>
+            <?php foreach ($games as $key => $game): ?>
+                <article class="game-cabinet" data-game="<?= $key ?>" data-play-modes="<?= $game['modes'] ?>" data-scene>
+                    <a class="game-card" href="/games/<?= $game['path'] ?>/" aria-labelledby="game-<?= $key ?>">
+                        <img class="scene-art" src="<?= $game['art'] ?>" width="<?= $game['size'][0] ?>" height="<?= $game['size'][1] ?>"
+                             alt="" loading="<?= in_array($key, ['flash', 'snake', 'neon'], true) ? 'eager' : 'lazy' ?>" decoding="async" draggable="false">
+                        <span class="scene-light" aria-hidden="true"></span>
+                        <span class="scene-effect" aria-hidden="true"></span>
+                        <span class="game-type"><?= $game['type'] ?></span>
+                        <div class="game-card-copy">
+                            <h3 id="game-<?= $key ?>"><?= $game['name'] ?></h3>
+                            <p><?= $game['copy'] ?></p>
+                            <div class="game-card-actions">
+                                <span class="game-best">
+                                    <?php if ($key === 'flash' && $flashPlayedToday): ?>
+                                        Played today
+                                    <?php elseif (isset($personalBests[$key])): ?>
+                                        Your best <strong><?= number_format($personalBests[$key]) ?></strong>
+                                    <?php endif; ?>
+                                </span>
+                                <span class="game-launch">Play <span class="arcade-chevron" aria-hidden="true"></span></span>
+                            </div>
+                        </div>
+                    </a>
+                    <button type="button" class="game-preview" aria-label="Preview <?= $game['name'] ?>" aria-haspopup="dialog" data-preview hidden>
+                        <span class="preview-mark" aria-hidden="true"></span><span>Preview</span>
+                    </button>
+                </article>
             <?php endforeach; ?>
         </div>
     </section>
+
+    <dialog class="preview-dialog" id="gamesPreview" aria-labelledby="previewTitle">
+        <div class="preview-scene" id="previewScene" data-scene>
+            <img class="scene-art" id="previewImage" alt="" draggable="false">
+            <span class="scene-light" aria-hidden="true"></span>
+            <span class="scene-effect" aria-hidden="true"></span>
+            <span id="previewType" class="game-type"></span>
+            <form method="dialog"><button type="submit" class="arcade-button preview-close" aria-label="Close preview" autofocus>×</button></form>
+        </div>
+        <div class="preview-copy">
+            <h2 id="previewTitle"></h2>
+            <p id="previewDescription"></p>
+            <div class="preview-actions">
+                <a class="arcade-button arcade-primary" id="previewPlay">Play <span class="arcade-chevron" aria-hidden="true"></span></a>
+                <div class="preview-nav" role="group" aria-label="Browse game previews">
+                    <button type="button" class="arcade-button" id="previewPrevious" aria-label="Previous game"><span class="arcade-chevron previous-chevron" aria-hidden="true"></span></button>
+                    <button type="button" class="arcade-button" id="previewNext" aria-label="Next game"><span class="arcade-chevron" aria-hidden="true"></span></button>
+                </div>
+            </div>
+        </div>
+        <p class="games-sr-only" id="previewStatus" role="status"></p>
+    </dialog>
 
     <details class="games-personal">
         <summary>Your game stats</summary>
@@ -188,7 +240,7 @@ require_once __DIR__ . '/../shared/components/header.php';
     </details>
 
     <section id="leaderboards" class="games-section" aria-labelledby="leaderboardsTitle">
-        <h2 class="family-section-title" id="leaderboardsTitle">Leaderboards</h2>
+        <h2 class="arcade-heading" id="leaderboardsTitle">Leaderboards</h2>
         <div class="games-board-tools" id="gamesBoardTools" hidden>
             <div class="games-filters" role="group" aria-label="Leaderboard scope">
                 <button type="button" data-board="familyLeaderboard" aria-pressed="true">Your family</button>
