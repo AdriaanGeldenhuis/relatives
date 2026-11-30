@@ -16,7 +16,7 @@ header('Cache-Control: private, no-store');
 header('CDN-Cache-Control: no-store');
 
 $assets = '/games/snake/assets';
-$version = '4.0';
+$version = '4.1';
 
 function snakeIcon(string $name): string
 {
@@ -27,6 +27,8 @@ function snakeIcon(string $name): string
         'mute' => '<path d="M11 5 6 9H3v6h3l5 4V5Zm5 5 5 5m0-5-5 5"/>',
         'sliders' => '<path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
         'arena' => '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><path d="m9 12 3-3 3 3-3 3-3-3Z"/>',
+        'expand' => '<path d="M14 4h6v6M20 4l-6 6M10 20H4v-6m0 6 6-6"/>',
+        'shrink' => '<path d="M20 10h-6V4m0 6 6-6M4 14h6v6m0-6-6 6"/>',
         'play' => '<path d="m9 5 11 7-11 7V5Z" fill="currentColor" stroke-linejoin="round"/>',
         'pause' => '<path d="M9 5v14m6-14v14" stroke-width="2.8"/>',
         'up' => '<path d="m6 14 6-6 6 6"/>',
@@ -38,6 +40,7 @@ function snakeIcon(string $name): string
         'length' => '<rect x="3" y="9" width="5" height="6" rx="1"/><rect x="8" y="9" width="5" height="6" rx="1"/><rect x="13" y="8" width="8" height="8" rx="2"/>',
         'layers' => '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
         'wrap' => '<path d="M20 11a8 8 0 1 0-4 8m4-13v5h-5"/>',
+        'timer' => '<circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 7v4l3 2m3-8 2-2"/>',
         'trophy' => '<path d="M8 21h8m-4-4v4m-5-6a5 5 0 0 0 10 0V4H7v11Zm0-9H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4"/>',
         'keyboard' => '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 14h.01M10 14h4m4 0h.01"/>',
         'close' => '<path d="m6 6 12 12M6 18 18 6"/>',
@@ -88,13 +91,26 @@ function snakeIcon(string $name): string
         </div>
     </header>
 
-    <main id="arcade" class="arcade-layout" data-state="idle">
+    <main id="arcade" class="arcade-layout" data-state="idle" data-mode="classic">
         <h1 class="sr-only">Snake Arcade</h1>
 
-        <section class="cabinet panel" aria-labelledby="arena-title">
+        <section id="cabinet" class="cabinet panel" aria-labelledby="arena-title">
             <div class="cabinet-header">
-                <h2 id="arena-title" class="section-label"><?= snakeIcon('arena') ?> Arena</h2>
-                <span id="arena-status" class="arena-status"><span></span><span id="arena-label">Ready</span></span>
+                <div class="arena-heading">
+                    <h2 id="arena-title" class="section-label"><?= snakeIcon('arena') ?> Arena</h2>
+                    <span class="arena-status"><span></span><span id="arena-label">Ready</span></span>
+                </div>
+                <div class="arena-actions">
+                    <span class="focus-score">Score <strong id="focus-score">000</strong></span>
+                    <span id="sprint-clock" class="sprint-clock" role="timer" aria-label="Sprint time remaining" hidden>
+                        <?= snakeIcon('timer') ?><span id="sprint-time">1:00</span>
+                    </span>
+                    <button id="focus-btn" class="icon-button focus-button" type="button" aria-label="Focus view" aria-pressed="false" aria-keyshortcuts="F" title="Focus view (F)">
+                        <span data-enter-focus><?= snakeIcon('expand') ?></span>
+                        <span data-exit-focus hidden><?= snakeIcon('shrink') ?></span>
+                        <span class="focus-label">Focus</span>
+                    </button>
+                </div>
             </div>
 
             <div class="playfield" id="playfield" data-theme="neon" data-mode="classic">
@@ -107,11 +123,13 @@ function snakeIcon(string $name): string
                     <div class="start-copy">
                         <p class="cover-kicker"><span></span> <span id="cover-mode">Classic mode</span></p>
                         <p class="cover-title" aria-hidden="true">SNAKE<span>.</span></p>
-                        <p class="cover-description">Eat. Grow. Stay alive.</p>
+                        <p id="cover-description" class="cover-description">Eat. Grow. Stay alive.</p>
                         <button id="start-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play Snake</button>
                         <p class="start-key keyboard-hint">Press <kbd>Space</kbd> to start</p>
                     </div>
                 </div>
+
+                <div id="sprint-meter" class="sprint-meter" aria-hidden="true" hidden><span></span></div>
 
                 <div id="ready-screen" class="ready-screen" aria-hidden="true" hidden>
                     <span id="ready-label">Get ready</span>
@@ -133,7 +151,10 @@ function snakeIcon(string $name): string
                     <p id="result-detail" class="result-detail"></p>
                     <p id="final-score" class="final-score" aria-label="Final score">000</p>
                     <p id="score-status" class="score-status" role="status"></p>
-                    <button id="playagain-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play again</button>
+                    <div class="overlay-actions result-actions">
+                        <button id="playagain-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play again</button>
+                        <button id="result-menu-btn" type="button" class="text-button">Main menu</button>
+                    </div>
                 </section>
             </div>
 
@@ -151,7 +172,7 @@ function snakeIcon(string $name): string
                         <span>Swipe or use the pad</span>
                     </div>
                 </div>
-                <div class="direction-pad" aria-label="Direction pad">
+                <div id="direction-pad" class="direction-pad" role="group" aria-label="Direction pad">
                     <button class="direction up" type="button" data-direction="up" aria-label="Move up" disabled><?= snakeIcon('up') ?></button>
                     <button class="direction left" type="button" data-direction="left" aria-label="Move left" disabled><?= snakeIcon('left') ?></button>
                     <span class="pad-center" aria-hidden="true"></span>
@@ -172,7 +193,7 @@ function snakeIcon(string $name): string
                     <dd id="current-score">000</dd>
                 </div>
                 <div class="score-block">
-                    <dt>Personal best</dt>
+                    <dt id="best-label">Personal best</dt>
                     <dd id="best-score">000</dd>
                 </div>
             </dl>
@@ -198,6 +219,10 @@ function snakeIcon(string $name): string
                 <button class="mode-button" type="button" data-mode="zen" aria-pressed="false">
                     <span class="mode-icon"><?= snakeIcon('wrap') ?></span>
                     <span><strong>Zen</strong><small>Wrap edges · Practice</small></span>
+                </button>
+                <button class="mode-button" type="button" data-mode="sprint" aria-pressed="false">
+                    <span class="mode-icon"><?= snakeIcon('timer') ?></span>
+                    <span><strong>Daily Sprint</strong><small>60 seconds · Daily fruit route</small></span>
                 </button>
             </div>
         </section>

@@ -21,7 +21,7 @@ var NeonAudio = (function() {
 
     function resume() {
         if (ctx && ctx.state === 'suspended') {
-            ctx.resume();
+            ctx.resume().catch(function() {});
         }
     }
 
@@ -43,12 +43,18 @@ var NeonAudio = (function() {
         osc.stop(ctx.currentTime + duration);
     }
 
-    function dot() {
-        playTone(880, 0.05, 'sine', 0.08);
+    function dot(index) {
+        var notes = [659, 784, 880, 988, 1175];
+        playTone(notes[index % notes.length], 0.065, 'sine', 0.055);
     }
 
     function power() {
-        playTone(220, 0.3, 'sawtooth', 0.12, 880);
+        playTone(220, 0.26, 'triangle', 0.09, 880);
+        setTimeout(function() { playTone(1319, 0.14, 'sine', 0.055); }, 145);
+    }
+
+    function boost() {
+        playTone(135, 0.19, 'triangle', 0.09, 430);
     }
 
     function tag() {
@@ -86,6 +92,7 @@ var NeonAudio = (function() {
         resume: resume,
         dot: dot,
         power: power,
+        boost: boost,
         tag: tag,
         death: death,
         levelUp: levelUp,

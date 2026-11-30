@@ -1,7 +1,7 @@
 /**
  * NEON NIBBLER - Level Definitions
  * Cell types: 0=wall, 1=dot, 2=power, 3=empty, 4=player, 5=sentinel
- * Grid: 21x21
+ * Grid: 21 columns, with height defined by each maze.
  */
 var NeonLevels = (function() {
     'use strict';
@@ -84,6 +84,11 @@ var NeonLevels = (function() {
     ];
 
     var mazes = [level1, level2, level3];
+    var names = ['Circuit Board', 'Diamond Core', 'Spiral Fortress'];
+
+    function getName(levelNum) {
+        return names[(levelNum - 1) % names.length];
+    }
 
     function getMaze(levelNum) {
         // Cycle through mazes, add speed modifier for higher levels
@@ -147,11 +152,10 @@ var NeonLevels = (function() {
 
     return {
         getMaze: getMaze,
+        getName: getName,
         getLevelConfig: getLevelConfig,
         countDots: countDots,
         findPlayer: findPlayer,
-        findSentinels: findSentinels,
-        ROWS: 22,
-        COLS: 21
+        findSentinels: findSentinels
     };
 })();

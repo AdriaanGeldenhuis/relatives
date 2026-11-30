@@ -12,8 +12,36 @@ const SnakeEngine = (() => {
     const OPPOSITE = { up: 'down', right: 'left', down: 'up', left: 'right' };
     const MODES = {
         classic: { title: 'Classic', pace: CLASSIC_PACE, wraps: false },
-        zen: { title: 'Zen', pace: 190, wraps: true }
+        zen: { title: 'Zen', pace: 190, wraps: true },
+        sprint: { title: 'Daily Sprint', pace: 130, wraps: false, duration: 60_000 }
     };
+    const dailyCalendar = new Intl.DateTimeFormat('en', {
+        timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit'
+    });
+
+    function dailyDate(timestamp = Date.now()) {
+        const parts = Object.fromEntries(dailyCalendar.formatToParts(timestamp).map(({ type, value }) => [type, value]));
+        return [parts.year, parts.month, parts.day].join('-');
+    }
+
+    function dailyRandom(date) {
+        let seed = 2166136261;
+        for (const char of date) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
+        return () => {
+            seed = (seed + 0x6d2b79f5) | 0;
+            let value = Math.imul(seed ^ (seed >>> 15), seed | 1);
+            value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+            return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    function swipeDirection(dx, dy, threshold) {
+        const widest = Math.max(Math.abs(dx), Math.abs(dy));
+        const narrowest = Math.min(Math.abs(dx), Math.abs(dy));
+        if (widest < threshold || (widest < threshold * 1.85 && widest < narrowest * 1.24)) return null;
+
+        return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    }
 
     function cellNumber(x, y) {
         return y * COLUMNS + x;
@@ -93,15 +121,17 @@ const SnakeEngine = (() => {
         spawnFruit(opening = false) {
             const head = this.segments[0];
             const occupied = new Set(this.segments.map(({ x, y }) => cellNumber(x, y)));
+            const isSprint = this.mode === 'sprint';
             const empty = [];
             const preferred = [];
 
             for (let y = 0; y < ROWS; y++) {
                 for (let x = 0; x < COLUMNS; x++) {
-                    if (occupied.has(cellNumber(x, y))) continue;
+                    const blocked = occupied.has(cellNumber(x, y));
+                    if (blocked && !isSprint) continue;
 
                     const cell = { x, y };
-                    empty.push(cell);
+                    if (!blocked) empty.push(cell);
                     // Give players a readable first target and room to turn after eating it.
                     const distance = Math.abs(x - head.x) + Math.abs(y - head.y);
                     const goodOpening = x >= 17 && x <= 20 && y >= 5 && y <= 11;
@@ -110,12 +140,22 @@ const SnakeEngine = (() => {
                 }
             }
 
+            if (isSprint) {
+                // Keep the seeded target independent of the route unless the snake occupies that tile.
+                const start = Math.floor(this.random() * preferred.length);
+                for (let i = 0; i < preferred.length; i++) {
+                    const cell = preferred[(start + i) % preferred.length];
+                    if (!occupied.has(cellNumber(cell.x, cell.y))) return cell;
+                }
+                return empty[Math.floor(this.random() * empty.length)] ?? null;
+            }
+
             const candidates = preferred.length ? preferred : empty;
             return candidates[Math.floor(this.random() * candidates.length)] ?? null;
         }
     }
 
-    return { COLUMNS, ROWS, CLASSIC_PACE, MODES, Run };
+    return { COLUMNS, ROWS, CLASSIC_PACE, POINTS_PER_FRUIT, MODES, Run, dailyDate, dailyRandom, swipeDirection };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SnakeEngine;

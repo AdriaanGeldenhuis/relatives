@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { Run, COLUMNS, ROWS, CLASSIC_PACE } = require('../games/snake/assets/js/engine.js');
+const { Run, COLUMNS, ROWS, CLASSIC_PACE, MODES, dailyDate, dailyRandom, swipeDirection } =
+    require('../games/snake/assets/js/engine.js');
 
 test('buffers two perpendicular turns and discards reversals, repeats and overflow', () => {
     const run = new Run('classic');
@@ -74,4 +75,39 @@ test('the final open tile can be eaten and completes the arena', () => {
     assert.equal(run.step(), 'win');
     assert.equal(run.segments.length, COLUMNS * ROWS);
     assert.equal(run.fruit, null);
+});
+
+test('Daily Sprint resets at Johannesburg midnight and retries share the same opening', () => {
+    const before = dailyDate(Date.parse('2026-11-29T21:59:59Z'));
+    const after = dailyDate(Date.parse('2026-11-29T22:00:00Z'));
+    assert.equal(before, '2026-11-29');
+    assert.equal(after, '2026-11-30');
+    assert.equal(MODES.sprint.duration, 60_000);
+
+    const first = new Run('sprint', dailyRandom(before));
+    const retry = new Run('sprint', dailyRandom(before));
+    assert.deepEqual(first.fruit, retry.fruit);
+    const nextCourse = dailyRandom(after);
+    const sameCourse = dailyRandom(before);
+    assert.notDeepEqual(Array.from({ length: 6 }, nextCourse), Array.from({ length: 6 }, sameCourse));
+});
+
+test('Sprint advances to a safe target if the seeded tile is occupied', () => {
+    const fresh = () => new Run('sprint', dailyRandom('2026-11-29'));
+    const first = fresh();
+    const nextFruit = first.spawnFruit();
+    const rerouted = fresh();
+    rerouted.segments.push(nextFruit);
+
+    const target = rerouted.spawnFruit();
+    assert.notDeepEqual(target, nextFruit);
+    assert.ok(target && !rerouted.segments.some(({ x, y }) => x === target.x && y === target.y));
+});
+
+test('swipes wait out small diagonals and accept decisive changes of direction', () => {
+    assert.equal(swipeDirection(-4, 6, 10), null);
+    assert.equal(swipeDirection(12, 13, 10), null);
+    assert.equal(swipeDirection(-16, 5, 10), 'left');
+    assert.equal(swipeDirection(4, 14, 10), 'down');
+    assert.equal(swipeDirection(22, 21, 10), 'right');
 });

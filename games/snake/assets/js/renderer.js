@@ -1,5 +1,5 @@
 const SnakeRenderer = (() => {
-    const { COLUMNS, ROWS } = SnakeEngine;
+    const { COLUMNS, ROWS, POINTS_PER_FRUIT } = SnakeEngine;
     const THEMES = {
         neon: {
             head: '#d3ff5a', body: ['#93dc3c', '#73c139', '#82d34a'], outline: '#183611',
@@ -149,18 +149,20 @@ const SnakeRenderer = (() => {
             this.body = palette.map(color => makeSegment(color, this.theme, false));
             this.head = makeSegment(colors[0] || this.theme.head, this.theme, true);
             this.fruit = makeFruit(this.theme);
+            this.sprintFruit = makeFruit({ ...this.theme, fruit: this.theme.block ? '#783914' : '#ffb74f' });
         }
 
         render(run, progress = 1, time = 0, effects = {}) {
             const { ctx, canvas, columns, rows } = this;
-            const { reduced = false, eaten, hit } = effects;
+            const { reduced = false, eaten, hit, fruit = run.fruit } = effects;
+            const sprint = run.mode === 'sprint';
             ctx.setTransform(canvas.width / columns, 0, 0, canvas.height / rows, 0, 0);
             ctx.clearRect(0, 0, columns, rows);
 
-            if (run.fruit) {
+            if (fruit) {
                 const pulse = reduced ? 1 : 1 + Math.sin(time / 180) * .075;
                 const size = 1.9 * pulse;
-                ctx.drawImage(this.fruit, run.fruit.x + .5 - size / 2, run.fruit.y + .5 - size / 2, size, size);
+                ctx.drawImage(sprint ? this.sprintFruit : this.fruit, fruit.x + .5 - size / 2, fruit.y + .5 - size / 2, size, size);
             }
 
             const wraps = SnakeEngine.MODES[run.mode].wraps;
@@ -179,7 +181,7 @@ const SnakeRenderer = (() => {
                 if (wraps && y > rows - .5) this.drawSegment(x, y - rows, index, run.direction);
             }
 
-            if (!reduced && eaten) this.drawPoints(eaten, time);
+            if (!reduced && eaten) this.drawPoints(eaten, time, sprint && !this.theme.block ? '#ffc982' : this.theme.leaf);
             if (hit) this.drawImpact(hit);
         }
 
@@ -210,14 +212,15 @@ const SnakeRenderer = (() => {
             }
         }
 
-        drawPoints({ x, y, time: started }, time) {
-            const age = Math.max(0, time - started) / 550;
+        drawPoints({ x, y, time: started }, time, color) {
+            const age = Math.max(0, time - started) / 540;
             if (age >= 1) return;
 
             const { ctx, columns } = this;
+            const radius = .3 + age * 1.25;
             ctx.save();
             ctx.globalAlpha = 1 - age;
-            ctx.strokeStyle = this.theme.leaf;
+            ctx.strokeStyle = color;
             ctx.lineWidth = .06;
             ctx.beginPath();
             ctx.arc(x + .5, y + .5, .28 + age * .91, 0, 2 * Math.PI);
@@ -226,9 +229,15 @@ const SnakeRenderer = (() => {
             ctx.font = 'bold .58px monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = this.theme.leaf;
+            ctx.fillStyle = color;
+            for (let index = 0; index < 8; index++) {
+                const angle = (index + .5) * Math.PI / 4;
+                const size = (1 - age) * (index % 2 ? .17 : .1);
+                ctx.fillRect(x + .5 + Math.cos(angle) * radius - size / 2,
+                    y + .5 + Math.sin(angle) * radius - size / 2, size, size);
+            }
             const textY = y < 1 ? y + 1 + age * .7 : y - age * .8;
-            ctx.fillText('+10', Math.max(.9, Math.min(columns - .9, x + .5)), textY);
+            ctx.fillText('+' + POINTS_PER_FRUIT, Math.max(.9, Math.min(columns - .9, x + .5)), textY);
             ctx.restore();
         }
 

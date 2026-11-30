@@ -1,5 +1,5 @@
 const GAME = '/games/snake/';
-const VERSION = '4.0';
+const VERSION = '4.1';
 const CACHE = 'snake-arcade-' + VERSION;
 const OFFLINE_SHELL = GAME + '?offline=1';
 const ASSETS = [
