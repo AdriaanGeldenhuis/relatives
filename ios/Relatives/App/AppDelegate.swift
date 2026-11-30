@@ -9,6 +9,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         services.notifications.install()
         services.push.onRegistered = { NotificationPermission.requestOnceAfterSignIn(services.preferences) }
         services.push.configure()
+        // Before any purchase can be made: renewals, approvals and purchases left unfinished
+        // arrive here.
+        services.store.listen()
         BackgroundWork.register { task in services.tracking.backgroundRefresh(task) }
         // Sharing that is switched on resumes at every launch, also when iOS launches the app in
         // the background for a significant change, a visit or a zone. Core Location keeps a

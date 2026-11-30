@@ -1,3 +1,5 @@
+import SafariServices
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -24,6 +26,10 @@ final class WebViewController: UIViewController {
     private var crashCount = 0
     /// A notification link that arrived before the screen was built.
     private var pendingActionURL: String?
+    /// The subscription screen while it is presented.
+    private weak var subscriptionScreen: UIViewController?
+    /// `relatives://subscription` arrived before the screen was on screen.
+    private var pendingSubscription = false
 
     /// Network failures that show the offline screen.
     private static let networkErrors: Set<Int> = [
@@ -93,7 +99,10 @@ final class WebViewController: UIViewController {
                                         preferences: services.preferences)
         sessionSync.currentPage = { [weak self] in self?.currentTrustedPage }
         sessionSync.onSessionCleared = { [weak self] hadSession in self?.nativeSessionCleared(hadSession: hadSession) }
-        sessionSync.onSessionStarted = { [weak self] in self?.services.push.sessionStarted() }
+        sessionSync.onSessionStarted = { [weak self] in
+            self?.services.push.sessionStarted()
+            self?.services.store.sessionStarted()
+        }
 
         downloads.presenter = self
         downloads.onResult = { [weak self] saved in
@@ -113,6 +122,14 @@ final class WebViewController: UIViewController {
             open(actionURL: action)
         } else {
             loadHome()
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if pendingSubscription {
+            pendingSubscription = false
+            presentSubscription()
         }
     }
 
@@ -279,10 +296,31 @@ final class WebViewController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
     }
 
-    /// Phase 7 replaces this with the App Store purchase screen.
-    private func presentSubscription() {
-        showMessage(title: String(localized: "Subscriptions"),
-                    message: String(localized: "Subscriptions are not available in this test version yet."))
+    /// The App Store plans screen, for `/upgrade` and `relatives://subscription`
+    /// (Android `openSubscriptionScreen`).
+    func presentSubscription() {
+        guard isViewLoaded, view.window != nil else {
+            pendingSubscription = true
+            return
+        }
+        guard subscriptionScreen == nil else { return }
+        let model = SubscriptionModel(store: services.store)
+        let controller = UIHostingController(rootView: SubscriptionScreen(model: model))
+        controller.modalPresentationStyle = .pageSheet
+        model.windowScene = { [weak controller] in controller?.view.window?.windowScene }
+        model.onBusyChanged = { [weak controller] busy in controller?.isModalInPresentation = busy }
+        model.onClose = { [weak controller] in controller?.dismiss(animated: true) }
+        model.onOpenLink = { [weak controller] url in
+            controller?.present(SFSafariViewController(url: url), animated: true)
+        }
+        model.onSetUpTracking = { [weak self, weak controller] in
+            controller?.dismiss(animated: true) { self?.open(actionURL: "/tracking/app/?setup=1") }
+        }
+        // Over whatever is already on screen, such as a page dialog.
+        var host: UIViewController = self
+        while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+        host.present(controller, animated: true)
+        subscriptionScreen = controller
     }
 
     /// This screen, when it is on screen and nothing else is presented over it.

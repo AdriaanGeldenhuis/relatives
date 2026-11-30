@@ -30,6 +30,8 @@ final class AppServices {
     private(set) lazy var receipts = PushReceipts(client: client, sessionStore: sessionStore)
     private(set) lazy var push = PushManager(preferences: preferences, sessionStore: sessionStore,
                                              client: client, tracking: tracking)
+    private(set) lazy var subscriptions = SubscriptionAPI(client: client)
+    private(set) lazy var store = StoreManager(api: subscriptions, sessionStore: sessionStore)
     private(set) lazy var notifications = NotificationPresenter(
         preferences: preferences, sessionStore: sessionStore, receipts: receipts,
         viewingLatestMessages: { [unowned self] in self.viewingLatestMessages })

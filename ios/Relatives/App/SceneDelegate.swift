@@ -14,6 +14,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         webViewController = controller
+        openLinks(connectionOptions.urlContexts)
+    }
+
+    /// `relatives://` links while the app is running.
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        openLinks(URLContexts)
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -22,5 +28,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillResignActive(_ scene: UIScene) {
         webViewController?.sceneWillResignActive()
+    }
+
+    private func openLinks(_ contexts: Set<UIOpenURLContext>) {
+        guard contexts.contains(where: { DeepLink.isSubscription($0.url) }) else { return }
+        webViewController?.presentSubscription()
     }
 }

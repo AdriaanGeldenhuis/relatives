@@ -356,6 +356,15 @@ Add
 Done when: "Phase 7 — Subscriptions" in the test checklist is ticked against Apple's sandbox, and
 Google Play purchases still work on Android.
 
+**Status: code in place.** Server group D is in the same change.
+- `Billing/SubscriptionAPI.swift`: `details.php` (owner, family, active plan and where it was bought, the family's `appAccountToken`, the products the server accepts) and `start-from-native.php` with the StoreKit transaction id.
+- `Billing/StoreManager.swift` (Android `BillingManager`): StoreKit 2 purchases tagged with the family's token; a transaction is finished only once the server has accepted it or refused it for good (lapsed, refunded, another family's, a sandbox purchase for a real family). A server that cannot be reached, or a sign-in that is not the owner's, leaves it unfinished, and StoreKit offers it again. `Transaction.updates` is listened to from launch, and unfinished transactions are sent again at sign-in. Another family's purchase on the same Apple Account is never sent for this family. **Restore Purchases** syncs with the App Store and sends every current subscription.
+- `Billing/SubscriptionScreen.swift` (Android `SubscriptionActivity`): a SwiftUI sheet with the plans the server accepts, cheapest first, priced by the App Store; the active App Store plan marked **Current plan** and the others offered as a change of plan; **Set up family tracking** once active; owner-only, as on Android. A plan bought outside the App Store shows as active with nothing to buy and no other store named. Footer: Restore Purchases, Manage App Store Subscriptions (the system sheet), the renewal terms, and Terms of Use, Licence Agreement and Privacy Policy (opened in Safari View).
+- `/upgrade` (Phase 1 stub) and `relatives://subscription` (`Web/DeepLink.swift`, `SceneDelegate`, `CFBundleURLTypes`) open the sheet. Any other `relatives://` link only brings the app forward.
+- `Relatives/Products.storekit`: the three plans at the prices in the `plans` table (R109, R149, R199 a month), levels Big, Family, Starter. It is in the project but not in the app. To use it: Product → Scheme → Edit Scheme → Run → Options → StoreKit Configuration → `Products.storekit`. Purchases made with it are signed by Xcode, not Apple, so the server refuses them (`purchase_not_verified`): use it for the screen, and Apple's sandbox on a device for activation.
+- In-App Purchase needs no entitlement on iOS: add the capability in Signing & Capabilities (it is enabled on the App ID) and create the products in App Store Connect.
+- Tests: `SubscriptionRulesTests` (details, when a transaction is finished, restore outcome, what the screen offers, the deep link).
+
 ---
 
 ## Phase 8 — Polish

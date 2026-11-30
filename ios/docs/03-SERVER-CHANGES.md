@@ -331,6 +331,13 @@ overnight run; do not guess it now.
 
 ## Group D — Subscriptions
 
+**D1–D7 done in Phase 7**, except the `release-check.php` line, which is added once the migration
+has been applied on the live database (see `cron/SETUP.md`, "iPhone subscriptions"). The App
+Store flows were checked locally on MariaDB 10.11 with a throwaway signing key: ES256 tokens,
+status mapping, activation, renewal, expiry, the family token check and repeat notifications.
+Until the four `APPLE_*` settings are filled in, `details.php` returns `apple_app_store: null` and
+the app shows "App Store plans are temporarily unavailable."
+
 ### What exists
 
 - `api/subscription/start-from-native.php` already accepts `platform: "apple_app_store"` and calls
