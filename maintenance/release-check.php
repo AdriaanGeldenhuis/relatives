@@ -95,17 +95,19 @@ try {
     }
     echo "Notes photo storage column is ready.\n";
     foreach ([
-        '004' => 'RELATIVES_TRACKING_EVIDENCE_SQL', '005' => 'RELATIVES_TRACKING_LIVE_SQL',
-        '006' => 'RELATIVES_TRACKING_INVITES_SQL',
-    ] as $number => $variable) {
-        $trackingSql = getenv($variable);
-        if ($trackingSql === false) {
+        'tracking migration 004' => 'RELATIVES_TRACKING_EVIDENCE_SQL',
+        'tracking migration 005' => 'RELATIVES_TRACKING_LIVE_SQL',
+        'tracking migration 006' => 'RELATIVES_TRACKING_INVITES_SQL',
+        'Flash ranked rounds migration' => 'RELATIVES_FLASH_ROUNDS_SQL',
+    ] as $name => $variable) {
+        $sql = getenv($variable);
+        if ($sql === false) {
             continue;
         }
         try {
-            $migration = base64_decode($trackingSql, true);
+            $migration = base64_decode($sql, true);
             if ($migration === false) {
-                $fail("Could not read tracking migration $number.");
+                $fail("Could not read $name.");
             }
             $db->exec('SET SESSION lock_wait_timeout = 10');
             $statement = $db->query($migration);
@@ -114,7 +116,7 @@ try {
             }
             $statement->closeCursor();
         } catch (Throwable) {
-            $fail("Could not apply tracking migration $number. Check database permissions and schema locks.");
+            $fail("Could not apply $name. Check database permissions and schema locks.");
         }
     }
     foreach ([
@@ -132,6 +134,13 @@ try {
         }
     }
     echo "Tracking accuracy, geofence and live session schema is ready.\n";
+    if (getenv('RELATIVES_FLASH_ROUNDS_SQL') !== false) {
+        $lookup->execute(['flash_ranked_rounds']);
+        if (array_diff(['challenge_date', 'user_id', 'started_ms', 'locked_ms', 'answer_text'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The Flash ranked rounds migration is incomplete.');
+        }
+        echo "Flash ranked rounds schema is ready.\n";
+    }
 } catch (Throwable) {
     $fail("Could not verify the release database.");
 }

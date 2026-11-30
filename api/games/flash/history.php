@@ -8,41 +8,17 @@ declare(strict_types=1);
  * ============================================
  */
 
-// Start session
-require_once __DIR__ . '/../../../core/session_boot.php';
-
-// Headers
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=60, s-maxage=120, stale-while-revalidate=300');
-
-// Only GET allowed
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    http_response_code(405);
-    echo json_encode(['success' => false, 'error' => 'Method not allowed']);
-    exit;
-}
-
-// Check authentication
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'error' => 'Not authenticated']);
-    exit;
-}
-
-// Load dependencies
-require_once __DIR__ . '/../../../core/bootstrap.php';
-require_once __DIR__ . '/FlashHelper.php';
+require_once __DIR__ . '/common.php';
 
 try {
+    [$db, $userId, $familyId] = flashRequest('GET');
     $helper = new FlashHelper($db);
     $today = $helper->getTodayDate();
-    $userId = (int) $_SESSION['user_id'];
-    $familyId = (int) ($_SESSION['family_id'] ?? 0);
 
     $days = min(max((int) ($_GET['days'] ?? 14), 1), 30);
 
     // Calculate date range
-    $startDate = date('Y-m-d', strtotime("-{$days} days", strtotime($today)));
+    $startDate = date('Y-m-d', (new DateTimeImmutable($today))->modify('-' . ($days - 1) . ' days')->getTimestamp());
 
     // ========== USER'S RESULTS ==========
     $stmt = $db->prepare("
@@ -73,7 +49,7 @@ try {
         $familyRank = null;
         if ($familyId > 0) {
             $stmt2 = $db->prepare("
-                SELECT COUNT(*) + 1 as rank
+                SELECT COUNT(*) + 1
                 FROM flash_attempts a1
                 WHERE a1.challenge_date = ? AND a1.family_id = ?
                 AND (a1.score > ? OR (a1.score = ? AND a1.answered_in_ms < ?))
@@ -136,7 +112,7 @@ try {
                     'user_id' => (int) $winner['user_id'],
                     'display_name' => $winner['display_name'],
                     'avatar_color' => $winner['avatar_color'] ?? '#667eea',
-                    'initials' => strtoupper(substr($winner['display_name'] ?? '?', 0, 1)),
+                    'initials' => mb_strtoupper(mb_substr($winner['display_name'] ?? '?', 0, 1)),
                     'score' => (int) $winner['score'],
                     'is_current_user' => (int) $winner['user_id'] === $userId
                 ];
@@ -216,10 +192,7 @@ try {
         $stats['avg_score'] = round($stats['total_score'] / count($formattedResults), 1);
     }
 
-    // Get current streak from user stats
-    $stmt = $db->prepare("SELECT user_streak FROM flash_user_stats WHERE user_id = ?");
-    $stmt->execute([$userId]);
-    $stats['current_streak'] = (int) ($stmt->fetchColumn() ?: 0);
+    $stats['current_streak'] = $helper->getUserStreak($userId);
 
     // Build response
     $response = [
@@ -234,10 +207,8 @@ try {
         ]
     ];
 
-    echo json_encode($response, JSON_THROW_ON_ERROR);
+    flashReply($response);
 
-} catch (Exception $e) {
-    error_log('Flash history error: ' . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(['success' => false, 'error' => 'Server error']);
+} catch (Throwable $error) {
+    flashFail($error);
 }

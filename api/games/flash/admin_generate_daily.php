@@ -55,7 +55,8 @@ try {
     $force = (bool) ($input['force'] ?? false);
 
     // Validate date format
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $targetDate)) {
+    $parsedDate = is_string($targetDate) ? DateTimeImmutable::createFromFormat('!Y-m-d', $targetDate) : false;
+    if (!$parsedDate || $parsedDate->format('Y-m-d') !== $targetDate) {
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Invalid date format (use YYYY-MM-DD)']);
         exit;
@@ -76,22 +77,23 @@ try {
 
     // Check if there are attempts for this date (prevent regenerating if played)
     if ($existingChallenge && $force) {
-        $stmt = $db->prepare("SELECT COUNT(*) FROM flash_attempts WHERE challenge_date = ?");
-        $stmt->execute([$targetDate]);
+        $stmt = $db->prepare("SELECT (SELECT COUNT(*) FROM flash_attempts WHERE challenge_date = ?) +
+            (SELECT COUNT(*) FROM flash_ranked_rounds WHERE challenge_date = ?)");
+        $stmt->execute([$targetDate, $targetDate]);
         $attemptCount = (int) $stmt->fetchColumn();
 
         if ($attemptCount > 0) {
             http_response_code(409);
             echo json_encode([
                 'success' => false,
-                'error' => "Cannot regenerate challenge for {$targetDate}: {$attemptCount} attempts already exist"
+                'error' => "Cannot regenerate challenge for {$targetDate} after participants have started"
             ]);
             exit;
         }
     }
 
     // Generate new challenge
-    $newChallenge = $helper->generateDailyChallenge($targetDate);
+    $newChallenge = $helper->generateDailyChallenge($targetDate, $force);
 
     if (!$newChallenge) {
         http_response_code(500);

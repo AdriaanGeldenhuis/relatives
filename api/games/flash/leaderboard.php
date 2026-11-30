@@ -8,38 +8,12 @@ declare(strict_types=1);
  * ============================================
  */
 
-// Start session
-require_once __DIR__ . '/../../../core/session_boot.php';
-
-// Headers
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=120');
-
-// Only GET allowed
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    http_response_code(405);
-    echo json_encode(['success' => false, 'error' => 'Method not allowed']);
-    exit;
-}
-
-// Check authentication
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'error' => 'Not authenticated']);
-    exit;
-}
-
-// Load dependencies
-require_once __DIR__ . '/../../../core/bootstrap.php';
-require_once __DIR__ . '/FlashHelper.php';
+require_once __DIR__ . '/common.php';
 
 try {
+    [$db, $userId, $familyId] = flashRequest('GET');
     $helper = new FlashHelper($db);
     $today = $helper->getTodayDate();
-    $userId = (int) $_SESSION['user_id'];
-    $familyId = (int) ($_SESSION['family_id'] ?? 0);
-
-    $range = $_GET['range'] ?? 'today';
 
     // ========== SOLO LEADERBOARD ==========
     // Today's attempt
@@ -71,7 +45,7 @@ try {
         'personal_best' => $userStats ? [
             'score' => (int) $userStats['personal_best_score'],
             'date' => $userStats['personal_best_date'],
-            'streak' => (int) $userStats['user_streak'],
+            'streak' => $helper->getUserStreak($userId),
             'total_games' => (int) $userStats['total_games'],
             'accuracy' => $userStats['total_games'] > 0
                 ? round(($userStats['total_correct'] / $userStats['total_games']) * 100, 1)
@@ -110,7 +84,7 @@ try {
                 'user_id' => (int) $entry['user_id'],
                 'display_name' => $entry['display_name'],
                 'avatar_color' => $entry['avatar_color'] ?? '#667eea',
-                'initials' => strtoupper(substr($entry['display_name'] ?? '?', 0, 1)),
+                'initials' => mb_strtoupper(mb_substr($entry['display_name'] ?? '?', 0, 1)),
                 'score' => (int) $entry['score'],
                 'verdict' => $entry['verdict'],
                 'answered_in_ms' => (int) $entry['answered_in_ms'],
@@ -157,7 +131,7 @@ try {
             'user_id' => (int) $entry['user_id'],
             'display_name' => $entry['display_name'],
             'avatar_color' => $entry['avatar_color'] ?? '#667eea',
-            'initials' => strtoupper(substr($entry['display_name'] ?? '?', 0, 1)),
+            'initials' => mb_strtoupper(mb_substr($entry['display_name'] ?? '?', 0, 1)),
             'score' => (int) $entry['score'],
             'verdict' => $entry['verdict'],
             'answered_in_ms' => (int) $entry['answered_in_ms'],
@@ -188,10 +162,8 @@ try {
         'global' => $global
     ];
 
-    echo json_encode($response, JSON_THROW_ON_ERROR);
+    flashReply($response);
 
-} catch (Exception $e) {
-    error_log('Flash leaderboard error: ' . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(['success' => false, 'error' => 'Server error']);
+} catch (Throwable $error) {
+    flashFail($error);
 }
