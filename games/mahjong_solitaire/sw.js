@@ -1,51 +1,49 @@
-/* =============================================
-   MAHJONG SOLITAIRE - Service Worker
-   ============================================= */
+const GAME = '/games/mahjong_solitaire/';
+const VERSION = '2.0';
+const CACHE = 'mahjong-porcelain-' + VERSION;
+const OFFLINE = GAME + '?offline=1';
+const SCRIPTS = ['layouts', 'engine', 'audio', 'glyphs', 'renderer', 'game'];
+const ASSETS = new Set([
+    GAME + 'assets/css/game.css?v=' + VERSION,
+    ...SCRIPTS.map(name => GAME + 'assets/js/' + name + '.js?v=' + VERSION),
+    GAME + 'assets/img/porcelain-cover.webp',
+    GAME + 'assets/img/memory-192.png',
+    GAME + 'assets/img/memory-512.png',
+    GAME + 'manifest.json?v=' + VERSION,
+    '/games/snake/assets/fonts/space-grotesk.woff2'
+]);
 
-const CACHE_NAME = 'mahjong-v1';
-const ASSETS = [
-    '/games/mahjong_solitaire/',
-    '/games/mahjong_solitaire/index.php',
-    '/games/mahjong_solitaire/assets/css/game.css',
-    '/games/mahjong_solitaire/assets/js/layouts.js',
-    '/games/mahjong_solitaire/assets/js/audio.js',
-    '/games/mahjong_solitaire/assets/js/renderer.js',
-    '/games/mahjong_solitaire/assets/js/game.js'
-];
-
-// Install
 self.addEventListener('install', event => {
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(ASSETS))
-            .then(() => self.skipWaiting())
-    );
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE);
+        await cache.addAll([...ASSETS, OFFLINE].map(path => new Request(path, {
+            cache: 'reload', credentials: 'same-origin', redirect: 'error'
+        })));
+        await self.skipWaiting();
+    })());
 });
 
-// Activate
 self.addEventListener('activate', event => {
-    event.waitUntil(
-        caches.keys().then(keys => {
-            return Promise.all(
-                keys.filter(key => key !== CACHE_NAME)
-                    .map(key => caches.delete(key))
-            );
-        }).then(() => self.clients.claim())
-    );
+    event.waitUntil((async () => {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter(key => key.startsWith('mahjong-') && key !== CACHE).map(key => caches.delete(key)));
+        await self.clients.claim();
+    })());
 });
 
-// Fetch
 self.addEventListener('fetch', event => {
-    // Network-first for API calls, cache-first for assets
-    if (event.request.url.includes('/api/')) {
-        event.respondWith(
-            fetch(event.request)
-                .catch(() => caches.match(event.request))
-        );
-    } else {
-        event.respondWith(
-            caches.match(event.request)
-                .then(cached => cached || fetch(event.request))
-        );
+    const request = event.request;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+    if (request.mode === 'navigate' && [GAME, GAME + 'index.php'].includes(url.pathname)) {
+        event.respondWith(fetch(request).catch(async () => {
+            const cache = await caches.open(CACHE);
+            return (await cache.match(OFFLINE)) || Response.error();
+        }));
+    } else if (ASSETS.has(url.pathname + url.search)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE);
+            return (await cache.match(request)) || fetch(request);
+        })());
     }
 });
