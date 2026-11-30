@@ -111,7 +111,7 @@ class TrackingService : Service() {
         private const val CHANNEL_ID = "tracking_channel"
         private const val NOTIFICATION_ID = 9001
         internal const val LIVE_JOIN_NOTIFICATION_ID = 9002
-        private const val PAUSED_NOTIFICATION_ID = 9003
+        private const val PAUSED_NOTIFICATION_ID = 9004
 
         private const val GEOFENCE_RADIUS_M = 200f
         private const val GEOFENCE_ID = "idle_geofence"
