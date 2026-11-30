@@ -177,6 +177,15 @@ class SubscriptionManager {
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
+    /** The same three monthly plans, created with the same ids in App Store Connect. */
+    public const APP_STORE_MONTHLY_PRODUCTS = self::GOOGLE_PLAY_MONTHLY_PRODUCTS;
+
+    public function appStoreProducts(): array {
+        $stmt = $this->db->prepare('SELECT code FROM plans WHERE is_active = 1 AND code IN (?, ?, ?)');
+        $stmt->execute(self::APP_STORE_MONTHLY_PRODUCTS);
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
     /**
      * Commit an already verified entitlement. Serialize replays of the same
      * token so two families cannot claim an existing purchase concurrently.
@@ -218,6 +227,14 @@ class SubscriptionManager {
                 // Old purchases can be restored against their existing server association.
                 if ($account === null ? !$existing :
                     !is_string($account) || !hash_equals(GooglePlayVerifier::familyAccountId($familyId), $account)) {
+                    throw new DomainException('Purchase was not made for this family.');
+                }
+            } elseif ($provider === 'apple_app_store') {
+                // StoreKit's appAccountToken, set by the app from details.php. A purchase without
+                // one is accepted only for a subscription this family already holds.
+                $account = $verificationResult['account_token'] ?? null;
+                if ($account === null ? !$existing :
+                    !is_string($account) || !hash_equals(AppleAppStoreVerifier::familyAccountToken($familyId), $account)) {
                     throw new DomainException('Purchase was not made for this family.');
                 }
             }
@@ -272,13 +289,21 @@ class SubscriptionManager {
 
     /** Revoke a Google Play entitlement after a successful store-state check. */
     public function expireGooglePlaySubscription(int $subscriptionId, string $verifiedExpiry): void {
+        $this->expireStoreSubscription($subscriptionId, 'google_play', $verifiedExpiry);
+    }
+
+    /** Revoke a store entitlement (Google Play or App Store) after a successful store-state check. */
+    public function expireStoreSubscription(int $subscriptionId, string $provider, string $verifiedExpiry): void {
+        if (!in_array($provider, ['google_play', 'apple_app_store'], true)) {
+            throw new InvalidArgumentException('Unknown store.');
+        }
         $this->db->beginTransaction();
         try {
             $find = $this->db->prepare("
                 SELECT id, family_id, plan_id, expires_at FROM subscriptions
-                WHERE id = ? AND provider = 'google_play' FOR UPDATE
+                WHERE id = ? AND provider = ? FOR UPDATE
             ");
-            $find->execute([$subscriptionId]);
+            $find->execute([$subscriptionId, $provider]);
             $previous = $find->fetch();
             if (!$previous) {
                 $this->db->commit();
@@ -303,7 +328,7 @@ class SubscriptionManager {
             $family = $this->db->prepare("
                 UPDATE families SET current_plan_id = ?, billing_platform = ?,
                     subscription_status = ?, subscription_expires_at = ?
-                WHERE id = ? AND billing_platform = 'google_play'
+                WHERE id = ? AND billing_platform = ?
                     AND current_plan_id <=> ? AND subscription_expires_at <=> ?
             ");
             $family->execute([
@@ -311,7 +336,7 @@ class SubscriptionManager {
                 $replacement['provider'] ?? 'none',
                 $replacement ? 'active' : 'expired',
                 $replacement['expires_at'] ?? null,
-                $previous['family_id'], $previous['plan_id'], $previous['expires_at'],
+                $previous['family_id'], $provider, $previous['plan_id'], $previous['expires_at'],
             ]);
             $this->db->commit();
         } catch (Throwable $error) {

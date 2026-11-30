@@ -18,6 +18,7 @@ Use the production PHP CLI binary with an absolute site path. Route output to a 
 * * * * * /usr/bin/php /path/to/relatives/cron/weather-notifications.php
 */15 * * * * /usr/bin/php /path/to/relatives/tracking/jobs/recompute_geofence_states.php
 7 * * * * /usr/bin/php /path/to/relatives/cron/reconcile-google-play.php
+17 * * * * /usr/bin/php /path/to/relatives/cron/reconcile-app-store.php
 0 3 * * * /usr/bin/php /path/to/relatives/cron/notification-cleanup.php
 5 3 * * * /usr/bin/php /path/to/relatives/maintenance/cleanup.php
 10 3 * * * /usr/bin/php /path/to/relatives/tracking/jobs/prune_reliability.php
@@ -28,3 +29,12 @@ Use the production PHP CLI binary with an absolute site path. Route output to a 
 Use the single Calendar and Schedule reminder entry. It includes birthdays, anniversaries, and calendar sync. Remove the old duplicate reminder entries during cutover. Remove the retired `tracking/jobs/wake_keepalive.php` cron entry. Sharing devices use Android tracking and its restart worker.
 
 Check `scheduled_job_status` for the push, weather, reminder, geofence, and maintenance jobs. The push job logs the age of the oldest due delivery. Review failed delivery states and distinguish provider acceptance from a device receipt.
+
+## iPhone subscriptions (App Store)
+
+1. Apply `migrations/ios-app-store-v1.sql` with the MySQL or MariaDB client (the deploy does not copy SQL files).
+2. In App Store Connect create an In-App Purchase key (Users and Access → Integrations → In-App Purchase). Store the `.p8` above `public_html`, beside `firebase-service-account.json`, readable by PHP only.
+3. Set in the site environment: `APPLE_BUNDLE_ID=za.co.relatives.app`, `APPLE_ISSUER_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_PATH` (the `.p8` path) and `APPLE_SANDBOX_FAMILY_IDS` (comma-separated family ids that sandbox purchases may activate: the App Review account's family and test families). `APPLE_SHARED_SECRET` is no longer read; remove it.
+4. App Store Connect → the app → App Information → App Store Server Notifications: Production and Sandbox URL `https://www.relatives.co.za/api/subscription/app-store-notifications.php`, Version 2.
+5. Add the `reconcile-app-store.php` line above to the crontab. Once the notification URL is live, add `'app_store_notifications' => ['notification_uuid']` to the required tables in `maintenance/release-check.php`, so a deploy without the migration fails early.
+
