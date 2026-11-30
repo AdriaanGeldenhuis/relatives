@@ -1,211 +1,98 @@
-/* =============================================
-   BLOCKFORGE - API Communication Layer
-   ============================================= */
+const BlockAPI = (() => {
+    const base = '/api/games/blockforge/';
+    let syncing;
 
-var BlockAPI = (function() {
-    'use strict';
-
-    var BASE = '/api/games/blockforge';
-    var isOnline = navigator.onLine;
-
-    // Track online status
-    window.addEventListener('online', function() { isOnline = true; syncAll(); });
-    window.addEventListener('offline', function() { isOnline = false; });
-
-    function request(method, url, data) {
-        return new Promise(function(resolve, reject) {
-            if (!isOnline) {
-                reject(new Error('offline'));
-                return;
-            }
-
-            var xhr = new XMLHttpRequest();
-            xhr.open(method, url, true);
-            xhr.setRequestHeader('Content-Type', 'application/json');
-            xhr.timeout = 10000;
-
-            xhr.onload = function() {
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    try {
-                        resolve(JSON.parse(xhr.responseText));
-                    } catch(e) {
-                        reject(new Error('Parse error'));
-                    }
-                } else if (xhr.status === 401) {
-                    reject(new Error('unauthorized'));
-                } else {
-                    reject(new Error('HTTP ' + xhr.status));
-                }
-            };
-
-            xhr.onerror = function() { reject(new Error('Network error')); };
-            xhr.ontimeout = function() { reject(new Error('Timeout')); };
-
-            if (data) {
-                xhr.send(JSON.stringify(data));
-            } else {
-                xhr.send();
-            }
-        });
-    }
-
-    // Get current user info
-    function getMe() {
-        return request('GET', '/api/me.php');
-    }
-
-    // Get daily challenge seed
-    function getDaily() {
-        var cached = BlockStorage.getCachedDaily();
-        if (cached) return Promise.resolve(cached);
-
-        return request('GET', BASE + '/daily.php').then(function(data) {
-            BlockStorage.cacheDaily(data);
+    async function request(path, payload) {
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(), 6000);
+        try {
+            const response = await fetch(base + path, {
+                method: payload ? 'POST' : 'GET',
+                credentials: 'same-origin',
+                headers: payload ? { 'Content-Type': 'application/json' } : undefined,
+                body: payload ? JSON.stringify(payload) : undefined,
+                signal: timeout.signal
+            });
+            const data = await response.json();
+            if (!response.ok) throw Object.assign(new Error(data.error || 'BlockForge is temporarily unavailable.'), {
+                status: response.status, code: data.code
+            });
             return data;
-        }).catch(function() {
-            // Generate offline seed from date
-            var today = new Date().toISOString().split('T')[0];
-            return {
-                date: today,
-                seed: 'offline_' + today,
-                mode_rules: { time_limit_ms: 120000, pieces_limit: 200 }
-            };
-        });
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
-    // Submit score
-    function submitScore(scoreData) {
-        // Always queue locally first
-        return BlockStorage.queueScore(scoreData).then(function() {
-            if (isOnline) {
-                return request('POST', BASE + '/submit_score.php', {
-                    mode: scoreData.mode,
-                    score: scoreData.score,
-                    lines_cleared: scoreData.lines_cleared,
-                    level_reached: scoreData.level_reached,
-                    duration_ms: scoreData.duration_ms,
-                    seed: scoreData.seed || '',
-                    device_id: BlockStorage.getDeviceId()
-                }).then(function(result) {
-                    return result;
-                }).catch(function() {
-                    return { ok: true, synced: false };
-                });
-            }
-            return { ok: true, synced: false };
-        });
-    }
-
-    // Get leaderboard
-    function getLeaderboard(mode, range) {
-        return request('GET', BASE + '/leaderboard.php?mode=' + mode + '&range=' + (range || 'today'));
-    }
-
-    // Get family board
-    function getFamilyBoard() {
-        var cached = BlockStorage.getCachedFamilyBoard();
-
-        return request('GET', BASE + '/family_board.php').then(function(data) {
-            BlockStorage.cacheFamilyBoard(data);
-            return data;
-        }).catch(function() {
+    async function getDaily() {
+        const cached = BlockStorage.cachedDaily();
+        try {
+            if (navigator.onLine === false) throw new Error('Offline');
+            const daily = await request('daily.php');
+            BlockStorage.cacheDaily(daily);
+            return daily;
+        } catch {
             if (cached) return cached;
-            return {
-                date: new Date().toISOString().split('T')[0],
-                grid: null,
-                members_played: 0,
-                total_members: 0,
-                family_lines: 0,
-                your_turn_used: BlockStorage.isFamilyTurnUsed()
-            };
-        });
+            if (!globalThis.crypto?.subtle) throw new Error('Connect to load the daily puzzle.');
+            const date = BlockStorage.today();
+            const source = new TextEncoder().encode(`blockforge_daily_${date}_v1`);
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', source));
+            const seed = Array.from(digest.slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
+            return { date, seed, played: false, mode_rules: { time_limit_ms: 120000, pieces_limit: 200 } };
+        }
     }
 
-    // Submit family turn
-    function submitFamilyTurn(turnData) {
-        return BlockStorage.queueFamilyMove(turnData).then(function() {
-            BlockStorage.markFamilyTurnUsed();
-            if (isOnline) {
-                return request('POST', BASE + '/family_board.php', {
-                    date: turnData.date || new Date().toISOString().split('T')[0],
-                    device_id: BlockStorage.getDeviceId(),
-                    actions: turnData.actions,
-                    result: {
-                        lines_cleared: turnData.lines_cleared,
-                        score_delta: turnData.score_delta
-                    }
-                }).catch(function() {
-                    return { ok: true, synced: false };
-                });
+    async function getFamilyBoard() {
+        try {
+            if (navigator.onLine === false) throw new Error('Offline');
+            const board = await request('family_board.php');
+            BlockStorage.cacheFamily(board);
+            return board;
+        } catch (error) {
+            const cached = BlockStorage.cachedFamily();
+            if (cached && (!error.status || error.status >= 500)) return { ...cached, cached: true };
+            throw new Error(error.status && error.status < 500 ? error.message : 'Connect to load your family’s board.');
+        }
+    }
+
+    async function sendQueue() {
+        const receipts = new Map();
+        for (const [key, { type, payload }] of BlockStorage.queue()) {
+            try {
+                const response = await request(type === 'family' ? 'family_board.php' : 'submit_score.php', payload);
+                BlockStorage.remove(key);
+                if (type === 'family') BlockStorage.familyError('');
+                receipts.set(key, response);
+            } catch (error) {
+                if (!error.status || error.status >= 500 || error.status === 401 || error.code === 'account_changed') break;
+                BlockStorage.remove(key);
+                if (type === 'family') BlockStorage.familyError(error.message);
+                receipts.set(key, { error: error.message, code: error.code });
             }
-            return { ok: true, synced: false };
-        });
+        }
+        return receipts;
     }
 
-    // Sync all pending data
     function syncAll() {
-        if (!isOnline) return Promise.resolve();
-
-        return BlockStorage.getUnsyncedScores().then(function(scores) {
-            var promises = scores.map(function(s) {
-                return request('POST', BASE + '/submit_score.php', {
-                    mode: s.mode,
-                    score: s.score,
-                    lines_cleared: s.lines_cleared,
-                    level_reached: s.level_reached,
-                    duration_ms: s.duration_ms,
-                    seed: s.seed || '',
-                    device_id: s.device_id
-                }).then(function() {
-                    return s.id;
-                }).catch(function() {
-                    return null;
-                });
-            });
-            return Promise.all(promises);
-        }).then(function(results) {
-            var synced = results.filter(function(id) { return id !== null; });
-            if (synced.length > 0) {
-                return BlockStorage.markScoresSynced(synced);
-            }
-        }).then(function() {
-            return BlockStorage.getUnsyncedMoves();
-        }).then(function(moves) {
-            var promises = moves.map(function(m) {
-                return request('POST', BASE + '/family_board.php', {
-                    date: m.date,
-                    device_id: m.device_id,
-                    actions: m.actions,
-                    result: m.result
-                }).then(function() {
-                    return m.id;
-                }).catch(function() {
-                    return null;
-                });
-            });
-            return Promise.all(promises);
-        }).then(function(results) {
-            var synced = results.filter(function(id) { return id !== null; });
-            if (synced.length > 0) {
-                return BlockStorage.markMovesSynced(synced);
-            }
-        }).catch(function() {
-            // Sync failed silently
-        });
+        if (!BlockStorage.canSync() || navigator.onLine === false) return Promise.resolve(new Map());
+        if (!syncing) {
+            const lock = navigator.locks ? navigator.locks.request('blockforge-uploads', sendQueue) : sendQueue();
+            syncing = lock.catch(() => new Map()).finally(() => { syncing = null; });
+        }
+        return syncing;
     }
 
-    function getOnlineStatus() {
-        return isOnline;
+    async function submit(type, payload) {
+        const entry = BlockStorage.enqueue(type, payload);
+        if (syncing) {
+            const receipt = (await syncing).get(entry.key);
+            if (receipt) return receipt;
+        }
+        return (await syncAll()).get(entry.key) || { key: entry.key, queued: BlockStorage.hasQueued(entry.key), stored: entry.stored };
     }
 
-    return {
-        getMe: getMe,
-        getDaily: getDaily,
-        submitScore: submitScore,
-        getLeaderboard: getLeaderboard,
-        getFamilyBoard: getFamilyBoard,
-        submitFamilyTurn: submitFamilyTurn,
-        syncAll: syncAll,
-        getOnlineStatus: getOnlineStatus
-    };
+    function leaderboard(mode, range) {
+        return request('leaderboard.php?' + new URLSearchParams({ mode, range }));
+    }
+
+    return { getDaily, getFamilyBoard, leaderboard, submit, syncAll };
 })();

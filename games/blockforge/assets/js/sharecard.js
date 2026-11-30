@@ -13,14 +13,14 @@ var BlockShareCard = (function() {
 
         // Background gradient
         var bgGrad = ctx.createLinearGradient(0, 0, w, h);
-        bgGrad.addColorStop(0, '#0a0a2a');
-        bgGrad.addColorStop(0.5, '#0f0f3a');
-        bgGrad.addColorStop(1, '#0a0a1a');
+        bgGrad.addColorStop(0, '#171e2a');
+        bgGrad.addColorStop(0.5, '#231b21');
+        bgGrad.addColorStop(1, '#0e121a');
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
         // Decorative grid lines
-        ctx.strokeStyle = 'rgba(0, 245, 255, 0.05)';
+        ctx.strokeStyle = 'rgba(255, 165, 89, 0.05)';
         ctx.lineWidth = 1;
         for (var i = 0; i < w; i += 30) {
             ctx.beginPath();
@@ -36,7 +36,7 @@ var BlockShareCard = (function() {
         }
 
         // Decorative blocks
-        var colors = ['#00f5ff', '#ff00ff', '#b44aff', '#00ff88', '#ffee00', '#4a6aff', '#ff6600'];
+        var colors = ['#ffc184', '#ff9b58', '#ffc991', '#ffdf9f', '#ffee00', '#4a6aff', '#ff6600'];
         for (var b = 0; b < 15; b++) {
             var bx = (b * 97 + 20) % (w - 40);
             var by = (b * 137 + 50) % (h - 40);
@@ -53,38 +53,38 @@ var BlockShareCard = (function() {
         ctx.shadowBlur = 0;
 
         // Title
-        ctx.font = 'bold 42px Orbitron, monospace';
+        ctx.font = 'bold 42px "Space Grotesk", monospace';
         ctx.textAlign = 'center';
 
         var titleGrad = ctx.createLinearGradient(w / 2 - 100, 80, w / 2 + 100, 80);
-        titleGrad.addColorStop(0, '#00f5ff');
-        titleGrad.addColorStop(0.5, '#ff00ff');
-        titleGrad.addColorStop(1, '#b44aff');
+        titleGrad.addColorStop(0, '#ffc184');
+        titleGrad.addColorStop(0.5, '#ff9b58');
+        titleGrad.addColorStop(1, '#ffc991');
         ctx.fillStyle = titleGrad;
-        ctx.shadowColor = 'rgba(0, 245, 255, 0.5)';
+        ctx.shadowColor = 'rgba(255, 165, 89, 0.5)';
         ctx.shadowBlur = 15;
         ctx.fillText('BLOCKFORGE', w / 2, 90);
         ctx.shadowBlur = 0;
 
         // Mode label
-        ctx.font = '600 16px Inter, sans-serif';
+        ctx.font = '600 16px "Space Grotesk", sans-serif';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
         var modeText = result.mode === 'daily' ? 'DAILY CHALLENGE' :
                        result.mode === 'family' ? 'FAMILY BOARD' : 'SOLO ENDLESS';
         ctx.fillText(modeText, w / 2, 125);
 
         // Score (big)
-        ctx.font = 'bold 72px Orbitron, monospace';
+        ctx.font = 'bold 72px "Space Grotesk", monospace';
         var scoreGrad = ctx.createLinearGradient(w / 2 - 120, 220, w / 2 + 120, 220);
-        scoreGrad.addColorStop(0, '#00f5ff');
-        scoreGrad.addColorStop(1, '#00ff88');
+        scoreGrad.addColorStop(0, '#ffc184');
+        scoreGrad.addColorStop(1, '#ffdf9f');
         ctx.fillStyle = scoreGrad;
-        ctx.shadowColor = 'rgba(0, 245, 255, 0.4)';
+        ctx.shadowColor = 'rgba(255, 165, 89, 0.4)';
         ctx.shadowBlur = 20;
         ctx.fillText(formatNumber(result.score), w / 2, 230);
         ctx.shadowBlur = 0;
 
-        ctx.font = '600 14px Inter, sans-serif';
+        ctx.font = '600 14px "Space Grotesk", sans-serif';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
         ctx.fillText('FINAL SCORE', w / 2, 260);
 
@@ -103,20 +103,20 @@ var BlockShareCard = (function() {
         var stats = [
             ['Lines Cleared', result.lines],
             ['Level Reached', result.level],
-            ['Max Combo', result.maxCombo + 'x'],
+            ['Max Combo', (result.lines ? result.maxCombo + 1 : 0) + 'x'],
             ['Duration', formatDuration(result.duration)]
         ];
 
         ctx.textAlign = 'left';
         stats.forEach(function(stat, idx) {
             var sy = cardY + 45 + idx * 42;
-            ctx.font = '600 16px Inter, sans-serif';
+            ctx.font = '600 16px "Space Grotesk", sans-serif';
             ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
             ctx.fillText(stat[0], 90, sy);
 
             ctx.textAlign = 'right';
-            ctx.font = 'bold 20px Orbitron, monospace';
-            ctx.fillStyle = '#00f5ff';
+            ctx.font = 'bold 20px "Space Grotesk", monospace';
+            ctx.fillStyle = '#ffc184';
             ctx.fillText(stat[1].toString(), w - 90, sy);
             ctx.textAlign = 'left';
         });
@@ -126,8 +126,8 @@ var BlockShareCard = (function() {
         if (badges.length > 0) {
             var badgeY = cardY + cardH + 40;
             ctx.textAlign = 'center';
-            ctx.font = '600 12px Inter, sans-serif';
-            ctx.fillStyle = 'rgba(255, 238, 0, 0.8)';
+            ctx.font = '600 12px "Space Grotesk", sans-serif';
+            ctx.fillStyle = 'rgba(255, 206, 148, 0.8)';
 
             var badgeText = badges.slice(0, 4).join('  |  ');
             ctx.fillText(badgeText, w / 2, badgeY);
@@ -135,13 +135,13 @@ var BlockShareCard = (function() {
 
         // Date
         ctx.textAlign = 'center';
-        ctx.font = '500 13px Inter, sans-serif';
+        ctx.font = '500 13px "Space Grotesk", sans-serif';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
         var dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         ctx.fillText(dateStr, w / 2, h - 60);
 
         // Footer
-        ctx.font = '600 12px Inter, sans-serif';
+        ctx.font = '600 12px "Space Grotesk", sans-serif';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
         ctx.fillText('Can you beat my score?', w / 2, h - 30);
 

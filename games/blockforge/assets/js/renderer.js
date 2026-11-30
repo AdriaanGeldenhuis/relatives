@@ -1,515 +1,300 @@
-/* =============================================
-   BLOCKFORGE - Canvas 2D Renderer with Neon Glow
-   ============================================= */
-
-var BlockRenderer = (function() {
-    'use strict';
-
-    var canvas, ctx;
-    var nextCanvas, nextCtx;
-    var cellSize = 28;
-    var boardCols = 10;
-    var boardRows = 20;
-    var offsetX = 0, offsetY = 0;
-    var animTime = 0;
-    var theme = 'neon-dark';
-    var lineClearRows = [];
-    var lineClearAnim = 0;
-    var squashPieces = [];
-    var dropTrails = [];
-
-    // Theme colors
-    var themes = {
-        'neon-dark': {
-            bg: '#0a0a1a',
-            gridLine: 'rgba(255, 255, 255, 0.03)',
-            gridDot: 'rgba(255, 255, 255, 0.06)',
-            border: 'rgba(0, 245, 255, 0.15)',
-            ghostAlpha: 0.2
-        },
-        'neon-light': {
-            bg: '#e8e8f0',
-            gridLine: 'rgba(0, 0, 0, 0.05)',
-            gridDot: 'rgba(0, 0, 0, 0.08)',
-            border: 'rgba(0, 100, 200, 0.2)',
-            ghostAlpha: 0.15
-        },
-        'synthwave': {
-            bg: '#1a0533',
-            gridLine: 'rgba(255, 100, 200, 0.04)',
-            gridDot: 'rgba(255, 100, 200, 0.08)',
-            border: 'rgba(255, 100, 200, 0.2)',
-            ghostAlpha: 0.2
-        }
+const BlockRenderer = (() => {
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const surfaces = new Map();
+    const tiles = new Map();
+    const backgrounds = {
+        'neon-dark': ['#202b39', '#0c1019', '#92afd51d'],
+        'neon-light': ['#d4dce1', '#a9b3bf', '#2c3a5e18'],
+        synthwave: ['#302145', '#170e29', '#c9a6ff24']
     };
+    let game, family, previews, view;
+    let lastState, familyGrid;
+    let theme = 'neon-dark';
+    let flashes = [];
+    let trails = [];
+    let previewKey = '';
 
-    function init(canvasId) {
-        canvas = document.getElementById(canvasId);
-        ctx = canvas.getContext('2d');
-
-        nextCanvas = document.getElementById('next-canvas-1');
-        nextCtx = nextCanvas.getContext('2d');
-
-        resize();
-        return { canvas: canvas, ctx: ctx };
+    function init() {
+        game = document.getElementById('game-canvas');
+        family = document.getElementById('family-canvas');
+        previews = [1, 2, 3].map(index => document.getElementById('next-canvas-' + index));
+        const observer = new ResizeObserver(entries => {
+            for (const { target } of entries) surfaces.delete(target);
+            tiles.clear();
+            rebuild();
+        });
+        for (const canvas of [game, family, ...previews]) observer.observe(canvas);
     }
 
-    function resize() {
-        var wrapper = canvas.parentElement;
-        var maxWidth = wrapper.clientWidth;
-        var maxHeight = wrapper.clientHeight || (window.innerHeight * 0.55);
-
-        // Calculate cell size to fit
-        var csFromWidth = Math.floor(maxWidth / boardCols);
-        var csFromHeight = Math.floor(maxHeight / boardRows);
-        cellSize = Math.min(csFromWidth, csFromHeight, 32);
-        cellSize = Math.max(cellSize, 16);
-
-        canvas.width = boardCols * cellSize;
-        canvas.height = boardRows * cellSize;
-
-        offsetX = 0;
-        offsetY = 0;
-
-        // Size next canvas
-        var previewCell = Math.floor(cellSize * 0.7);
-        nextCanvas.width = previewCell * 4 + 8;
-        nextCanvas.height = previewCell * 4 + 8;
+    function rebuild() {
+        view = prepare(game);
+        previewKey = '';
+        if (lastState && view) render(lastState);
+        if (familyGrid) renderFamily(familyGrid);
     }
 
-    function setTheme(t) {
-        theme = t;
+    function setTheme(value) {
+        theme = backgrounds[value] ? value : 'neon-dark';
+        rebuild();
     }
 
-    function getTheme() {
-        return themes[theme] || themes['neon-dark'];
+    function prepare(canvas) {
+        if (surfaces.has(canvas)) return surfaces.get(canvas);
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (!width || !height) return null;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const size = Math.min(width / BlockEngine.COLS, height / BlockEngine.ROWS);
+        const surface = { ctx, width, height, dpr, size, x: (width - size * BlockEngine.COLS) / 2, y: (height - size * BlockEngine.ROWS) / 2 };
+        surfaces.set(canvas, surface);
+        return surface;
     }
 
-    function getCellSize() {
-        return cellSize;
+    function mix(hex, tint, opacity) {
+        const value = parseInt(hex.slice(1), 16);
+        const target = tint === 'white' ? 255 : 0;
+        const channel = offset => Math.round(((value >> offset) & 255) * (1 - opacity) + target * opacity);
+        return `rgb(${channel(16)},${channel(8)},${channel(0)})`;
     }
 
-    function getOffset() {
-        return { x: offsetX, y: offsetY };
+    function polygon(ctx, fill, points) {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.moveTo(...points[0]);
+        for (const point of points.slice(1)) ctx.lineTo(...point);
+        ctx.closePath();
+        ctx.fill();
     }
 
-    function getCanvasSize() {
-        return { width: canvas.width, height: canvas.height };
+    function tile(size, color, dpr) {
+        const key = `${size}:${color}:${dpr}`;
+        if (tiles.has(key)) return tiles.get(key);
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = Math.ceil(size * dpr);
+        const ctx = sprite.getContext('2d');
+        ctx.scale(sprite.width / size, sprite.height / size);
+        const gap = Math.max(.55, size * .037);
+        const near = gap;
+        const far = size - gap;
+        const bevel = size * .18;
+        const inner = size * .085;
+        const faceRight = far - bevel;
+        const faceTop = near + bevel;
+        const faceBottom = far - inner;
+        const faceLeft = near + inner;
+
+        polygon(ctx, mix(color, 'black', .45), [[near, faceTop], [near + bevel, near], [far - inner, near],
+            [far, near + inner], [far, far - bevel], [faceRight, far], [near + inner, far], [near, far - inner]]);
+        const top = ctx.createLinearGradient(0, near, size, faceTop);
+        top.addColorStop(0, mix(color, 'white', .58));
+        top.addColorStop(1, mix(color, 'white', .23));
+        polygon(ctx, top, [[near, faceTop], [near + bevel, near], [far - inner, near], [far, near + inner], [faceRight, faceTop]]);
+        polygon(ctx, mix(color, 'black', .41), [[faceRight, faceTop], [far, near + inner], [far, far - bevel], [faceRight, far]]);
+        const face = ctx.createLinearGradient(faceLeft, faceTop, faceRight, faceBottom);
+        face.addColorStop(0, mix(color, 'white', .12));
+        face.addColorStop(.48, color);
+        face.addColorStop(1, mix(color, 'black', .25));
+        polygon(ctx, face, [[near, faceTop], [faceRight, faceTop], [faceRight, far], [faceLeft, far], [near, faceBottom]]);
+        ctx.strokeStyle = mix(color, 'white', .68);
+        ctx.lineWidth = Math.max(.6, size * .035);
+        ctx.beginPath();
+        ctx.moveTo(faceLeft, faceTop + ctx.lineWidth * .3);
+        ctx.lineTo(faceRight, faceTop + ctx.lineWidth * .3);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff24';
+        ctx.fillRect(faceLeft + inner * .55, faceTop + inner * 1.2, inner * .86, Math.max(1, size * .046));
+        if (tiles.size > 92) tiles.clear();
+        tiles.set(key, sprite);
+        return sprite;
     }
 
-    // Draw a single block cell with neon glow
-    function drawCell(cx, x, y, cs, color, glowColor, shadowColor, alpha) {
-        var px = x * cs;
-        var py = y * cs;
-        var a = alpha || 1;
-
-        cx.globalAlpha = a;
-
-        // Outer glow
-        cx.shadowColor = glowColor || color;
-        cx.shadowBlur = cs * 0.4;
-
-        // Main block with gradient
-        var grad = cx.createLinearGradient(px, py, px + cs, py + cs);
-        grad.addColorStop(0, lightenColor(color, 30));
-        grad.addColorStop(0.5, color);
-        grad.addColorStop(1, darkenColor(color, 30));
-
-        cx.fillStyle = grad;
-        cx.beginPath();
-        cx.roundRect(px + 1, py + 1, cs - 2, cs - 2, cs * 0.15);
-        cx.fill();
-
-        cx.shadowBlur = 0;
-
-        // Inner shine (top-left highlight)
-        cx.globalAlpha = a * 0.4;
-        var shineGrad = cx.createLinearGradient(px, py, px + cs * 0.6, py + cs * 0.6);
-        shineGrad.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
-        shineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        cx.fillStyle = shineGrad;
-        cx.beginPath();
-        cx.roundRect(px + 2, py + 2, cs - 4, cs - 4, cs * 0.12);
-        cx.fill();
-
-        // Edge glow (neon border)
-        cx.globalAlpha = a * 0.7;
-        cx.strokeStyle = glowColor || color;
-        cx.lineWidth = 1.5;
-        cx.shadowColor = glowColor || color;
-        cx.shadowBlur = cs * 0.25;
-        cx.beginPath();
-        cx.roundRect(px + 1.5, py + 1.5, cs - 3, cs - 3, cs * 0.15);
-        cx.stroke();
-
-        cx.shadowBlur = 0;
-        cx.globalAlpha = 1;
+    function colorFor(cell) {
+        if (typeof cell === 'string' && BlockPieces.PIECE_NAMES.includes(cell)) return BlockPieces.getColor(cell);
+        if (cell?.color && /^#[a-f0-9]{6}$/i.test(cell.color)) return cell.color;
+        return '#9ba6ba';
     }
 
-    // Draw ghost piece
-    function drawGhostCell(cx, x, y, cs, color) {
-        var px = x * cs;
-        var py = y * cs;
-        var t = getTheme();
-
-        cx.globalAlpha = t.ghostAlpha;
-        cx.strokeStyle = color;
-        cx.lineWidth = 1.5;
-        cx.setLineDash([3, 3]);
-        cx.beginPath();
-        cx.roundRect(px + 2, py + 2, cs - 4, cs - 4, cs * 0.12);
-        cx.stroke();
-        cx.setLineDash([]);
-        cx.globalAlpha = 1;
-    }
-
-    // Render the board grid
-    function renderGrid() {
-        var t = getTheme();
-
-        // Background
-        ctx.fillStyle = t.bg;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Grid dots at intersections
-        ctx.fillStyle = t.gridDot;
-        for (var r = 0; r <= boardRows; r++) {
-            for (var c = 0; c <= boardCols; c++) {
-                ctx.beginPath();
-                ctx.arc(c * cellSize, r * cellSize, 1, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-
-        // Subtle grid lines
-        ctx.strokeStyle = t.gridLine;
-        ctx.lineWidth = 0.5;
-        for (var r2 = 0; r2 <= boardRows; r2++) {
-            ctx.beginPath();
-            ctx.moveTo(0, r2 * cellSize);
-            ctx.lineTo(canvas.width, r2 * cellSize);
-            ctx.stroke();
-        }
-        for (var c2 = 0; c2 <= boardCols; c2++) {
-            ctx.beginPath();
-            ctx.moveTo(c2 * cellSize, 0);
-            ctx.lineTo(c2 * cellSize, canvas.height);
-            ctx.stroke();
-        }
-    }
-
-    // Render placed blocks on board
-    function renderBoard(grid) {
-        for (var r = 0; r < boardRows; r++) {
-            for (var c = 0; c < boardCols; c++) {
-                var cell = grid[r] && grid[r][c];
-                if (cell) {
-                    var inClear = lineClearRows.indexOf(r) !== -1;
-                    if (inClear) {
-                        var flash = Math.sin(lineClearAnim * Math.PI * 4) * 0.5 + 0.5;
-                        drawCell(ctx, c, r, cellSize, '#ffffff', '#ffffff', '#ffffff', flash);
-                    } else {
-                        drawCell(ctx, c, r, cellSize, cell.color, cell.glowColor, cell.shadowColor, 1);
-                    }
-                }
-            }
-        }
-    }
-
-    // Render active piece
-    function renderPiece(piece, ghost) {
-        if (!piece) return;
-        var shape = BlockPieces.getShape(piece.name, piece.rotation);
-        var color = BlockPieces.getColor(piece.name);
-        var glowColor = BlockPieces.getGlowColor(piece.name);
-        var shadowColor = BlockPieces.getShadowColor(piece.name);
-
-        // Draw ghost first
-        if (ghost && ghost.y !== piece.y) {
-            for (var gr = 0; gr < shape.length; gr++) {
-                for (var gc = 0; gc < shape[gr].length; gc++) {
-                    if (shape[gr][gc]) {
-                        var gx = ghost.x + gc;
-                        var gy = ghost.y + gr;
-                        if (gy >= 0) {
-                            drawGhostCell(ctx, gx, gy, cellSize, color);
-                        }
-                    }
-                }
-            }
-        }
-
-        // Draw piece
-        for (var r = 0; r < shape.length; r++) {
-            for (var c = 0; c < shape[r].length; c++) {
-                if (shape[r][c]) {
-                    var px = piece.x + c;
-                    var py = piece.y + r;
-                    if (py >= 0) {
-                        // Check for squash animation
-                        var squash = getSquash(px, py);
-                        if (squash) {
-                            ctx.save();
-                            var cx2 = px * cellSize + cellSize / 2;
-                            var cy2 = py * cellSize + cellSize / 2;
-                            ctx.translate(cx2, cy2);
-                            ctx.scale(1 + squash.sx, 1 + squash.sy);
-                            ctx.translate(-cx2, -cy2);
-                            drawCell(ctx, px, py, cellSize, color, glowColor, shadowColor, 1);
-                            ctx.restore();
-                        } else {
-                            drawCell(ctx, px, py, cellSize, color, glowColor, shadowColor, 1);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Render next piece in side panel (only 1)
-    function renderNext(pieceNames) {
-        var previewCell = Math.floor(cellSize * 0.7);
-        nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
-
-        if (!pieceNames || !pieceNames[0]) return;
-        var name = pieceNames[0];
-        var shape = BlockPieces.getShape(name, 0);
-        var color = BlockPieces.getColor(name);
-        var glowColor = BlockPieces.getGlowColor(name);
-        var shadowColor = BlockPieces.getShadowColor(name);
-
-        var ox = Math.floor((nextCanvas.width - shape[0].length * previewCell) / 2);
-        var oy = Math.floor((nextCanvas.height - shape.length * previewCell) / 2);
-
-        nextCtx.save();
-        nextCtx.translate(ox, oy);
-        for (var r = 0; r < shape.length; r++) {
-            for (var c = 0; c < shape[r].length; c++) {
-                if (shape[r][c]) {
-                    drawCell(nextCtx, c, r, previewCell, color, glowColor, shadowColor, 0.9);
-                }
-            }
-        }
-        nextCtx.restore();
-    }
-
-    // Line clear animation
-    function startLineClear(rows) {
-        lineClearRows = rows.slice();
-        lineClearAnim = 0;
-    }
-
-    function updateLineClear(dt) {
-        if (lineClearRows.length === 0) return false;
-        lineClearAnim += dt * 3;
-        if (lineClearAnim >= 1) {
-            lineClearRows = [];
-            lineClearAnim = 0;
-            return true; // animation done
-        }
-        return false;
-    }
-
-    // Squash effect on drop
-    function addSquash(x, y) {
-        squashPieces.push({ x: x, y: y, t: 0 });
-    }
-
-    function getSquash(x, y) {
-        for (var i = 0; i < squashPieces.length; i++) {
-            if (squashPieces[i].x === x && squashPieces[i].y === y) {
-                var t = squashPieces[i].t;
-                var sy = -0.3 * Math.sin(t * Math.PI);
-                var sx = 0.15 * Math.sin(t * Math.PI);
-                return { sx: sx, sy: sy };
-            }
-        }
-        return null;
-    }
-
-    function updateSquash(dt) {
-        for (var i = squashPieces.length - 1; i >= 0; i--) {
-            squashPieces[i].t += dt * 4;
-            if (squashPieces[i].t >= 1) {
-                squashPieces.splice(i, 1);
-            }
-        }
-    }
-
-    // Drop trail effect
-    function addDropTrail(x, fromY, toY, color) {
-        dropTrails.push({ x: x, fromY: fromY, toY: toY, color: color, t: 0 });
-    }
-
-    function updateDropTrails(dt) {
-        for (var i = dropTrails.length - 1; i >= 0; i--) {
-            dropTrails[i].t += dt * 5;
-            if (dropTrails[i].t >= 1) {
-                dropTrails.splice(i, 1);
-            }
-        }
-    }
-
-    function renderDropTrails() {
-        for (var i = 0; i < dropTrails.length; i++) {
-            var trail = dropTrails[i];
-            var alpha = 1 - trail.t;
-            var px = trail.x * cellSize + cellSize / 2;
-            var fromPy = trail.fromY * cellSize;
-            var toPy = trail.toY * cellSize + cellSize;
-
-            ctx.globalAlpha = alpha * 0.3;
-            var grad = ctx.createLinearGradient(px, fromPy, px, toPy);
-            grad.addColorStop(0, 'transparent');
-            grad.addColorStop(0.5, trail.color);
-            grad.addColorStop(1, 'transparent');
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = cellSize * 0.3;
-            ctx.beginPath();
-            ctx.moveTo(px, fromPy);
-            ctx.lineTo(px, toPy);
-            ctx.stroke();
+    function drawBlock(surface, col, row, color, ghost = false) {
+        const { ctx, size, x, y, dpr } = surface;
+        const px = x + col * size;
+        const py = y + row * size;
+        if (ghost) {
+            const inset = size * .14;
+            ctx.globalAlpha = .28;
+            ctx.fillStyle = color;
+            ctx.fillRect(px + inset, py + inset, size - inset * 2, size - inset * 2);
+            ctx.globalAlpha = .66;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(1, size * .05);
+            ctx.strokeRect(px + inset, py + inset, size - inset * 2, size - inset * 2);
             ctx.globalAlpha = 1;
-        }
-    }
-
-    // Full frame render
-    function render(state) {
-        var dt = 1 / 60;
-        animTime += dt;
-
-        // Update animations
-        updateSquash(dt);
-        updateDropTrails(dt);
-        var clearDone = updateLineClear(dt);
-
-        // Clear and draw
-        renderGrid();
-        renderDropTrails();
-        renderBoard(state.grid);
-        if (state.showGhost) {
-            renderPiece(state.currentPiece, state.ghostPiece);
         } else {
-            renderPiece(state.currentPiece, null);
+            ctx.drawImage(tile(size, color, dpr), px, py, size, size);
         }
-
-        // Particles on top
-        BlockParticles.update(dt);
-        BlockParticles.render(ctx);
-
-        // Next piece panel
-        renderNext(state.nextPieces || []);
-
-        return clearDone;
     }
 
-    // Render family board (static view)
-    function renderFamilyBoard(familyCanvas, grid, cols, rows) {
-        var fCtx = familyCanvas.getContext('2d');
-        var fCell = Math.floor(Math.min(familyCanvas.width / cols, familyCanvas.height / rows));
-        familyCanvas.width = cols * fCell;
-        familyCanvas.height = rows * fCell;
-
-        var t = getTheme();
-        fCtx.fillStyle = t.bg;
-        fCtx.fillRect(0, 0, familyCanvas.width, familyCanvas.height);
-
-        // Grid
-        fCtx.strokeStyle = t.gridLine;
-        fCtx.lineWidth = 0.5;
-        for (var r = 0; r <= rows; r++) {
-            fCtx.beginPath();
-            fCtx.moveTo(0, r * fCell);
-            fCtx.lineTo(familyCanvas.width, r * fCell);
-            fCtx.stroke();
+    function floor(surface) {
+        const { ctx, width, height, size, x, y } = surface;
+        const [light, dark, lines] = backgrounds[theme];
+        const gradient = ctx.createLinearGradient(0, 0, width, height);
+        gradient.addColorStop(0, light);
+        gradient.addColorStop(1, dark);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = lines;
+        ctx.lineWidth = .8;
+        ctx.beginPath();
+        for (let col = 1; col < BlockEngine.COLS; col++) {
+            const left = x + col * size;
+            ctx.moveTo(left, 0);
+            ctx.lineTo(left, height);
         }
-        for (var c = 0; c <= cols; c++) {
-            fCtx.beginPath();
-            fCtx.moveTo(c * fCell, 0);
-            fCtx.lineTo(c * fCell, familyCanvas.height);
-            fCtx.stroke();
+        for (let row = 1; row < BlockEngine.ROWS; row++) {
+            const top = y + row * size;
+            ctx.moveTo(0, top);
+            ctx.lineTo(width, top);
         }
+        ctx.stroke();
+        const rim = ctx.createLinearGradient(0, 0, width, 0);
+        rim.addColorStop(0, '#0008');
+        rim.addColorStop(.08, 'transparent');
+        rim.addColorStop(.92, 'transparent');
+        rim.addColorStop(1, '#0009');
+        ctx.fillStyle = rim;
+        ctx.fillRect(0, 0, width, height);
+    }
 
-        // Blocks
-        if (grid) {
-            for (var r2 = 0; r2 < rows; r2++) {
-                for (var c2 = 0; c2 < cols; c2++) {
-                    var cell = grid[r2] && grid[r2][c2];
-                    if (cell) {
-                        drawCell(fCtx, c2, r2, fCell, cell.color || '#00f5ff', cell.glowColor || 'rgba(0,245,255,0.6)', null, 0.85);
-                    }
-                }
+    function drawStack(surface, grid) {
+        for (let row = 0; row < grid.length; row++) {
+            for (let col = 0; col < grid[row].length; col++) {
+                if (grid[row][col]) drawBlock(surface, col, row, colorFor(grid[row][col]));
             }
         }
     }
 
-    // Helper color functions
-    function lightenColor(hex, percent) {
-        var num = parseInt(hex.replace('#', ''), 16);
-        var r = Math.min(255, (num >> 16) + percent);
-        var g = Math.min(255, ((num >> 8) & 0x00FF) + percent);
-        var b = Math.min(255, (num & 0x0000FF) + percent);
-        return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-    }
-
-    function darkenColor(hex, percent) {
-        var num = parseInt(hex.replace('#', ''), 16);
-        var r = Math.max(0, (num >> 16) - percent);
-        var g = Math.max(0, ((num >> 8) & 0x00FF) - percent);
-        var b = Math.max(0, (num & 0x0000FF) - percent);
-        return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-    }
-
-    // Menu background animation
-    function renderMenuBg(menuCanvas) {
-        var mCtx = menuCanvas.getContext('2d');
-        menuCanvas.width = menuCanvas.parentElement.clientWidth;
-        menuCanvas.height = menuCanvas.parentElement.clientHeight;
-
-        var w = menuCanvas.width;
-        var h = menuCanvas.height;
-        var t = animTime * 0.5;
-
-        // Dark gradient bg
-        var bgGrad = mCtx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.8);
-        bgGrad.addColorStop(0, '#0f0f2a');
-        bgGrad.addColorStop(1, '#0a0a1a');
-        mCtx.fillStyle = bgGrad;
-        mCtx.fillRect(0, 0, w, h);
-
-        // Floating blocks
-        var colors = ['#00f5ff', '#ff00ff', '#b44aff', '#00ff88', '#ffee00', '#4a6aff', '#ff6600'];
-        for (var i = 0; i < 12; i++) {
-            var bx = (w * 0.1 + (i * 97) % w) + Math.sin(t + i * 1.3) * 20;
-            var by = (h * 0.1 + (i * 137) % h) + Math.cos(t + i * 0.9) * 15;
-            var bs = 12 + (i * 7) % 20;
-            var alpha = 0.08 + Math.sin(t * 0.7 + i) * 0.04;
-
-            mCtx.globalAlpha = alpha;
-            mCtx.fillStyle = colors[i % colors.length];
-            mCtx.shadowColor = colors[i % colors.length];
-            mCtx.shadowBlur = bs;
-            mCtx.beginPath();
-            mCtx.roundRect(bx, by, bs, bs, 4);
-            mCtx.fill();
+    function drawPiece(surface, piece, ghost) {
+        const shape = BlockPieces.getShape(piece.name, piece.rotation);
+        const color = BlockPieces.getColor(piece.name);
+        for (let row = 0; row < shape.length; row++) {
+            for (let col = 0; col < shape[row].length; col++) {
+                if (shape[row][col] && piece.y + row >= 0) drawBlock(surface, piece.x + col, piece.y + row, color, ghost);
+            }
         }
-
-        mCtx.globalAlpha = 1;
-        mCtx.shadowBlur = 0;
     }
 
-    return {
-        init: init,
-        resize: resize,
-        setTheme: setTheme,
-        getCellSize: getCellSize,
-        getOffset: getOffset,
-        getCanvasSize: getCanvasSize,
-        render: render,
-        renderMenuBg: renderMenuBg,
-        renderFamilyBoard: renderFamilyBoard,
-        startLineClear: startLineClear,
-        addSquash: addSquash,
-        addDropTrail: addDropTrail
-    };
+    function renderPreviews(names) {
+        const key = names.join('');
+        if (key === previewKey) return;
+        previewKey = key;
+        previews.forEach((canvas, index) => {
+            const base = prepare(canvas);
+            const name = names[index];
+            const item = canvas.parentElement;
+            item.hidden = !name;
+            if (!name) return;
+            item.setAttribute('aria-label', `Piece ${index + 1}: ${name}`);
+            const surface = base || prepare(canvas);
+            if (!surface) return;
+            const shape = BlockPieces.getShape(name, 0);
+            const filledRows = shape.map((row, r) => row.some(Boolean) ? r : -1).filter(r => r !== -1);
+            const columns = shape[0].map((_, c) => shape.some(row => row[c]) ? c : -1).filter(c => c !== -1);
+            const rows = filledRows.at(-1) - filledRows[0] + 1;
+            const cols = columns.at(-1) - columns[0] + 1;
+            const size = Math.min(surface.width / 5.1, surface.height / 3.15);
+            surface.ctx.clearRect(0, 0, surface.width, surface.height);
+            drawPiece({ ...surface, size, x: (surface.width - size * cols) / 2 - columns[0] * size,
+                y: (surface.height - size * rows) / 2 - filledRows[0] * size }, { name, y: 0, x: 0, rotation: 0 }, false);
+        });
+    }
+
+    function render(state) {
+        lastState = state;
+        view = prepare(game);
+        if (!view) return;
+        floor(view);
+        drawStack(view, state.grid);
+        drawEffects(view);
+        if (state.ghostPiece && state.showGhost && state.ghostPiece.y !== state.currentPiece?.y) drawPiece(view, state.ghostPiece, true);
+        if (state.currentPiece) drawPiece(view, state.currentPiece, false);
+        BlockParticles.render(view.ctx);
+        renderPreviews(state.nextPieces);
+    }
+
+    function renderFamily(grid) {
+        familyGrid = grid;
+        const surface = prepare(family);
+        if (!surface) return;
+        floor(surface);
+        drawStack(surface, grid);
+    }
+
+    function drawEffects(surface) {
+        const { ctx, x, y, size } = surface;
+        for (const trail of trails) {
+            const start = Math.max(0, trail.from) * size + y;
+            const end = (trail.to + 1) * size + y;
+            ctx.globalAlpha = trail.life * .56;
+            const gradient = ctx.createLinearGradient(0, start, 0, end);
+            gradient.addColorStop(0, 'transparent');
+            gradient.addColorStop(1, trail.color);
+            ctx.fillStyle = gradient;
+            ctx.fillRect(x + (trail.col + .24) * size, start, size * .52, end - start);
+        }
+        for (const beam of flashes) {
+            ctx.globalAlpha = beam.life * .86;
+            const top = y + (beam.row + .5) * size;
+            const spread = size * (.12 + (1 - beam.life) * .62);
+            const gradient = ctx.createLinearGradient(0, top - spread, 0, top + spread);
+            gradient.addColorStop(0, 'transparent');
+            gradient.addColorStop(.5, '#fff0cc');
+            gradient.addColorStop(1, 'transparent');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(x, top - spread, BlockEngine.COLS * size, spread * 2);
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function advanceEffects(dt) {
+        trails = trails.filter(trail => (trail.life -= dt * 5) > 0);
+        flashes = flashes.filter(beam => (beam.life -= dt * 3.2) > 0);
+        BlockParticles.update(dt);
+    }
+
+    function clearLines(rows, count) {
+        if (!view || reducedMotion.matches) return;
+        const { size, x, y } = view;
+        for (const row of rows) {
+            flashes.push({ row, life: 1 });
+            BlockParticles.lineClearBurst(row, BlockEngine.COLS, size, x, y, count === 4 ? '#fff2ad' : '#ffad6b');
+        }
+    }
+
+    function impact(piece, from, distance) {
+        if (!view || reducedMotion.matches || distance <= 0) return;
+        const { size, x, y } = view;
+        const shape = BlockPieces.getShape(piece.name, piece.rotation);
+        const color = BlockPieces.getColor(piece.name);
+        for (let c = 0; c < shape[0].length; c++) {
+            const row = shape.findLastIndex(line => line[c]);
+            if (row < 0 || piece.y + row < 4) continue;
+            const col = piece.x + c;
+            const to = piece.y + row - 4;
+            trails.push({ col, from: from + row - 4, to, color, life: 1 });
+            BlockParticles.hardDropTrail(x + (col + .5) * size, y + (to + .8) * size, color);
+        }
+    }
+
+    function reset() {
+        lastState = null;
+        trails = [];
+        flashes = [];
+        previewKey = '';
+        BlockParticles.clear();
+    }
+
+    return { init, setTheme, render, renderFamily, advanceEffects, clearLines, impact, reset };
 })();

@@ -5,94 +5,8 @@
 var BlockPieces = (function() {
     'use strict';
 
-    // Tetromino shapes (standard 7 pieces)
-    // Each rotation is a 2D array
-    var SHAPES = {
-        I: {
-            rotations: [
-                [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
-                [[0,0,1,0],[0,0,1,0],[0,0,1,0],[0,0,1,0]],
-                [[0,0,0,0],[0,0,0,0],[1,1,1,1],[0,0,0,0]],
-                [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]]
-            ],
-            color: '#00f5ff',
-            glowColor: 'rgba(0, 245, 255, 0.6)',
-            shadowColor: 'rgba(0, 245, 255, 0.2)',
-            name: 'I'
-        },
-        O: {
-            rotations: [
-                [[1,1],[1,1]],
-                [[1,1],[1,1]],
-                [[1,1],[1,1]],
-                [[1,1],[1,1]]
-            ],
-            color: '#ffee00',
-            glowColor: 'rgba(255, 238, 0, 0.6)',
-            shadowColor: 'rgba(255, 238, 0, 0.2)',
-            name: 'O'
-        },
-        T: {
-            rotations: [
-                [[0,1,0],[1,1,1],[0,0,0]],
-                [[0,1,0],[0,1,1],[0,1,0]],
-                [[0,0,0],[1,1,1],[0,1,0]],
-                [[0,1,0],[1,1,0],[0,1,0]]
-            ],
-            color: '#b44aff',
-            glowColor: 'rgba(180, 74, 255, 0.6)',
-            shadowColor: 'rgba(180, 74, 255, 0.2)',
-            name: 'T'
-        },
-        S: {
-            rotations: [
-                [[0,1,1],[1,1,0],[0,0,0]],
-                [[0,1,0],[0,1,1],[0,0,1]],
-                [[0,0,0],[0,1,1],[1,1,0]],
-                [[1,0,0],[1,1,0],[0,1,0]]
-            ],
-            color: '#00ff88',
-            glowColor: 'rgba(0, 255, 136, 0.6)',
-            shadowColor: 'rgba(0, 255, 136, 0.2)',
-            name: 'S'
-        },
-        Z: {
-            rotations: [
-                [[1,1,0],[0,1,1],[0,0,0]],
-                [[0,0,1],[0,1,1],[0,1,0]],
-                [[0,0,0],[1,1,0],[0,1,1]],
-                [[0,1,0],[1,1,0],[1,0,0]]
-            ],
-            color: '#ff3366',
-            glowColor: 'rgba(255, 51, 102, 0.6)',
-            shadowColor: 'rgba(255, 51, 102, 0.2)',
-            name: 'Z'
-        },
-        J: {
-            rotations: [
-                [[1,0,0],[1,1,1],[0,0,0]],
-                [[0,1,1],[0,1,0],[0,1,0]],
-                [[0,0,0],[1,1,1],[0,0,1]],
-                [[0,1,0],[0,1,0],[1,1,0]]
-            ],
-            color: '#4a6aff',
-            glowColor: 'rgba(74, 106, 255, 0.6)',
-            shadowColor: 'rgba(74, 106, 255, 0.2)',
-            name: 'J'
-        },
-        L: {
-            rotations: [
-                [[0,0,1],[1,1,1],[0,0,0]],
-                [[0,1,0],[0,1,0],[0,1,1]],
-                [[0,0,0],[1,1,1],[1,0,0]],
-                [[1,1,0],[0,1,0],[0,1,0]]
-            ],
-            color: '#ff6600',
-            glowColor: 'rgba(255, 102, 0, 0.6)',
-            shadowColor: 'rgba(255, 102, 0, 0.2)',
-            name: 'L'
-        }
-    };
+    const SHAPES = JSON.parse(document.getElementById('forge-shapes').textContent);
+    const COLORS = { I: '#55d9ee', O: '#ffd46c', T: '#bd91fc', S: '#83e592', Z: '#ff797e', J: '#7499fc', L: '#ff9b57' };
 
     // Wall kick data (SRS)
     var WALL_KICKS = {
@@ -163,21 +77,11 @@ var BlockPieces = (function() {
 
     // Create a piece instance
     function createPiece(name) {
-        var def = SHAPES[name];
-        return {
-            name: name,
-            rotation: 0,
-            x: 0,
-            y: 0,
-            shape: def.rotations[0],
-            color: def.color,
-            glowColor: def.glowColor,
-            shadowColor: def.shadowColor
-        };
+        return { name, rotation: 0, x: 0, y: 0 };
     }
 
     function getShape(name, rotation) {
-        return SHAPES[name].rotations[rotation % 4];
+        return SHAPES[name][rotation % 4];
     }
 
     function getKicks(name, fromRot, toRot) {
@@ -186,15 +90,7 @@ var BlockPieces = (function() {
     }
 
     function getColor(name) {
-        return SHAPES[name].color;
-    }
-
-    function getGlowColor(name) {
-        return SHAPES[name].glowColor;
-    }
-
-    function getShadowColor(name) {
-        return SHAPES[name].shadowColor;
+        return COLORS[name];
     }
 
     function hashSeed(str) {
@@ -216,8 +112,6 @@ var BlockPieces = (function() {
         getShape: getShape,
         getKicks: getKicks,
         getColor: getColor,
-        getGlowColor: getGlowColor,
-        getShadowColor: getShadowColor,
         hashSeed: hashSeed
     };
 })();

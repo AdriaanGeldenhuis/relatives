@@ -29,8 +29,8 @@ var BlockEngine = (function() {
     var lockDelay = 500;
     var lockMoves = 0;
     var maxLockMoves = 15;
-    var startTime = 0;
     var elapsedMs = 0;
+    var endReason = 'top';
     var piecesPlaced = 0;
     var seed = null;
     var rng = null;
@@ -38,7 +38,6 @@ var BlockEngine = (function() {
     // Daily mode limits
     var dailyTimeLimit = 120000; // 2 minutes
     var dailyPiecesLimit = 200;
-    var dailyTimer = 0;
 
     // Family mode limits
     var familyPiecesLimit = 3;
@@ -93,7 +92,9 @@ var BlockEngine = (function() {
         lockMoves = 0;
         piecesPlaced = 0;
         elapsedMs = 0;
-        dailyTimer = dailyTimeLimit;
+        endReason = 'top';
+        dailyTimeLimit = options.dailyRules?.time_limit_ms || 120000;
+        dailyPiecesLimit = options.dailyRules?.pieces_limit || 200;
         familyPiecesUsed = 0;
         familyActions = [];
         currentPiece = null;
@@ -101,12 +102,6 @@ var BlockEngine = (function() {
 
         rng = BlockPieces.createRNG(BlockPieces.hashSeed(seed));
         bag = BlockPieces.createBag(rng);
-
-        if (options.dailyRules) {
-            if (options.dailyRules.time_limit_ms) dailyTimeLimit = options.dailyRules.time_limit_ms;
-            if (options.dailyRules.pieces_limit) dailyPiecesLimit = options.dailyRules.pieces_limit;
-            dailyTimer = dailyTimeLimit;
-        }
 
         if (options.grid) {
             // Family mode: load existing grid
@@ -122,7 +117,6 @@ var BlockEngine = (function() {
         running = true;
         paused = false;
         gameOver = false;
-        startTime = Date.now();
         spawnPiece();
     }
 
@@ -141,13 +135,11 @@ var BlockEngine = (function() {
 
         // Center piece
         currentPiece.x = Math.floor((COLS - shape[0].length) / 2);
-        currentPiece.y = HIDDEN_ROWS - shape.length;
+        currentPiece.y = HIDDEN_ROWS - shape.findIndex(row => row.some(Boolean));
 
         // Check if spawn position is blocked = game over
         if (checkCollision(currentPiece.x, currentPiece.y, currentPiece.rotation)) {
-            gameOver = true;
-            running = false;
-            if (onGameOver) onGameOver(getResult());
+            endGame();
             return;
         }
 
@@ -166,7 +158,7 @@ var BlockEngine = (function() {
                 if (shape[r][c]) {
                     var nx = x + c;
                     var ny = y + r;
-                    if (nx < 0 || nx >= COLS || ny >= ROWS + HIDDEN_ROWS) return true;
+                    if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS + HIDDEN_ROWS) return true;
                     if (ny >= 0 && grid[ny][nx]) return true;
                 }
             }
@@ -261,9 +253,6 @@ var BlockEngine = (function() {
     function lockPiece() {
         if (!currentPiece) return;
         var shape = BlockPieces.getShape(currentPiece.name, currentPiece.rotation);
-        var color = BlockPieces.getColor(currentPiece.name);
-        var glowColor = BlockPieces.getGlowColor(currentPiece.name);
-        var shadowColor = BlockPieces.getShadowColor(currentPiece.name);
 
         for (var r = 0; r < shape.length; r++) {
             for (var c = 0; c < shape[r].length; c++) {
@@ -271,7 +260,7 @@ var BlockEngine = (function() {
                     var gx = currentPiece.x + c;
                     var gy = currentPiece.y + r;
                     if (gy >= 0 && gy < ROWS + HIDDEN_ROWS && gx >= 0 && gx < COLS) {
-                        grid[gy][gx] = { color: color, glowColor: glowColor, shadowColor: shadowColor };
+                        grid[gy][gx] = currentPiece.name;
                     }
                 }
             }
@@ -300,19 +289,17 @@ var BlockEngine = (function() {
             combo = -1;
         }
 
-        // Check game end conditions
-        if (mode === 'daily' && piecesPlaced >= dailyPiecesLimit) {
-            endGame();
-            return;
-        }
-        if (mode === 'family' && familyPiecesUsed >= familyPiecesLimit) {
-            endGame();
-            return;
-        }
-
-        // Next piece
         currentPiece = null;
         ghostPiece = null;
+        if (grid.slice(0, HIDDEN_ROWS).some(row => row.some(Boolean))) {
+            endGame();
+            return;
+        }
+        if ((mode === 'daily' && piecesPlaced >= dailyPiecesLimit) ||
+            (mode === 'family' && familyPiecesUsed >= familyPiecesLimit)) {
+            endGame('pieces');
+            return;
+        }
         spawnPiece();
     }
 
@@ -360,66 +347,53 @@ var BlockEngine = (function() {
         if (onLineClear) onLineClear(rows, count, combo, earnedScore);
         if (combo > 0 && onCombo) onCombo(combo, earnedScore);
 
-        // Remove lines from grid
-        for (var i = rows.length - 1; i >= 0; i--) {
-            grid.splice(rows[i], 1);
-            grid.unshift(new Array(COLS).fill(null));
-        }
+        const cleared = new Set(rows);
+        grid = rows.map(() => new Array(COLS).fill(null)).concat(grid.filter((row, index) => !cleared.has(index)));
     }
 
-    function endGame() {
+    function endGame(reason = 'top') {
+        if (!running) return;
+        endReason = reason;
         gameOver = true;
         running = false;
-        elapsedMs = Date.now() - startTime;
+        paused = false;
+        currentPiece = null;
+        ghostPiece = null;
         if (onGameOver) onGameOver(getResult());
+    }
+
+    function stop() {
+        running = false;
+        paused = false;
+    }
+
+    function timeLeft() {
+        const limit = mode === 'family' ? familyTimeLimit : dailyTimeLimit;
+        return Math.max(0, limit - elapsedMs);
     }
 
     function update(dt) {
         if (!running || paused || gameOver || !currentPiece) return;
-
-        elapsedMs = Date.now() - startTime;
-
-        // Daily timer
-        if (mode === 'daily') {
-            dailyTimer -= dt * 1000;
-            if (dailyTimer <= 0) {
-                dailyTimer = 0;
-                endGame();
-                return;
-            }
+        elapsedMs += dt * 1000;
+        if (mode !== 'solo' && timeLeft() <= 0) {
+            elapsedMs = mode === 'family' ? familyTimeLimit : dailyTimeLimit;
+            endGame('time');
+            return;
         }
 
-        // Family timer
-        if (mode === 'family') {
-            var familyElapsed = Date.now() - startTime;
-            if (familyElapsed >= familyTimeLimit) {
-                endGame();
-                return;
-            }
-        }
-
-        // Gravity drop
-        dropTimer += dt * 1000;
-        var interval = getDropInterval();
+        const step = Math.min(dt * 1000, 80);
+        dropTimer += step;
+        const interval = getDropInterval();
         if (dropTimer >= interval) {
-            dropTimer = 0;
-            if (!checkCollision(currentPiece.x, currentPiece.y + 1, currentPiece.rotation)) {
-                currentPiece.y++;
-            } else {
-                // Start lock delay
-                lockTimer += interval;
-                if (lockTimer >= lockDelay || lockMoves >= maxLockMoves) {
-                    lockPiece();
-                }
-            }
+            dropTimer %= interval;
+            if (!checkCollision(currentPiece.x, currentPiece.y + 1, currentPiece.rotation)) currentPiece.y++;
         }
-
-        // Lock delay while on ground
-        if (currentPiece && checkCollision(currentPiece.x, currentPiece.y + 1, currentPiece.rotation)) {
-            lockTimer += dt * 1000;
-            if (lockTimer >= lockDelay || lockMoves >= maxLockMoves) {
-                lockPiece();
-            }
+        if (checkCollision(currentPiece.x, currentPiece.y + 1, currentPiece.rotation)) {
+            lockTimer += step;
+            if (lockTimer >= lockDelay) lockPiece();
+        } else {
+            lockTimer = 0;
+            lockMoves = 0;
         }
     }
 
@@ -438,17 +412,16 @@ var BlockEngine = (function() {
                 y: ghostPiece.y - HIDDEN_ROWS,
                 rotation: ghostPiece.rotation
             } : null,
-            nextPieces: bag ? bag.peek(1) : [],
+            nextPieces: running && bag ? bag.peek(mode === 'family' ? Math.max(0, familyPiecesLimit - familyPiecesUsed - 1) : 3) : [],
             score: score,
             level: level,
             lines: lines,
             combo: Math.max(0, combo),
-            showGhost: false,
             running: running,
             paused: paused,
             gameOver: gameOver,
             mode: mode,
-            dailyTimer: dailyTimer,
+            remainingMs: timeLeft(),
             familyPiecesUsed: familyPiecesUsed,
             familyPiecesLimit: familyPiecesLimit,
             elapsedMs: elapsedMs
@@ -462,7 +435,8 @@ var BlockEngine = (function() {
             lines: lines,
             level: level,
             maxCombo: maxCombo,
-            duration: elapsedMs || (Date.now() - startTime),
+            duration: Math.round(elapsedMs),
+            reason: endReason,
             piecesPlaced: piecesPlaced,
             seed: seed,
             familyActions: mode === 'family' ? familyActions : null,
@@ -482,6 +456,8 @@ var BlockEngine = (function() {
     return {
         init: init,
         start: start,
+        stop: stop,
+        finish: () => endGame('ended'),
         pause: pause,
         resume: resume,
         update: update,

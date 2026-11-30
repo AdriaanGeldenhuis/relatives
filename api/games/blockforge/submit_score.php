@@ -1,139 +1,78 @@
 <?php
-/**
- * BlockForge API: Submit Score
- * POST /api/games/blockforge/submit_score.php
- */
-
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../../core/session_boot.php';
+require_once __DIR__ . '/common.php';
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: private, no-store, max-age=0');
-header('CDN-Cache-Control: no-store');
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['error' => 'Method not allowed']);
-    exit;
-}
-
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['error' => 'Not authenticated']);
-    exit;
-}
-
-require_once __DIR__ . '/../../../core/bootstrap.php';
-
-$userId = (int) $_SESSION['user_id'];
-$familyId = isset($_SESSION['family_id']) ? (int) $_SESSION['family_id'] : null;
-
-// Parse input
-$input = json_decode(file_get_contents('php://input'), true);
-if (!$input) {
-    http_response_code(400);
-    echo json_encode(['error' => 'Invalid JSON body']);
-    exit;
-}
-
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') forgeReply(['error' => 'Method not allowed.'], 405);
+$input = forgeInput($userId);
 $mode = $input['mode'] ?? '';
-$score = (int) ($input['score'] ?? 0);
-$linesCleared = (int) ($input['lines_cleared'] ?? 0);
-$levelReached = (int) ($input['level_reached'] ?? 0);
-$durationMs = (int) ($input['duration_ms'] ?? 0);
+$score = $input['score'] ?? null;
+$lines = $input['lines_cleared'] ?? null;
+$level = $input['level_reached'] ?? null;
+$duration = $input['duration_ms'] ?? null;
 $seed = $input['seed'] ?? '';
-$deviceId = $input['device_id'] ?? '';
-
-// Validate mode
-$validModes = ['solo', 'daily', 'family'];
-if (!in_array($mode, $validModes)) {
-    http_response_code(400);
-    echo json_encode(['error' => 'Invalid mode']);
-    exit;
+$device = $input['device_id'] ?? '';
+$submission = $input['submission_id'] ?? null;
+$date = $input['date'] ?? null;
+if (!in_array($mode, ['solo', 'daily', 'family'], true) || !is_int($score) || $score < 0 || $score > 50000000
+    || !is_int($lines) || $lines < 0 || $lines > 100000 || !is_int($level) || $level < 1 || $level > 10001
+    || !is_int($duration) || $duration < 0 || $duration > 86400000 || !is_string($seed) || strlen($seed) > 32
+    || !is_string($device) || strlen($device) > 64 || ($submission !== null &&
+        (!is_string($submission) || !preg_match('/^[a-z0-9_-]{1,64}$/iD', $submission)))) {
+    forgeReply(['error' => 'This score could not be recorded.'], 400);
 }
-
-// Basic anti-cheat: validate score thresholds
-if ($durationMs > 0 && $score > 0) {
-    // Max theoretical score per second ~500 (quad + combo at high level)
-    $maxScorePerSec = 500;
-    $durationSec = $durationMs / 1000;
-    $maxPossible = $durationSec * $maxScorePerSec;
-    if ($score > $maxPossible && $durationSec < 5) {
-        http_response_code(400);
-        echo json_encode(['error' => 'Score validation failed']);
-        exit;
-    }
-}
-
-// Validate lines vs max possible
-if ($linesCleared > 0 && $durationMs > 0) {
-    // Max lines per second ~4
-    $maxLinesPerSec = 4;
-    $maxLines = ($durationMs / 1000) * $maxLinesPerSec;
-    if ($linesCleared > $maxLines + 10) {
-        http_response_code(400);
-        echo json_encode(['error' => 'Lines validation failed']);
-        exit;
-    }
-}
+$created = gmdate('Y-m-d H:i:s');
 
 try {
-    // Insert score
-    $stmt = $db->prepare("
-        INSERT INTO blockforge_scores
-        (user_id, family_id, mode, score, lines_cleared, level_reached, duration_ms, seed, device_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
-    ");
-    $stmt->execute([
-        $userId,
-        $familyId,
-        $mode,
-        $score,
-        $linesCleared,
-        $levelReached,
-        $durationMs,
-        $seed,
-        $deviceId
-    ]);
-
-    // Calculate ranks
-    $ranks = [];
-
-    // Solo rank (user's rank among all for this mode today)
-    $stmt = $db->prepare("
-        SELECT COUNT(*) + 1 as rank FROM blockforge_scores
-        WHERE mode = ? AND DATE(created_at) = CURDATE() AND score > ?
-    ");
-    $stmt->execute([$mode, $score]);
-    $ranks['solo'] = (int) $stmt->fetchColumn();
-
-    // Family rank
-    if ($familyId) {
-        $stmt = $db->prepare("
-            SELECT COUNT(*) + 1 as rank FROM blockforge_scores
-            WHERE mode = ? AND family_id = ? AND DATE(created_at) = CURDATE() AND score > ?
-        ");
-        $stmt->execute([$mode, $familyId, $score]);
-        $ranks['family'] = (int) $stmt->fetchColumn();
+    if ($mode === 'daily' && $date !== null) {
+        $parsed = is_string($date) ? DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC')) : false;
+        if (!$parsed || $parsed->format('Y-m-d') !== $date || $date > gmdate('Y-m-d') || forgeDaySeed($db, $date) !== $seed) {
+            forgeReply(['error' => 'This run does not match the daily puzzle.'], 422);
+        }
+        $created = $date . ' ' . gmdate('H:i:s');
     }
 
-    // Global rank
-    $stmt = $db->prepare("
-        SELECT COUNT(*) + 1 as rank FROM blockforge_scores
-        WHERE mode = ? AND score > ?
-    ");
-    $stmt->execute([$mode, $score]);
-    $ranks['global'] = (int) $stmt->fetchColumn();
+    // Encode the retry key in the existing device reference so older score rows still work.
+    $uploadDevice = $submission ? substr($device, 0, 22) . ':' . substr(hash('sha256', $submission), 0, 40) : $device;
+    $db->beginTransaction();
+    $lock = $db->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+    $lock->execute([$userId]);
+    $lock->closeCursor();
+    $existing = false;
+    if ($submission) {
+        $stmt = $db->prepare('SELECT 1 FROM blockforge_scores WHERE user_id = ? AND device_id = ? AND mode = ? LIMIT 1');
+        $stmt->execute([$userId, $uploadDevice, $mode]);
+        $existing = (bool) $stmt->fetchColumn();
+    }
+    if (!$existing && $submission && str_starts_with($submission, 'legacy_')) {
+        $stmt = $db->prepare('SELECT 1 FROM blockforge_scores WHERE user_id = ? AND mode = ? AND device_id = ? AND seed = ?
+            AND score = ? AND lines_cleared = ? AND level_reached = ? AND duration_ms = ? LIMIT 1');
+        $stmt->execute([$userId, $mode, $device, $seed, $score, $lines, $level, $duration]);
+        $existing = (bool) $stmt->fetchColumn();
+    }
+    if (!$existing && $mode === 'daily' && $date !== null) {
+        $stmt = $db->prepare("SELECT 1 FROM blockforge_scores WHERE user_id = ? AND mode = 'daily' AND seed = ? LIMIT 1");
+        $stmt->execute([$userId, $seed]);
+        if ($stmt->fetchColumn()) {
+            $db->rollBack();
+            forgeReply(['error' => 'Today’s challenge is already recorded for your account.', 'code' => 'daily_played'], 409);
+        }
+    }
+    if (!$existing) {
+        $stmt = $db->prepare('INSERT INTO blockforge_scores (user_id, family_id, mode, score, lines_cleared, level_reached, duration_ms, seed, device_id, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)');
+        $stmt->execute([$userId, $familyId, $mode, $score, $lines, $level, $duration, $seed, $uploadDevice, $created]);
+    }
+    $db->commit();
 
-    echo json_encode([
-        'ok' => true,
-        'synced' => true,
-        'ranks' => $ranks
-    ]);
-
-} catch (Exception $e) {
-    error_log('BlockForge submit_score error: ' . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(['error' => 'Server error']);
+    $stmt = $db->prepare("SELECT COUNT(DISTINCT user_id) + 1 FROM blockforge_scores
+        WHERE mode = ? AND user_id <> ? AND score > ? AND created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)");
+    $boardDay = substr($created, 0, 10);
+    $stmt->execute([$mode, $userId, $score, $boardDay, $boardDay]);
+    $rank = (int) $stmt->fetchColumn();
+    forgeReply(['ok' => true, 'synced' => true, 'ranks' => ['solo' => $rank]]);
+} catch (Throwable $error) {
+    if ($db->inTransaction()) $db->rollBack();
+    error_log('BlockForge score: ' . $error->getMessage());
+    forgeReply(['error' => 'Score sync is temporarily unavailable.'], 500);
 }

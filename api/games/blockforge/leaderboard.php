@@ -6,27 +6,9 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../../core/session_boot.php';
+require_once __DIR__ . '/common.php';
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=120');
-
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    http_response_code(405);
-    echo json_encode(['error' => 'Method not allowed']);
-    exit;
-}
-
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['error' => 'Not authenticated']);
-    exit;
-}
-
-require_once __DIR__ . '/../../../core/bootstrap.php';
-
-$userId = (int) $_SESSION['user_id'];
-$familyId = isset($_SESSION['family_id']) ? (int) $_SESSION['family_id'] : null;
+if ($_SERVER['REQUEST_METHOD'] !== 'GET') forgeReply(['error' => 'Method not allowed.'], 405);
 
 $mode = $_GET['mode'] ?? 'solo';
 $range = $_GET['range'] ?? 'today';
@@ -34,8 +16,8 @@ $range = $_GET['range'] ?? 'today';
 $validModes = ['solo', 'daily', 'family'];
 $validRanges = ['today', 'week', 'all'];
 
-if (!in_array($mode, $validModes)) $mode = 'solo';
-if (!in_array($range, $validRanges)) $range = 'today';
+if (!in_array($mode, $validModes, true)) $mode = 'solo';
+if (!in_array($range, $validRanges, true)) $range = 'today';
 
 // Build date filter
 $dateFilter = '';
@@ -43,10 +25,10 @@ $params = [$mode];
 
 switch ($range) {
     case 'today':
-        $dateFilter = 'AND DATE(s.created_at) = CURDATE()';
+        $dateFilter = 'AND s.created_at >= UTC_DATE() AND s.created_at < DATE_ADD(UTC_DATE(), INTERVAL 1 DAY)';
         break;
     case 'week':
-        $dateFilter = 'AND s.created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)';
+        $dateFilter = 'AND s.created_at >= DATE_SUB(UTC_DATE(), INTERVAL 6 DAY)';
         break;
     case 'all':
         $dateFilter = '';
@@ -56,7 +38,7 @@ switch ($range) {
 try {
     $entries = [];
 
-    if ($mode === 'family' && $familyId) {
+    if ($mode === 'family') {
         // Family leaderboard: top scores from family members
         $sql = "
             SELECT u.full_name as display_name, MAX(s.score) as score,
