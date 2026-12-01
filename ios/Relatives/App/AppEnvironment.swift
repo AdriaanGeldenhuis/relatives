@@ -5,10 +5,13 @@ import Foundation
 enum AppEnvironment {
     static let site = URL(string: "https://www.relatives.co.za")!
     static let home = URL(string: "https://www.relatives.co.za/home/")!
+    /// Saved for play without a network by the game's own service worker.
+    static let rumblejack = URL(string: "https://www.relatives.co.za/games/rumblejack/")!
     static let trustedHosts: Set<String> = ["www.relatives.co.za", "relatives.co.za"]
 
     // Page paths the app treats specially.
     static let homePaths: Set<String> = ["/", "/home", "/home/", "/home/index.php"]
+    static let rumblejackPaths: Set<String> = ["/games/rumblejack", "/games/rumblejack/", "/games/rumblejack/index.php"]
     static let weatherLocationPaths: Set<String> = homePaths
         .subtracting(["/"])
         .union(["/weather", "/weather/", "/weather/index.php"])

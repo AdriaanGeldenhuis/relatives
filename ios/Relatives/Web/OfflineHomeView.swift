@@ -1,9 +1,12 @@
 import UIKit
 
 /// Shown instead of the web view when a page cannot load for lack of a network.
-/// Port of the Android `offline_home` layout: date, title, clock, message and Try again.
+/// Port of the Android `offline_home` layout: date, title, clock, message, Try again and
+/// Play Rumblejack.
 final class OfflineHomeView: UIView {
     var onRetry: (() -> Void)?
+    /// Opens Rumblejack, which plays without a network once the game has saved itself.
+    var onPlayOffline: (() -> Void)?
 
     private let gradient = CAGradientLayer()
     private let dateLabel = UILabel()
@@ -11,7 +14,9 @@ final class OfflineHomeView: UIView {
     private let clockLabel = UILabel()
     private let messageLabel = UILabel()
     private let retryButton = UIButton(type: .system)
+    private let playButton = UIButton(type: .system)
     private var clockTimer: Timer?
+    private(set) var showsNotSavedHint = false
 
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -41,7 +46,7 @@ final class OfflineHomeView: UIView {
         titleLabel.text = String(localized: "Relatives Home")
         titleLabel.accessibilityTraits = .header
         clockLabel.accessibilityTraits = .updatesFrequently
-        messageLabel.text = String(localized: "You’re offline. Reconnect to see family activity and open apps.")
+        showNotSavedHint(false)
 
         var button = UIButton.Configuration.filled()
         button.title = String(localized: "Try again")
@@ -52,7 +57,20 @@ final class OfflineHomeView: UIView {
         retryButton.configuration = button
         retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
 
-        let stack = UIStackView(arrangedSubviews: [dateLabel, titleLabel, clockLabel, messageLabel, retryButton])
+        // Secondary to Try again: a light wash and outline instead of the lime fill.
+        var play = UIButton.Configuration.plain()
+        play.title = String(localized: "Play Rumblejack")
+        play.baseForegroundColor = UIColor(rgb: 0xFFFDF2)
+        play.background.backgroundColor = UIColor(rgb: 0xFFFDF2).withAlphaComponent(0.12)
+        play.background.strokeColor = UIColor(rgb: 0xFFFDF2).withAlphaComponent(0.45)
+        play.background.strokeWidth = 1
+        play.cornerStyle = .capsule
+        play.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 24, bottom: 12, trailing: 24)
+        playButton.configuration = play
+        playButton.addAction(UIAction { [weak self] _ in self?.onPlayOffline?() }, for: .primaryActionTriggered)
+
+        let stack = UIStackView(arrangedSubviews: [dateLabel, titleLabel, clockLabel, messageLabel, retryButton,
+                                                   playButton])
         stack.axis = .vertical
         stack.alignment = .leading
         stack.spacing = 8
@@ -90,6 +108,18 @@ final class OfflineHomeView: UIView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
     }
+
+    /// Swaps the offline message for how to save Rumblejack, after the game could not open
+    /// without a network (Android `offline_rumblejack_not_saved`).
+    func showNotSavedHint(_ show: Bool) {
+        showsNotSavedHint = show
+        messageLabel.text = show
+            ? String(localized: "Open Rumblejack once while online to save it on this phone.")
+            : String(localized: "You’re offline. Reconnect to see family activity and open apps.")
+    }
+
+    /// Where VoiceOver starts when the screen appears: the save hint when it shows, else the top.
+    var voiceOverStart: Any { showsNotSavedHint ? messageLabel : self }
 
     override func layoutSubviews() {
         super.layoutSubviews()

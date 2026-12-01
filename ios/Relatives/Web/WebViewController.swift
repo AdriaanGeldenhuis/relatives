@@ -83,6 +83,9 @@ final class WebViewController: UIViewController {
         offlineView.translatesAutoresizingMaskIntoConstraints = false
         offlineView.isHidden = true
         offlineView.onRetry = { [weak self] in self?.retryAfterOffline() }
+        // Not `loadHome()`, which stays here without a network: the game's service worker answers
+        // from its saved copy, and a failure comes back here with the save hint.
+        offlineView.onPlayOffline = { [weak self] in self?.load(AppEnvironment.rumblejack) }
         view.addSubview(offlineView)
 
         // The page sits between the status bar and the home indicator. The colour behind both
@@ -239,14 +242,17 @@ final class WebViewController: UIViewController {
 
     // MARK: Offline screen
 
-    private func showOffline(retrying url: URL) {
+    /// - Parameter rumblejackNotSaved: Rumblejack could not open without a network; the screen
+    ///   says how to save it instead of the offline message.
+    private func showOffline(retrying url: URL, rumblejackNotSaved: Bool = false) {
         failedURL = url
+        offlineView.showNotSavedHint(rumblejackNotSaved)
         setKeepScreenOn(false)
         offlineView.isHidden = false
         webView.isHidden = true
         setNeedsStatusBarAppearanceUpdate()
         // VoiceOver moves to the offline screen instead of staying on the hidden page.
-        UIAccessibility.post(notification: .screenChanged, argument: offlineView)
+        UIAccessibility.post(notification: .screenChanged, argument: offlineView.voiceOverStart)
     }
 
     private func hideOffline() {
@@ -265,8 +271,20 @@ final class WebViewController: UIViewController {
         guard nsError.domain == NSURLErrorDomain, nsError.code != NSURLErrorCancelled,
               Self.networkErrors.contains(nsError.code) || services.reachability.status == .offline else { return }
         // WebKit on iOS has no error page of its own; the failed page would stay blank.
-        let failed = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
-        showOffline(retrying: failed.flatMap { WebRoutes.isTrusted($0) ? $0 : nil } ?? AppEnvironment.home)
+        let failed = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL).flatMap { WebRoutes.isTrusted($0) ? $0 : nil }
+        if Self.isRumblejackPage(failed) {
+            // The game is not saved on this phone yet. Try again, and coming back online, go Home
+            // instead of into a game that cannot open.
+            showOffline(retrying: AppEnvironment.home, rumblejackNotSaved: true)
+        } else {
+            showOffline(retrying: failed ?? AppEnvironment.home)
+        }
+    }
+
+    /// The Rumblejack page, which the game's service worker can open without a network.
+    nonisolated static func isRumblejackPage(_ url: URL?) -> Bool {
+        guard let url, WebRoutes.isTrusted(url) else { return false }
+        return AppEnvironment.rumblejackPaths.contains(WebRoutes.path(of: url))
     }
 
     // MARK: Web content crashes
