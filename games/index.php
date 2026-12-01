@@ -23,7 +23,7 @@ $games = [
     'rumblejack' => [
         'name' => 'Rumblejack', 'path' => 'rumblejack', 'type' => 'Speed platformer', 'modes' => 'solo',
         'copy' => 'Whirl through three wild courses, scoop up skyseeds and find the hidden wind gems.',
-        'art' => '/games/rumblejack/assets/skyseed-cover.webp', 'size' => [1672, 941]
+        'art' => '/games/rumblejack/img/cover.webp', 'size' => [1672, 941]
     ],
     'flash' => [
         'name' => 'Flash Challenge', 'path' => 'flash_challenge', 'type' => 'Daily trivia', 'modes' => 'solo',
