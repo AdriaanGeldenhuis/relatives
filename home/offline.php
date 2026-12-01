@@ -94,6 +94,7 @@ header('Cache-Control: public, no-cache');
         (() => {
             const tile = document.getElementById('offline-rumblejack');
             const status = document.getElementById('offline-rumblejack-status');
+            const offlineShell = '/games/rumblejack/?offline=1';
             let saved = false;
 
             // Rumblejack's own service worker saves the game in a 'rumblejack-<version>' cache.
@@ -112,10 +113,20 @@ header('Cache-Control: public, no-cache');
                     : 'Open Rumblejack once online to save it for your trip.';
             }
 
+            // The cache exists from the moment an install starts, and an install cut short can
+            // leave it empty, so the game counts as saved only once its offline shell is in it.
+            async function isSaved() {
+                if (!('caches' in window)) return false;
+                for (const name of await caches.keys()) {
+                    if (name.startsWith('rumblejack-') &&
+                        await caches.match(offlineShell, { cacheName: name })) return true;
+                }
+                return false;
+            }
+
             async function check() {
                 try {
-                    saved = 'caches' in window &&
-                        (await caches.keys()).some(name => name.startsWith('rumblejack-'));
+                    saved = await isSaved();
                 } catch {
                     saved = false;
                 }

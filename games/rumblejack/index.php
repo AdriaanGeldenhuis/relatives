@@ -41,8 +41,11 @@ if (!$offlineShell) {
 session_write_close();
 
 $game = '/games/rumblejack/';
-// Bump with every asset change: sw.js precaches these exact ?v= URLs.
-$version = '2.0.0';
+// Bump with every asset change: sw.js precaches these exact ?v= URLs, and the
+// CDN and browsers keep each ?v= URL for up to a year, so a version that has
+// already shipped (2.0.0 did, with the earlier game.js and stylesheet) can
+// never be reused for new content.
+$version = '2.1.0';
 $scripts = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'game'];
 $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>

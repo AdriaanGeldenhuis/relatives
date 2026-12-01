@@ -288,6 +288,11 @@ check($limited['status'] === 'rate_limited' && $rows(8) === 195 && !$db->inTrans
 $fits = $submit(8, array_slice($six, 0, 5));
 check($fits['status'] === 'ok' && $fits['inserted'] === 5 && $rows(8) === 200, 'a batch up to the rate limit is recorded');
 check($submit(8, [run(['run_uuid' => uuid(2010), 'expected_user_id' => 8])])['status'] === 'rate_limited', 'the limit holds once reached');
+$resent = $submit(8, array_merge(array_slice($six, 0, 5), [run(['run_uuid' => uuid(1000), 'expected_user_id' => 8])]));
+check($resent['status'] === 'ok' && $resent['inserted'] === 0 && count($resent['accepted']) === 6 && $rows(8) === 200,
+    'a resend of recorded runs is accepted at the limit');
+$mixed = $submit(8, array_merge(array_slice($six, 0, 5), [run(['run_uuid' => uuid(2010), 'expected_user_id' => 8])]));
+check($mixed['status'] === 'rate_limited' && $rows(8) === 200 && !$db->inTransaction(), 'a resend with one new run still counts the new run');
 $db->exec('UPDATE rumblejack_scores SET created_at = NOW() - INTERVAL 11 MINUTE WHERE user_id = 8');
 check($submit(8, [run(['run_uuid' => uuid(2010), 'expected_user_id' => 8])])['status'] === 'ok', 'older rows leave the rate window');
 

@@ -24,6 +24,8 @@
         uploaded: 'Score uploaded',
         failed: 'Couldn’t save this score on this device',
         kept: 'Score saved on this device',
+        covered: 'Your best score on this course is already waiting to upload',
+        full: 'Too many scores are waiting — go online to upload them first',
     };
     const help = $('help');
     const pausePanel = $('paused');
@@ -439,9 +441,14 @@
                 mode: 'big',
                 ...(score === null ? {} : { score }),
             });
-            resultRun = queued.uuid ?? null;
-            resultStored = queued.ok;
-            setResultSync(queued.ok ? syncText.queued : syncText.failed);
+            if (queued.error === 'queue_full') {
+                // Not queued at all, so nothing later should report it as uploaded.
+                setResultSync(queued.covered ? syncText.covered : syncText.full);
+            } else {
+                resultRun = queued.uuid ?? null;
+                resultStored = queued.ok;
+                setResultSync(queued.ok ? syncText.queued : syncText.failed);
+            }
             updatePending();
             flushScores();
         } else {

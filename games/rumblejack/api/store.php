@@ -37,9 +37,10 @@ function rumblejack_adventure_total(PDO $db, int $userId): int
  * adventure total after the write, so the highest score per player is their
  * total and never goes down.
  *
- * status is 'rate_limited' when the runs would take the player past
- * RUMBLEJACK_RATE_LIMIT rows in RUMBLEJACK_RATE_WINDOW_MINUTES, and
- * 'signed_out' when the account no longer exists; nothing is written then.
+ * status is 'rate_limited' when the runs not yet recorded would take the
+ * player past RUMBLEJACK_RATE_LIMIT rows in RUMBLEJACK_RATE_WINDOW_MINUTES
+ * (a batch of repeats alone is never limited), and 'signed_out' when the
+ * account no longer exists; nothing is written then.
  *
  * @param array{id: int|string, family_id: int|string} $user
  * @param list<array{uuid: string, stage_id: string, seeds: int, gems: int, time_ms: int, mode: string, played_at: string, run_score: int, flagged: int}> $runs
@@ -63,12 +64,22 @@ function rumblejack_record_runs(PDO $db, array $user, array $runs): array
             return ['status' => 'signed_out', 'total' => 0, 'inserted' => 0];
         }
 
-        $recent = $db->prepare('SELECT COUNT(*) FROM rumblejack_scores
-            WHERE user_id = ? AND created_at > NOW() - INTERVAL ' . RUMBLEJACK_RATE_WINDOW_MINUTES . ' MINUTE');
-        $recent->execute([$userId]);
-        if ((int) $recent->fetchColumn() + count($runs) > RUMBLEJACK_RATE_LIMIT) {
-            $db->rollBack();
-            return ['status' => 'rate_limited', 'total' => 0, 'inserted' => 0];
+        // A resend of runs already recorded (say, after a lost reply) must still
+        // be accepted, so only runs new to the player count towards the limit.
+        $placeholders = implode(', ', array_fill(0, count($runs), '?'));
+        $known = $db->prepare("SELECT run_uuid FROM rumblejack_scores WHERE user_id = ? AND run_uuid IN ($placeholders)");
+        $known->execute([$userId, ...array_column($runs, 'uuid')]);
+        $recorded = array_fill_keys($known->fetchAll(PDO::FETCH_COLUMN), true);
+        $newRuns = array_values(array_filter($runs, static fn(array $run): bool => !isset($recorded[$run['uuid']])));
+
+        if ($newRuns !== []) {
+            $recent = $db->prepare('SELECT COUNT(*) FROM rumblejack_scores
+                WHERE user_id = ? AND created_at > NOW() - INTERVAL ' . RUMBLEJACK_RATE_WINDOW_MINUTES . ' MINUTE');
+            $recent->execute([$userId]);
+            if ((int) $recent->fetchColumn() + count($newRuns) > RUMBLEJACK_RATE_LIMIT) {
+                $db->rollBack();
+                return ['status' => 'rate_limited', 'total' => 0, 'inserted' => 0];
+            }
         }
 
         $insert = $db->prepare('INSERT INTO rumblejack_scores
@@ -76,7 +87,7 @@ function rumblejack_record_runs(PDO $db, array $user, array $runs): array
             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE id = id');
         $inserted = [];
-        foreach ($runs as $run) {
+        foreach ($newRuns as $run) {
             $insert->execute([
                 $userId, $familyId, $run['stage_id'], $run['run_score'], $run['time_ms'], $run['seeds'],
                 $run['gems'], $run['mode'], $run['uuid'], $run['played_at'], $run['flagged'],

@@ -270,6 +270,46 @@ test('the queue is capped at 100, dropping the weakest run of a stage first', ()
     assert.equal(storage.hasQueued(scores[0]), false);
 });
 
+test('a full queue never drops a stage best for a weaker incoming run of that stage', () => {
+    storage.init('7', 'Ada');
+    for (let index = 0; index < 99; index++) storage.queueRun(run({ score: 1701, played_at: 100 + index }));
+    const best = storage.queueRun(run({ stage_id: 'cloudcap-1', score: 1125, played_at: 500 }));
+    assert.equal(storage.pendingCount(), 100);
+
+    const weak = storage.queueRun(run({ stage_id: 'cloudcap-1', score: 708, played_at: 600 }));
+    assert.equal(weak.ok, false);
+    assert.equal(weak.error, 'queue_full');
+    assert.equal(weak.covered, true, 'a better cloudcap run is still waiting');
+    assert.deepEqual(weak.dropped, []);
+    assert.equal(storage.hasQueued(best.uuid), true, 'the cloudcap best stays');
+    assert.equal(storage.hasQueued(weak.uuid), false);
+    assert.equal(storage.pendingCount(), 100);
+
+    // The same holds when the whole queue is one stage.
+    storage.reset();
+    useLocalStorage(new FakeStorage());
+    storage.init('7', 'Ada');
+    for (let index = 0; index < 100; index++) storage.queueRun(run({ score: 1982, played_at: 100 + index }));
+    const repeat = storage.queueRun(run({ score: 622, played_at: 900 }));
+    assert.deepEqual([repeat.ok, repeat.error, repeat.covered], [false, 'queue_full', true]);
+    assert.equal(storage.hasQueued(repeat.uuid), false);
+    assert.equal(storage.queuedRuns().every((queued) => queued.score === 1982), true);
+});
+
+test('a stronger incoming run replaces the weakest queued run of its stage', () => {
+    storage.init('7', 'Ada');
+    const weakest = storage.queueRun(run({ stage_id: 'cloudcap-1', score: 700, played_at: 1 })).uuid;
+    storage.queueRun(run({ stage_id: 'cloudcap-1', score: 900, played_at: 2 }));
+    for (let index = 0; index < 98; index++) storage.queueRun(run({ score: 1800, played_at: 100 + index }));
+    assert.equal(storage.pendingCount(), 100);
+
+    const strong = storage.queueRun(run({ stage_id: 'cloudcap-1', score: 1200, played_at: 999 }));
+    assert.equal(strong.ok, true);
+    assert.deepEqual(strong.dropped, [weakest]);
+    assert.equal(storage.hasQueued(strong.uuid), true);
+    assert.equal(storage.pendingCount(), 100);
+});
+
 test('a full device reports quota but keeps the run in memory for this visit', () => {
     storage.init('7', 'Ada');
     const save = globalThis.localStorage.getItem('relatives:rumblejack:last_player');
@@ -512,7 +552,10 @@ test('sw.js VERSION and precached scripts match index.php', () => {
 
     const pageVersion = index.match(/\$version\s*=\s*'([^']+)'/)?.[1];
     const swVersion = sw.match(/const VERSION\s*=\s*'([^']+)'/)?.[1];
-    assert.equal(pageVersion, '2.0.0');
+    // 2.0.0 already shipped with the earlier game.js and stylesheet, and the CDN
+    // keeps every ?v= URL for a year, so new assets need a version never used.
+    assert.equal(pageVersion, '2.1.0');
+    assert.notEqual(pageVersion, '2.0.0');
     assert.equal(swVersion, pageVersion);
 
     const pageScripts = phpScripts(index);
@@ -524,6 +567,54 @@ test('sw.js VERSION and precached scripts match index.php', () => {
     assert.match(index, /manifest\.json\?v=<\?= \$version \?>/);
     assert.match(sw, /const CACHE = 'rumblejack-' \+ VERSION;/);
     assert.match(sw, /OFFLINE_SHELL = GAME \+ '\?offline=1'/);
+});
+
+// Runs sw.js in a sandbox and returns what its fetch handler answers for a
+// page load whose network fetch is `network` (a function returning or throwing).
+async function swNavigate(network, { shellCached = true } = {}) {
+    const listeners = {};
+    const shell = new Response('offline shell', { status: 200 });
+    const sandbox = {
+        self: {
+            location: { origin: 'https://family.test' },
+            addEventListener: (type, listener) => { listeners[type] = listener; },
+        },
+        caches: {
+            open: async () => ({ match: async (url) => (shellCached && url === '/games/rumblejack/?offline=1' ? shell : undefined) }),
+        },
+        fetch: async () => network(),
+        Response, Request, URL, AbortController, setTimeout, clearTimeout,
+    };
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(GAME, 'sw.js'), 'utf8'), sandbox);
+    let answer = null;
+    listeners.fetch({
+        request: { method: 'GET', mode: 'navigate', url: 'https://family.test/games/rumblejack/' },
+        respondWith: (promise) => { answer = promise; },
+    });
+    assert.ok(answer, 'the page load is handled by the service worker');
+    return { response: await answer, shell };
+}
+
+test('page loads fall back to the saved shell offline and on server errors only', async () => {
+    const page = new Response('signed-in page', { status: 200 });
+    assert.equal((await swNavigate(() => page)).response, page);
+
+    for (const status of [404, 403]) {
+        const answer = new Response('', { status });
+        assert.equal((await swNavigate(() => answer)).response, answer, `${status} passes through`);
+    }
+    const redirect = { status: 0, type: 'opaqueredirect' };
+    assert.equal((await swNavigate(() => redirect)).response, redirect, 'a sign-in redirect passes through');
+
+    for (const status of [500, 502, 503]) {
+        const { response, shell } = await swNavigate(() => new Response('down', { status }));
+        assert.equal(response, shell, `${status} serves the offline shell`);
+    }
+    const offline = await swNavigate(() => { throw new TypeError('Failed to fetch'); });
+    assert.equal(offline.response, offline.shell);
+
+    const unsaved = new Response('down', { status: 503 });
+    assert.equal((await swNavigate(() => unsaved, { shellCached: false })).response, unsaved, 'no saved copy: the error page shows');
 });
 
 test('every precached file exists and the fonts match the stylesheet', () => {

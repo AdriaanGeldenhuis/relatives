@@ -120,6 +120,10 @@ class MainActivity : ComponentActivity() {
     private var openedFromOffline = false
     private var webLocationPermissionUntil = 0L
     private var webPageLoad = 0L
+    /** [webPageLoad] of the last main-frame load that failed, which shows an error page. */
+    private var failedPageLoad = -1L
+    /** [webPageLoad] of a Rumblejack page that loaded completely, so Play can uncover it again. */
+    private var rumblejackPageLoad = -1L
     private var webOwnsFamilyPolling = false
     private var visiblePolicyRefresh: Job? = null
 
@@ -615,9 +619,9 @@ class MainActivity : ComponentActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 super.onReceivedError(view, request, error)
-                if (view != webView || !request.isForMainFrame || request.method != "GET" ||
-                    (error.errorCode !in NETWORK_ERRORS && hasActiveNetwork())
-                ) return
+                if (view != webView || !request.isForMainFrame) return
+                failedPageLoad = webPageLoad
+                if (request.method != "GET" || (error.errorCode !in NETWORK_ERRORS && hasActiveNetwork())) return
                 if (isHomeUrl(request.url)) {
                     showOfflineHome()
                 } else if (isRumblejackUrl(request.url)) {
@@ -633,6 +637,7 @@ class MainActivity : ComponentActivity() {
                 ) return
                 if (url == webView.url) matchWebFooterColor(webView)
                 if (isHomeUrl(Uri.parse(url))) openedFromOffline = false
+                if (isRumblejackUrl(Uri.parse(url)) && failedPageLoad != webPageLoad) rumblejackPageLoad = webPageLoad
                 syncNativeSession(url)
                 CookieManager.getInstance().flush()
                 if (Uri.parse(url).path !in setOf("/", "/login.php", "/logout.php")) syncFcmToken()
@@ -789,11 +794,16 @@ class MainActivity : ComponentActivity() {
         val fallback = offlineHome ?: layoutInflater.inflate(R.layout.offline_home, root, false).also { view ->
             view.findViewById<Button>(R.id.offline_retry).setOnClickListener { loadHome() }
             view.findViewById<Button>(R.id.offline_play_rumblejack).setOnClickListener {
-                // Not loadHome(), which refuses without a network: the game's service worker
-                // answers from its saved copy, and a failure returns here with the save hint.
                 openedFromOffline = true
                 hideOfflineHome()
-                webView.loadUrl(RUMBLEJACK_URL)
+                if (rumblejackPageLoad == webPageLoad && isRumblejackUrl(webView.url?.let(Uri::parse))) {
+                    // Back left the game paused behind this screen: carry on with that run.
+                    matchWebFooterColor(webView)
+                } else {
+                    // Not loadHome(), which refuses without a network: the game's service worker
+                    // answers from its saved copy, and a failure returns here with the save hint.
+                    webView.loadUrl(RUMBLEJACK_URL)
+                }
             }
             root.addView(view)
             offlineHome = view

@@ -314,11 +314,13 @@
 
     // Keeps the queue at QUEUE_CAP by dropping the weakest run of a stage that
     // has another queued run, so each stage's best stays; only when every stage
-    // is down to one run does the overall weakest go.
-    function makeRoom(entries, incoming) {
+    // is down to one run does the overall weakest go. A newly queued run is one
+    // of the entries and competes like the rest, so a weaker repeat of a stage
+    // can never push that stage's queued best out.
+    function makeRoom(entries) {
         const dropped = [];
-        while (entries.length >= QUEUE_CAP) {
-            const counts = new Map([[incoming.stage_id, 1]]);
+        while (entries.length > QUEUE_CAP) {
+            const counts = new Map();
             for (const { run } of entries) counts.set(run.stage_id, (counts.get(run.stage_id) ?? 0) + 1);
             const pool = entries.filter(({ run }) => counts.get(run.stage_id) > 1);
             const candidates = pool.length ? pool : entries;
@@ -334,10 +336,14 @@
         return dropped;
     }
 
-    // Adds a cleared run to the upload queue. Returns { ok, uuid, run } or
-    // { ok: false, error } where error is 'no_player', 'invalid', 'quota' or
-    // 'unavailable'. Runs that could not be stored on the device are still held
-    // in memory, so they can upload if the family server is reachable now.
+    // Adds a cleared run to the upload queue. Returns { ok: true, uuid, run,
+    // dropped } or { ok: false, error } where error is 'no_player', 'invalid',
+    // 'quota', 'unavailable' or 'queue_full'. Runs that could not be stored on
+    // the device are still held in memory, so they can upload if the family
+    // server is reachable now. 'queue_full' means the queue was at its cap and
+    // this run was the one to drop; `covered` is then true when a run of the
+    // same stage scoring at least as much is still waiting, so the player's
+    // adventure total loses nothing.
     function queueRun(input) {
         if (!current) return { ok: false, error: 'no_player' };
         const run = {
@@ -355,8 +361,12 @@
 
         const result = write(queuePrefix() + run.run_uuid, JSON.stringify(run));
         if (result.error) return { ok: false, error: result.error, uuid: run.run_uuid, run, dropped: [] };
-        const entries = queueEntries().filter((entry) => entry.run.run_uuid !== run.run_uuid);
-        const dropped = makeRoom(entries, run);
+        const entries = queueEntries();
+        const dropped = makeRoom(entries);
+        if (dropped.includes(run.run_uuid)) {
+            const covered = entries.some((entry) => entry.run.stage_id === run.stage_id && runScore(entry.run) >= runScore(run));
+            return { ok: false, error: 'queue_full', covered, uuid: run.run_uuid, run, dropped: dropped.filter((id) => id !== run.run_uuid) };
+        }
         return { ok: true, uuid: run.run_uuid, run, dropped };
     }
 

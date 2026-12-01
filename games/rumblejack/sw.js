@@ -4,7 +4,7 @@
 // page asks for exactly these ?v= URLs, and the cache name 'rumblejack-' +
 // VERSION is how the page and the Family Arcade tell the game is saved.
 const GAME = '/games/rumblejack/';
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const CACHE = 'rumblejack-' + VERSION;
 const OFFLINE_SHELL = GAME + '?offline=1';
 const NAVIGATION_TIMEOUT_MS = 3500;
@@ -47,19 +47,24 @@ self.addEventListener('activate', (event) => {
     })());
 });
 
-// The signed-in page whenever the network answers in time, else the saved
-// offline shell.
+// The signed-in page whenever the server answers in time, else the saved
+// offline shell: no connection, no answer within the timeout, or a server
+// error (5xx, such as the 503 core/bootstrap.php sends while the database is
+// down). Redirects (to sign in) and other answers pass through unchanged.
 async function navigate(request) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), NAVIGATION_TIMEOUT_MS);
+    let response = null;
     try {
-        return await fetch(request, { signal: controller.signal });
+        response = await fetch(request, { signal: controller.signal });
+        if (response.status < 500) return response;
     } catch {
-        const cache = await caches.open(CACHE);
-        return (await cache.match(OFFLINE_SHELL)) || Response.error();
+        // Offline or too slow: use the saved copy below.
     } finally {
         clearTimeout(timer);
     }
+    const cache = await caches.open(CACHE);
+    return (await cache.match(OFFLINE_SHELL)) || response || Response.error();
 }
 
 async function fromCache(request) {
