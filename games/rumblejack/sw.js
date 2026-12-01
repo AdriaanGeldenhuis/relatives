@@ -4,11 +4,11 @@
 // page asks for exactly these ?v= URLs, and the cache name 'rumblejack-' +
 // VERSION is how the page and the Family Arcade tell the game is saved.
 const GAME = '/games/rumblejack/';
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const CACHE = 'rumblejack-' + VERSION;
 const OFFLINE_SHELL = GAME + '?offline=1';
 const NAVIGATION_TIMEOUT_MS = 3500;
-const SCRIPTS = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'game'];
+const SCRIPTS = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
 const ASSETS = new Set([
     GAME + 'css/rumblejack.css?v=' + VERSION,
     ...SCRIPTS.map((name) => GAME + 'js/' + name + '.js?v=' + VERSION),
@@ -18,6 +18,7 @@ const ASSETS = new Set([
     GAME + 'manifest.json?v=' + VERSION,
     '/games/snake/assets/fonts/barlow-condensed-900-italic.woff2',
     '/games/snake/assets/fonts/space-grotesk.woff2',
+    '/favicon.png',
 ]);
 
 self.addEventListener('install', (event) => {

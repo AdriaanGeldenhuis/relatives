@@ -10,7 +10,10 @@ const { test, beforeEach } = require('node:test');
 
 const ROOT = path.join(__dirname, '..');
 const GAME = path.join(ROOT, 'games', 'rumblejack');
-const CONTRACT_SCRIPTS = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'game'];
+const CONTRACT_SCRIPTS = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
+// Versions already served to players: the CDN and browsers keep every ?v= URL
+// for a year, so new assets always need a version that was never used.
+const SHIPPED_VERSIONS = ['2.0.0', '2.1.0'];
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // --- fakes -------------------------------------------------------------------
@@ -552,10 +555,8 @@ test('sw.js VERSION and precached scripts match index.php', () => {
 
     const pageVersion = index.match(/\$version\s*=\s*'([^']+)'/)?.[1];
     const swVersion = sw.match(/const VERSION\s*=\s*'([^']+)'/)?.[1];
-    // 2.0.0 already shipped with the earlier game.js and stylesheet, and the CDN
-    // keeps every ?v= URL for a year, so new assets need a version never used.
-    assert.equal(pageVersion, '2.1.0');
-    assert.notEqual(pageVersion, '2.0.0');
+    assert.equal(pageVersion, '2.2.0');
+    for (const shipped of SHIPPED_VERSIONS) assert.notEqual(pageVersion, shipped, `${shipped} has already shipped`);
     assert.equal(swVersion, pageVersion);
 
     const pageScripts = phpScripts(index);
@@ -635,6 +636,56 @@ test('every precached file exists and the fonts match the stylesheet', () => {
     for (const font of fonts) assert.ok(fs.existsSync(path.join(ROOT, font)), `${font} exists`);
 });
 
+// Every file the shell asks for (page links, stylesheet images and fonts, and
+// the title art game.js loads) must be in the offline copy, or the game looks
+// broken on a trip.
+test('the offline copy holds every file the page, stylesheet and title screen request', () => {
+    const index = fs.readFileSync(path.join(GAME, 'index.php'), 'utf8');
+    const css = fs.readFileSync(path.join(GAME, 'css', 'rumblejack.css'), 'utf8');
+    const game = fs.readFileSync(path.join(GAME, 'js', 'game.js'), 'utf8');
+    const sw = fs.readFileSync(path.join(GAME, 'sw.js'), 'utf8');
+    const wanted = new Set();
+    for (const [, url] of index.matchAll(/(?:href|src)="([^"]+)"/g)) {
+        const resolved = url.replace('<?= $game ?>', '/games/rumblejack/');
+        // Versioned files are checked above; the home links are pages, not files.
+        if (resolved.includes('<?=') || /\?v=/.test(resolved) || !/\.[a-z0-9]+$/.test(resolved)) continue;
+        wanted.add(resolved);
+    }
+    for (const [, url] of css.matchAll(/url\('(\/[^']+)'\)/g)) wanted.add(url);
+    for (const [, url] of game.matchAll(/'(\/games\/rumblejack\/img\/[^']+)'/g)) wanted.add(url);
+    assert.ok(wanted.has('/games/rumblejack/img/cover.webp'), 'the title art is requested');
+    assert.ok(wanted.has('/favicon.png'));
+    for (const url of wanted) {
+        const listed = url.startsWith('/games/rumblejack/')
+            ? sw.includes(`GAME + '${url.slice('/games/rumblejack/'.length)}'`)
+            : sw.includes(`'${url}'`);
+        assert.ok(listed, `sw.js precaches ${url}`);
+        assert.ok(fs.existsSync(path.join(ROOT, url)), `${url} exists`);
+    }
+});
+
+test('the shell markup carries one stage canvas, the HUD, the screens and the touch root', () => {
+    const index = fs.readFileSync(path.join(GAME, 'index.php'), 'utf8');
+    assert.equal((index.match(/<canvas id="stage"/g) ?? []).length, 1);
+    for (const id of ['hud', 'touch-root', 'screen-title', 'screen-difficulty', 'screen-map', 'screen-intro',
+        'screen-pause', 'screen-results', 'screen-settings', 'screen-howto', 'wipe', 'result-announce', 'node-template']) {
+        assert.match(index, new RegExp(`id="${id}"`), `index.php has #${id}`);
+    }
+    // The status lines the offline work relies on keep their ids.
+    for (const id of ['player-line', 'player-name', 'offline-chip', 'pending-line', 'result-sync', 'play-button']) {
+        assert.match(index, new RegExp(`id="${id}"`), `index.php keeps #${id}`);
+    }
+    // Every overlay is a labelled modal dialog inside the turned app, not a
+    // <dialog> in the top layer (which would not turn with the game).
+    assert.doesNotMatch(index, /<dialog/);
+    for (const id of ['screen-pause', 'screen-results', 'screen-settings', 'screen-howto']) {
+        const tag = index.match(new RegExp(`<section id="${id}"[^>]*>`))?.[0] ?? '';
+        assert.match(tag, /role="dialog"/, `${id} is a dialog`);
+        assert.match(tag, /aria-modal="true"/, `${id} is modal`);
+        assert.match(tag, /aria-labelledby="[^"]+"/, `${id} is labelled`);
+    }
+});
+
 test('the manifest and page markup follow the contract', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(GAME, 'manifest.json'), 'utf8'));
     assert.equal(manifest.name, 'Rumblejack');
@@ -659,4 +710,48 @@ test('the manifest and page markup follow the contract', () => {
     }
     assert.match(index, /\$user\['name'\]/);
     assert.match(index, /\$user\['csrf_token'\]/);
+});
+
+// The page-wide button reset must lose to every component rule, including
+// the zero-specificity :where() rules js/input.js uses for the touch controls
+// (a plain `button {}` reset once painted pressed arrows cream on cream).
+test('the base button reset has zero specificity', () => {
+    const css = fs.readFileSync(path.join(GAME, 'css', 'rumblejack.css'), 'utf8');
+    // Bare button rules may only set things no component styles (tap highlight).
+    const plain = [...css.matchAll(/^button[^{]*\{([^}]*)\}/gm)].filter((match) => /(?:^|[;\s])(?:font|color|background)\s*:/.test(match[1]));
+    assert.deepEqual(plain.map((match) => match[0]), [], 'no bare button rule sets font, colour or background');
+    assert.match(css, /:where\(button\)\s*\{[^}]*font:\s*inherit/);
+    // The game styles the touch buttons itself, keeping their glyph and label colours.
+    assert.match(css, /\.rj-touch-button\[data-pressed='true'\]\s*\{[^}]*color:/);
+});
+
+// Menus never promise moves or modes the engine does not have: game.js hides
+// [data-needs] parts unless the engine reports the feature.
+test('menu parts that depend on engine features are marked', () => {
+    const index = fs.readFileSync(path.join(GAME, 'index.php'), 'utf8');
+    const game = fs.readFileSync(path.join(GAME, 'js', 'game.js'), 'utf8');
+    assert.match(index, /<div class="setting-row" data-needs="modes">/, 'the difficulty row needs engine modes');
+    assert.match(index, /<tr data-needs="rev">/, 'the Rev-Whirl controls row needs rev');
+    assert.match(index, /class="howto-card"[^>]*data-needs="rev"/);
+    assert.match(index, /class="howto-card"[^>]*data-needs="loops"/);
+    assert.match(game, /querySelectorAll\('\[data-needs\]'\)/);
+    assert.match(game, /hasModes:/);
+});
+
+// Arrow keys and d-pads never land on the corner link that leaves the game,
+// and the framed overlays keep their actions outside the scrolling body.
+test('the shell keeps exits off directional navigation and actions in view', () => {
+    const index = fs.readFileSync(path.join(GAME, 'index.php'), 'utf8');
+    assert.match(index, /<a class="corner-button home-link" href="<\?= \$homeLink \?>" data-nav-skip>/);
+    for (const id of ['screen-settings', 'screen-howto']) {
+        // Up to the next top-level screen comment (sections nest, so not </section>).
+        const start = index.indexOf(`<section id="${id}"`);
+        const section = index.slice(start, index.indexOf('\n        <', index.indexOf('\n        </section>', start) + 1));
+        assert.match(section, /class="panel panel-framed/, `${id} uses a framed panel`);
+        const body = section.indexOf('class="panel-body');
+        const foot = section.indexOf('class="panel-foot');
+        assert.ok(body > 0 && foot > body, `${id} has a scrolling body followed by a footer`);
+        assert.match(section.slice(foot), /data-action="back"/, `${id} keeps its close action in the footer`);
+    }
+    assert.match(index.slice(index.indexOf('<section id="screen-settings"')), /class="panel-foot">\s*<a class="btn[^"]*home-button"/, 'Back to Home sits in the settings footer');
 });
