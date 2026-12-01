@@ -195,6 +195,31 @@ kbd {
 }
 .touch-guide, .touch-controls { display: none; }
 
+.menu-status {
+    margin-top: 13px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--muted);
+    font-size: .86rem;
+}
+.menu-status:not(:has(> :not([hidden]))) { display: none; }
+.player-line strong { color: var(--cream); }
+.offline-chip, .pending-line {
+    min-height: 30px;
+    padding: 5px 12px;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #251b34;
+    font-weight: 700;
+}
+.offline-chip[data-ready='true'] { border-color: #4f9e8c; color: var(--mint); }
+.offline-chip[data-ready='pending'] { color: var(--cream); }
+.pending-line { margin-inline-start: auto; border-color: #8a6a3b; color: var(--gold); }
+
 .course-list { margin-top: 28px; }
 .list-heading { margin-bottom: 11px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .list-heading h2, .overlay h2, .help-heading h2 { font: italic 900 clamp(1.9rem, 4.1vw, 2.65rem)/1 var(--title); }
@@ -319,11 +344,14 @@ progress::-moz-progress-bar { background: currentColor; }
 .overlay-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 9px; margin-top: 17px; }
 .overlay-actions button { font-size: .86rem; }
 .result-course { text-transform: uppercase; letter-spacing: .08em; margin-bottom: 3px; color: var(--mint); font-size: .75rem; font-weight: 700; }
-.results-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+.results-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 12px; }
 .results-grid > div { padding: 7px 4px; border-radius: 9px; background: #3a2a50; }
 .results-grid dt { color: var(--muted); font-size: .73rem; }
 .results-grid dd { margin-top: 3px; font-size: 1.13rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+.results-grid .result-score { background: #3f4a2c; box-shadow: inset 0 0 0 1px #87a24f; }
+.result-score dd { color: var(--lime); }
 .result-best { margin-top: 9px; color: var(--lime); font-size: .82rem; font-weight: 700; }
+.result-sync { margin-top: 7px; color: var(--muted); font-size: .78rem; }
 
 .run:fullscreen, .run[data-focus] {
     width: 100%;
@@ -384,6 +412,8 @@ dialog .touch-guide { margin-top: 12px; }
     .hero .primary-button { min-height: 46px; }
     .control-legend { gap: 8px; font-size: .75rem; flex-wrap: wrap; }
     .control-legend kbd { min-width: 21px; padding-inline: 3px; font-size: .75rem; }
+    .menu-status { gap: 6px 10px; font-size: .78rem; }
+    .pending-line { margin-inline-start: 0; }
     .course-list { margin-top: 22px; }
     .courses { grid-template-columns: 1fr; }
     .course-card { display: grid; grid-template-columns: 36% 1fr; min-height: 70px; }
@@ -437,6 +467,60 @@ body[data-touch] .touch-controls { display: flex; }
     .touch-controls { position: absolute; inset: auto 0 0; z-index: 2; padding: 5px max(9px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(9px, env(safe-area-inset-left)); pointer-events: none; }
     .touch-button { min-width: 62px; height: 49px; pointer-events: auto; opacity: .9; }
     .course-hint { bottom: 60px; }
+}
+
+/* A phone held upright (the family apps lock portrait) turns the run a quarter
+   turn so it fills the screen like a landscape phone; the menus stay upright.
+   The run is pinned to the right edge and rotated about its top left corner,
+   so its top lies along the right side of the screen. Its own width and height
+   are the screen's height and width, which keeps the canvas sizing in
+   game.js working unchanged, and pointer hit-testing follows the transform. */
+@media (orientation: portrait) and (pointer: coarse) {
+    body[data-run] { overflow: hidden; }
+    body[data-run] .topbar { display: none; }
+    body[data-run] .game-main { width: 100%; padding-bottom: 0; }
+    body[data-run] .run {
+        position: fixed;
+        inset: 0 auto auto 100%;
+        z-index: 4;
+        width: 100vh;
+        width: 100dvh;
+        height: 100vw;
+        display: flex;
+        flex-direction: column;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        transform: rotate(90deg);
+        transform-origin: top left;
+        /* Turned a quarter: the run's top, right, bottom and left edges sit on
+           the screen's right, bottom, left and top. */
+        padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top);
+    }
+    body[data-run] .run-bar { min-height: 47px; padding: 3px 11px 3px 14px; gap: 10px; }
+    body[data-run] .live-course { gap: 8px; }
+    body[data-run] .live-course strong { font-size: 1rem; }
+    body[data-run] .course-number { display: grid; }
+    body[data-run] .time-stat { display: flex; }
+    body[data-run] .run-stats { gap: 16px; }
+    body[data-run] .stat { font-size: .9rem; gap: 5px; }
+    body[data-run] .stat :is(.seed-icon, .gem-icon) { width: 13px; height: 13px; flex-basis: 13px; }
+    body[data-run] .whirl-stat { min-width: 90px; }
+    body[data-run] .run-actions { gap: 8px; }
+    body[data-run] .run-actions .icon-button { width: 41px; height: 40px; }
+    body[data-run] .board { flex: 1; min-height: 0; }
+    body[data-run] #field { height: 100%; }
+    body[data-run] .run-controls { display: none; }
+    body[data-run] .touch-controls {
+        position: absolute;
+        inset: auto 0 0;
+        z-index: 2;
+        padding: 5px max(9px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left)) max(9px, env(safe-area-inset-top));
+        pointer-events: none;
+    }
+    body[data-run] .touch-button { min-width: 64px; height: 52px; pointer-events: auto; opacity: .9; }
+    body[data-run] .course-hint { bottom: 64px; }
+    body[data-run] :is(.course-hint, .course-notice) { font-size: .86rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

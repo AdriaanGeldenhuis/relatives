@@ -28,6 +28,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -79,10 +80,14 @@ class MainActivity : ComponentActivity() {
         private const val WEB_URL = "https://www.relatives.co.za"
         private val TRUSTED_HOSTS = setOf("www.relatives.co.za", "relatives.co.za")
         private const val HOME_URL = "$WEB_URL/home/"
+        /** Saved for play without a network by the game's own service worker. */
+        private const val RUMBLEJACK_URL = "$WEB_URL/games/rumblejack/"
         private const val STATE_OFFLINE_HOME = "offline_home"
+        private const val STATE_OPENED_FROM_OFFLINE = "opened_from_offline"
         private val HOME_PATHS = setOf("/", "/home", "/home/", "/home/index.php")
+        private val RUMBLEJACK_PATHS = setOf("/games/rumblejack", "/games/rumblejack/", "/games/rumblejack/index.php")
         private val WEATHER_LOCATION_PATHS = (HOME_PATHS - "/") + setOf("/weather", "/weather/", "/weather/index.php")
-        private val HOME_NETWORK_ERRORS = setOf(
+        private val NETWORK_ERRORS = setOf(
             WebViewClient.ERROR_HOST_LOOKUP,
             WebViewClient.ERROR_CONNECT,
             WebViewClient.ERROR_TIMEOUT,
@@ -111,6 +116,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var webView: WebView
     private var offlineHome: View? = null
+    /** Rumblejack was opened from the offline Home; Back returns there instead of closing the app. */
+    private var openedFromOffline = false
     private var webLocationPermissionUntil = 0L
     private var webPageLoad = 0L
     private var webOwnsFamilyPolling = false
@@ -133,6 +140,10 @@ class MainActivity : ComponentActivity() {
         override fun handleOnBackPressed() {
             if (::webView.isInitialized && webView.canGoBack()) {
                 webView.goBack()
+            } else if (::webView.isInitialized && openedFromOffline && offlineHome?.visibility != View.VISIBLE &&
+                isRumblejackUrl(webView.url?.let(Uri::parse))
+            ) {
+                showOfflineHome()
             } else {
                 isEnabled = false
                 onBackPressedDispatcher.onBackPressed()
@@ -180,6 +191,7 @@ class MainActivity : ComponentActivity() {
         } else if (savedInstanceState?.getBoolean(STATE_OFFLINE_HOME) == true) {
             loadHome()
         } else if (savedInstanceState != null) {
+            openedFromOffline = savedInstanceState.getBoolean(STATE_OPENED_FROM_OFFLINE)
             webView.restoreState(savedInstanceState)
             if (webView.url.isNullOrBlank()) {
                 loadInitialUrl(intent)
@@ -271,6 +283,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(STATE_OFFLINE_HOME, offlineHome?.visibility == View.VISIBLE)
+        outState.putBoolean(STATE_OPENED_FROM_OFFLINE, openedFromOffline)
         chatDownload?.let {
             outState.putString(STATE_CHAT_FILE, it.url)
             outState.putString(STATE_CHAT_BINDING, it.binding)
@@ -602,10 +615,14 @@ class MainActivity : ComponentActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 super.onReceivedError(view, request, error)
-                if (view == webView && request.isForMainFrame && request.method == "GET" &&
-                    isHomeUrl(request.url) && (error.errorCode in HOME_NETWORK_ERRORS || !hasActiveNetwork())
-                ) {
+                if (view != webView || !request.isForMainFrame || request.method != "GET" ||
+                    (error.errorCode !in NETWORK_ERRORS && hasActiveNetwork())
+                ) return
+                if (isHomeUrl(request.url)) {
                     showOfflineHome()
+                } else if (isRumblejackUrl(request.url)) {
+                    // The game has not been saved on this phone yet: say how to save it.
+                    showOfflineHome(rumblejackNotSaved = true)
                 }
             }
 
@@ -615,6 +632,7 @@ class MainActivity : ComponentActivity() {
                     !isTrustedUrl(url?.let(Uri::parse))
                 ) return
                 if (url == webView.url) matchWebFooterColor(webView)
+                if (isHomeUrl(Uri.parse(url))) openedFromOffline = false
                 syncNativeSession(url)
                 CookieManager.getInstance().flush()
                 if (Uri.parse(url).path !in setOf("/", "/login.php", "/logout.php")) syncFcmToken()
@@ -763,9 +781,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showOfflineHome() {
+    /**
+     * Shows the native offline Home. [rumblejackNotSaved] replaces the offline message with how to
+     * save the game, after it failed to open without a network.
+     */
+    private fun showOfflineHome(rumblejackNotSaved: Boolean = false) {
         val fallback = offlineHome ?: layoutInflater.inflate(R.layout.offline_home, root, false).also { view ->
             view.findViewById<Button>(R.id.offline_retry).setOnClickListener { loadHome() }
+            view.findViewById<Button>(R.id.offline_play_rumblejack).setOnClickListener {
+                // Not loadHome(), which refuses without a network: the game's service worker
+                // answers from its saved copy, and a failure returns here with the save hint.
+                openedFromOffline = true
+                hideOfflineHome()
+                webView.loadUrl(RUMBLEJACK_URL)
+            }
             root.addView(view)
             offlineHome = view
         }
@@ -773,6 +802,10 @@ class MainActivity : ComponentActivity() {
         setSystemBarColor(getColor(R.color.background))
         webView.visibility = View.INVISIBLE
         fallback.visibility = View.VISIBLE
+        // Set once visible, so TalkBack reads it out (the message is a polite live region).
+        fallback.findViewById<TextView>(R.id.offline_message).setText(
+            if (rumblejackNotSaved) R.string.offline_rumblejack_not_saved else R.string.offline_home_message,
+        )
     }
 
     private fun hideOfflineHome() {
@@ -822,6 +855,9 @@ class MainActivity : ComponentActivity() {
 
     private fun isHomeUrl(uri: Uri?): Boolean =
         isTrustedUrl(uri) && uri?.path in HOME_PATHS
+
+    private fun isRumblejackUrl(uri: Uri?): Boolean =
+        isTrustedUrl(uri) && uri?.path in RUMBLEJACK_PATHS
 
     fun isCurrentTrustedPage(view: WebView, origin: Uri): Boolean {
         if (view != webView || offlineHome?.visibility == View.VISIBLE) return false

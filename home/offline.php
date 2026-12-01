@@ -36,6 +36,12 @@ header('Cache-Control: public, no-cache');
         }
         .offline-home .family-hero .family-hero-summary { color: #e1e7ee; }
         .offline-home .launch-chip { background: #e3ebf2; }
+        .offline-play .launch-tile { grid-template-columns: auto minmax(0, 1fr) auto; }
+        /* The save hint stays at full contrast; only the icon and border show the game is not ready. */
+        .offline-play .launch-tile[aria-disabled="true"] { opacity: 1; border-style: dashed; }
+        .offline-play .launch-tile[aria-disabled="true"] .launch-chip { opacity: .6; filter: grayscale(1); }
+        .offline-play .launch-tile[aria-disabled="true"] .launch-arrow { visibility: hidden; }
+        .offline-play .launch-tile[data-saved] .launch-chip { background: #ffe3ba; }
     </style>
 </head>
 <body class="home-page family-page offline-home" data-area="home">
@@ -63,6 +69,10 @@ header('Cache-Control: public, no-cache');
                     </div>
                 </div>
             </section>
+            <h2 class="home-section-title family-section-title" id="offline-play-title">Play offline</h2>
+            <ul class="launcher offline-apps offline-play" aria-labelledby="offline-play-title">
+                <li><a class="launch-tile" id="offline-rumblejack" data-game-url="/games/rumblejack/" role="link" aria-disabled="true"><span class="launch-chip" aria-hidden="true"><span class="launch-icon">🌀</span></span><span class="launch-copy"><span class="launch-label">Rumblejack</span><span class="launch-summary" id="offline-rumblejack-status">Open Rumblejack once online to save it for your trip.</span></span><span class="launch-arrow" aria-hidden="true">→</span></a></li>
+            </ul>
             <h2 class="home-section-title family-section-title">Family apps</h2>
             <ul class="launcher offline-apps" aria-label="Family apps available online">
                 <li><a class="launch-tile" data-app-url="/tracking/app/" role="link" aria-disabled="true"><span class="launch-chip" aria-hidden="true"><span class="launch-icon">📍</span></span><span class="launch-label">Tracking</span></a></li>
@@ -78,5 +88,46 @@ header('Cache-Control: public, no-cache');
         </div>
     </main>
     <script><?php readfile(__DIR__ . '/js/home.js'); ?></script>
+    <script>
+        'use strict';
+
+        (() => {
+            const tile = document.getElementById('offline-rumblejack');
+            const status = document.getElementById('offline-rumblejack-status');
+            let saved = false;
+
+            // Rumblejack's own service worker saves the game in a 'rumblejack-<version>' cache.
+            // Without it the game opens only online, which is also when it gets saved.
+            function show() {
+                if (saved || navigator.onLine) {
+                    tile.href = tile.dataset.gameUrl;
+                    tile.removeAttribute('aria-disabled');
+                } else {
+                    tile.removeAttribute('href');
+                    tile.setAttribute('aria-disabled', 'true');
+                }
+                tile.toggleAttribute('data-saved', saved);
+                status.textContent = saved
+                    ? 'Ready to play offline'
+                    : 'Open Rumblejack once online to save it for your trip.';
+            }
+
+            async function check() {
+                try {
+                    saved = 'caches' in window &&
+                        (await caches.keys()).some(name => name.startsWith('rumblejack-'));
+                } catch {
+                    saved = false;
+                }
+                show();
+            }
+
+            window.addEventListener('online', show);
+            window.addEventListener('offline', show);
+            // Coming back from the game (back/forward cache): it may have been saved meanwhile.
+            window.addEventListener('pageshow', event => { if (event.persisted) check(); });
+            check();
+        })();
+    </script>
 </body>
 </html>

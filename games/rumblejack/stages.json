@@ -1,0 +1,8 @@
+{
+    "version": 1,
+    "stages": [
+        { "id": "fernfall-1", "world": 1, "act": 1, "maxSeeds": 114, "gems": 3, "parMs": 14000, "minMs": 6500 },
+        { "id": "emberglass-1", "world": 2, "act": 1, "maxSeeds": 146, "gems": 3, "parMs": 15500, "minMs": 7500 },
+        { "id": "cloudcap-1", "world": 3, "act": 1, "maxSeeds": 184, "gems": 3, "parMs": 17000, "minMs": 8000 }
+    ]
+}

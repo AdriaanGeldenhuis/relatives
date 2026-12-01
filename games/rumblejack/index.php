@@ -11,12 +11,40 @@ if (empty($_SESSION['user_id'])) {
     exit;
 }
 
-$accountId = (int) $_SESSION['user_id'];
+// ?offline=1 is the copy sw.js saves for play without a connection. It never
+// touches the database and carries no account, name or token: the page falls
+// back to the last player saved on the device.
+$offlineShell = ($_GET['offline'] ?? '') === '1';
+$accountId = '';
+$playerName = '';
+$csrfToken = '';
+
+if (!$offlineShell) {
+    require_once __DIR__ . '/../../core/bootstrap.php';
+
+    try {
+        $user = (new Auth($db))->getCurrentUser();
+        if (!$user) {
+            header('Location: /login.php?session_expired=1', true, 302);
+            exit;
+        }
+        $accountId = (string) (int) $user['id'];
+        $playerName = (string) ($user['name'] ?? '');
+        $csrfToken = (string) ($user['csrf_token'] ?? '');
+    } catch (Throwable $error) {
+        error_log('Rumblejack: ' . $error->getMessage());
+        header('Location: /login.php?error=1', true, 302);
+        exit;
+    }
+}
+
 session_write_close();
 
 $game = '/games/rumblejack/';
 // Bump with every asset change: sw.js precaches these exact ?v= URLs.
 $version = '2.0.0';
+$scripts = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'game'];
+$e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
 <!doctype html>
 <html lang="en">
@@ -25,16 +53,23 @@ $version = '2.0.0';
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#161120">
     <meta name="description" content="Race through three wild courses with Rumblejack, the Tasmanian devil. Whirl, bounce and bring the windmills back to life.">
+    <meta name="rumblejack-token" content="<?= $e($csrfToken) ?>">
     <title>Rumblejack · Skyseed Rush</title>
     <link rel="icon" href="/favicon.png" type="image/png">
+    <link rel="apple-touch-icon" href="<?= $game ?>img/icon-192.png">
+    <link rel="manifest" href="<?= $game ?>manifest.json?v=<?= $version ?>">
     <link rel="stylesheet" href="<?= $game ?>css/rumblejack.css?v=<?= $version ?>">
-    <?php foreach (['levels', 'engine', 'renderer', 'audio', 'game'] as $script): ?>
+    <?php foreach ($scripts as $script): ?>
         <script defer src="<?= $game ?>js/<?= $script ?>.js?v=<?= $version ?>"></script>
     <?php endforeach; ?>
 </head>
-<body data-account="<?= $accountId ?>">
+<body data-account="<?= $e($accountId) ?>" data-player-name="<?= $e($playerName) ?>" data-offline="<?= $offlineShell ? 'true' : 'false' ?>" data-version="<?= $version ?>">
     <header class="topbar">
+        <?php if ($offlineShell): ?>
+        <a class="arcade-link" href="/home/"><span aria-hidden="true">←</span> Home</a>
+        <?php else: ?>
         <a class="arcade-link" href="/games/"><span aria-hidden="true">←</span> Family Arcade</a>
+        <?php endif; ?>
         <div class="toolbar">
             <button id="help-button" type="button" class="tool-button" aria-haspopup="dialog"><span class="help-icon" aria-hidden="true">?</span> How to play</button>
             <button id="sound-button" type="button" class="tool-button" aria-label="Sound" aria-pressed="true">Sound <strong id="sound-state">On</strong></button>
@@ -53,6 +88,12 @@ $version = '2.0.0';
                     <noscript><p>Enable JavaScript to play Rumblejack.</p></noscript>
                     <p id="game-unavailable" hidden>Rumblejack needs a browser with Canvas support.</p>
                 </div>
+            </div>
+
+            <div class="menu-status">
+                <p id="player-line" class="player-line"<?= $playerName === '' ? ' hidden' : '' ?>>Playing as <strong id="player-name"><?= $e($playerName) ?></strong></p>
+                <p id="offline-chip" class="offline-chip" data-ready="<?= $offlineShell ? 'true' : 'false' ?>"<?= $offlineShell ? '' : ' hidden' ?>><?= $offlineShell ? '✓ Ready for offline' : 'Open once online to save it for your trip' ?></p>
+                <p id="pending-line" class="pending-line" role="status" hidden></p>
             </div>
 
             <div class="control-legend keyboard-guide" aria-label="Keyboard controls">
@@ -108,8 +149,10 @@ $version = '2.0.0';
                             <div><dt>Skyseeds</dt><dd id="result-seeds"></dd></div>
                             <div><dt>Wind gems</dt><dd id="result-gems"></dd></div>
                             <div><dt>Time</dt><dd id="result-time"></dd></div>
+                            <div id="result-score-row" class="result-score" hidden><dt>Score</dt><dd id="result-score"></dd></div>
                         </dl>
                         <p id="result-best" class="result-best" hidden>New best time!</p>
+                        <p id="result-sync" class="result-sync" role="status" hidden></p>
                         <div class="overlay-actions">
                             <button id="next-button" type="button" class="primary-button">Next course</button>
                             <button id="replay-button" type="button" class="secondary-button">Run it again</button>

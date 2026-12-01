@@ -2,7 +2,7 @@
 
 const CACHE_PREFIX = 'relatives-home-offline-';
 // Bump this when any of the offline files change, including shared home CSS or JS.
-const OFFLINE_VERSION = '15';
+const OFFLINE_VERSION = '16';
 const CACHE_NAME = CACHE_PREFIX + OFFLINE_VERSION;
 const OFFLINE_PAGE = '/home/offline.php';
 

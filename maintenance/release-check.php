@@ -99,6 +99,7 @@ try {
         'tracking migration 005' => 'RELATIVES_TRACKING_LIVE_SQL',
         'tracking migration 006' => 'RELATIVES_TRACKING_INVITES_SQL',
         'Flash ranked rounds migration' => 'RELATIVES_FLASH_ROUNDS_SQL',
+        'Rumblejack scores migration' => 'RELATIVES_RUMBLEJACK_SCORES_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -140,6 +141,14 @@ try {
             $fail('The Flash ranked rounds migration is incomplete.');
         }
         echo "Flash ranked rounds schema is ready.\n";
+    }
+    if (getenv('RELATIVES_RUMBLEJACK_SCORES_SQL') !== false) {
+        $lookup->execute(['rumblejack_scores']);
+        if (array_diff(['user_id', 'family_id', 'stage_id', 'run_score', 'score', 'time_ms', 'seeds', 'gems', 'mode',
+            'run_uuid', 'played_at', 'created_at', 'flagged'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The Rumblejack scores migration is incomplete.');
+        }
+        echo "Rumblejack scores schema is ready.\n";
     }
 } catch (Throwable) {
     $fail("Could not verify the release database.");

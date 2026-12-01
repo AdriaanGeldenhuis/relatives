@@ -1,0 +1,16 @@
+{
+    "name": "Rumblejack",
+    "short_name": "Rumblejack",
+    "description": "Race, bounce and whirl through three wild courses with Rumblejack the Tasmanian devil. Plays offline too.",
+    "id": "/games/rumblejack/",
+    "start_url": "/games/rumblejack/",
+    "scope": "/games/rumblejack/",
+    "display": "standalone",
+    "orientation": "landscape",
+    "background_color": "#161120",
+    "theme_color": "#161120",
+    "icons": [
+        { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    ]
+}

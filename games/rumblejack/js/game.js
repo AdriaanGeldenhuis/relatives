@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-    const { courses, STEP, VIEW_HEIGHT, WHIRL_COST, bitCount, createRun, update, burst, advanceParticles, drawRun, drawCard, createAudio } = Rumblejack;
+    const { courses, STEP, VIEW_HEIGHT, WHIRL_COST, bitCount, createRun, update, burst, advanceParticles, drawRun, drawCard, createAudio, storage } = Rumblejack;
     const $ = (id) => document.getElementById(id);
     const menu = $('menu');
     const cabinet = $('run');
@@ -12,10 +12,19 @@
         return;
     }
 
-    const storageKey = `relatives:rumblejack:v1:${document.body.dataset.account}`;
-    const soundKey = `${storageKey}:sound`;
+    const page = document.body.dataset;
+    const offlineShell = page.offline === 'true';
+    const stageIds = courses.map(stageIdFor);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const coarsePointer = matchMedia('(any-pointer: coarse)');
+    const touchScreen = matchMedia('(pointer: coarse)');
+    const portrait = matchMedia('(orientation: portrait)');
+    const syncText = {
+        queued: 'Score saved — it will upload when you are online',
+        uploaded: 'Score uploaded',
+        failed: 'Couldn’t save this score on this device',
+        kept: 'Score saved on this device',
+    };
     const help = $('help');
     const pausePanel = $('paused');
     const resultsPanel = $('results');
@@ -40,8 +49,9 @@
     const pressed = { jump: false, whirl: false };
     const messages = { checkpoint: ['Checkpoint!', 1.25], respawn: ['Try that jump again!', 1.4], gem: ['Wind gem found!', 1.15] };
 
+    storage.init(page.account, page.playerName);
     let records = readRecords();
-    let soundOn = readStorage(soundKey) !== 'off';
+    let soundOn = storage.getSound();
     const audio = createAudio(soundOn);
     let state = 'menu';
     let courseIndex = 0;
@@ -57,23 +67,43 @@
     let viewWidth = 960;
     let scale = 1;
     let returnFocus = playButton;
+    let autoFullscreen = false;
+    let leavingFullscreen = false;
+    let landscapeLock = true;
+    let resultRun = null;
+    let resultStored = false;
+    const uploaded = new Set();
+    const refused = new Set();
 
-    function readStorage(key) {
-        try { return localStorage.getItem(key); } catch { return null; }
+    // Stage ids are permanent; scoring.js owns the mapping, with the same
+    // fallback here so the courses stay playable if it failed to load.
+    function stageIdFor(course) {
+        try {
+            const id = Rumblejack.scoring?.stageIdFor?.(course);
+            if (typeof id === 'string' && id) return id;
+        } catch {
+            // Use the fallback below.
+        }
+        return course.stage || `${course.id}-1`;
     }
 
-    function writeStorage(key, value) {
-        try { localStorage.setItem(key, value); } catch { /* Keep this session playable. */ }
+    function scoreFor(stageId, seeds, gems, timeMs) {
+        try {
+            const score = Rumblejack.scoring?.runScore?.(stageId, seeds, gems, timeMs);
+            return Number.isSafeInteger(score) && score >= 0 ? score : null;
+        } catch {
+            return null;
+        }
     }
 
     function readRecords() {
-        let data;
-        try { data = JSON.parse(readStorage(storageKey)); } catch { data = null; }
-        return courses.map((_, index) => {
-            const record = data?.[index];
+        const { stages } = storage.load();
+        return stageIds.map((id) => {
+            const stage = stages[id];
             return {
-                time: Number.isFinite(record?.time) && record.time > 0 ? record.time : 0,
-                gems: record?.gems & 7,
+                time: stage?.timeMs > 0 ? stage.timeMs / 1000 : 0,
+                gems: stage?.gems ?? 0,
+                score: stage?.bestScore ?? 0,
             };
         });
     }
@@ -85,6 +115,7 @@
             return {
                 time: Number.isFinite(time) ? time : 0,
                 gems: saved.gems | current.gems,
+                score: Math.max(saved.score, current.score),
             };
         });
     }
@@ -145,6 +176,62 @@
         });
     }
 
+    function updatePlayer() {
+        const name = storage.player()?.name ?? '';
+        setText($('player-name'), name);
+        $('player-line').hidden = !name;
+    }
+
+    function updatePending(count = storage.pendingCount()) {
+        setText($('pending-line'), count === 1 ? '1 score waiting to upload' : `${count} scores waiting to upload`);
+        $('pending-line').hidden = count === 0;
+    }
+
+    function setOfflineReady(ready) {
+        const chip = $('offline-chip');
+        chip.hidden = false;
+        chip.dataset.ready = String(ready);
+        setText(chip, ready === 'pending' ? 'Saving for your trip…' : ready ? '✓ Ready for offline' : 'Open once online to save it for your trip');
+    }
+
+    // The cache exists from the moment an install starts, so also look for the
+    // offline shell, which only lands once every file was saved.
+    async function checkOfflineReady() {
+        const cacheName = `rumblejack-${page.version}`;
+        try {
+            const ready = await caches.has(cacheName) && Boolean(await caches.match('/games/rumblejack/?offline=1', { cacheName }));
+            setOfflineReady(ready);
+        } catch {
+            setOfflineReady(false);
+        }
+    }
+
+    function setResultSync(text) {
+        const line = $('result-sync');
+        setText(line, text);
+        line.hidden = !text;
+    }
+
+    function refreshResultSync() {
+        if (!resultRun) return;
+        if (uploaded.has(resultRun)) setResultSync(syncText.uploaded);
+        else if (refused.has(resultRun)) setResultSync(syncText.kept);
+        else if (storage.hasQueued(resultRun)) setResultSync(resultStored ? syncText.queued : syncText.failed);
+        // Another tab can upload the run first: once it leaves the queue unseen, it went up.
+        else setResultSync(resultStored ? syncText.uploaded : syncText.failed);
+    }
+
+    function onSyncChange(report) {
+        report.accepted.forEach((id) => uploaded.add(id));
+        report.rejected.forEach((id) => refused.add(id));
+        updatePending(report.pending);
+        refreshResultSync();
+    }
+
+    function flushScores() {
+        void Rumblejack.sync?.flush();
+    }
+
     function syncSound() {
         soundButton.setAttribute('aria-pressed', String(soundOn));
         setText($('sound-state'), soundOn ? 'On' : 'Off');
@@ -166,10 +253,73 @@
         expandButton.title = label;
     }
 
+    function unlockOrientation() {
+        try { screen.orientation?.unlock?.(); } catch { /* No lock was held. */ }
+    }
+
+    async function leaveFullscreen() {
+        if (document.fullscreenElement !== cabinet) return;
+        leavingFullscreen = true;
+        await document.exitFullscreen().catch(() => { leavingFullscreen = false; });
+    }
+
     async function exitExpand() {
         cabinet.removeAttribute('data-focus');
-        if (document.fullscreenElement === cabinet) await document.exitFullscreen().catch(() => {});
+        await leaveFullscreen();
+        unlockOrientation();
         syncExpand();
+    }
+
+    // Some browsers accept the lock a moment before the layout turns, and some
+    // accept it without turning at all.
+    function turnedLandscape() {
+        return new Promise((resolve) => {
+            const done = () => {
+                clearTimeout(timer);
+                portrait.removeEventListener('change', done);
+                resolve();
+            };
+            const timer = setTimeout(done, 600);
+            portrait.addEventListener('change', done);
+        });
+    }
+
+    // Full screen for the run. On touch screens it also turns the screen to
+    // landscape where the browser allows it. A fullscreen element cannot be
+    // rotated, so when a portrait screen will not lock it steps back out and
+    // the CSS turns the run instead. Every step is best effort.
+    async function enterExpand(auto) {
+        if (document.fullscreenElement === cabinet) return;
+        // Once a portrait lock has failed, later runs go straight to the CSS turn.
+        if (auto && !landscapeLock && portrait.matches) return;
+        if (!document.fullscreenEnabled || typeof cabinet.requestFullscreen !== 'function') {
+            if (!auto) cabinet.setAttribute('data-focus', '');
+            return;
+        }
+        try {
+            await cabinet.requestFullscreen({ navigationUI: 'hide' });
+        } catch {
+            if (!auto) cabinet.setAttribute('data-focus', '');
+            return;
+        }
+        autoFullscreen = auto;
+        if (cabinet.hidden) {
+            await exitExpand();
+            return;
+        }
+        if (!touchScreen.matches) return;
+        try {
+            if (typeof screen.orientation?.lock !== 'function') throw new Error('Orientation lock is unavailable');
+            await screen.orientation.lock('landscape');
+            if (portrait.matches) await turnedLandscape();
+            if (portrait.matches) throw new Error('The screen stayed in portrait');
+        } catch {
+            landscapeLock = false;
+            if (portrait.matches && document.fullscreenElement === cabinet) {
+                await leaveFullscreen();
+                if (!auto) cabinet.setAttribute('data-focus', '');
+            }
+        }
     }
 
     function setState(next) {
@@ -262,21 +412,57 @@
         run.events.length = 0;
     }
 
-    function prepareResults() {
+    // Saves the cleared run's bests and queues it for the family scoreboard.
+    function saveRun() {
+        const stageId = stageIds[courseIndex];
+        const timeMs = Math.max(1, Math.round(run.time * 1000));
+        const gems = bitCount(run.gemMask);
+        const score = scoreFor(stageId, run.seeds.size, gems, timeMs);
         refreshRecords();
         const record = records[courseIndex];
-        const best = record.time === 0 || run.time < record.time;
-        record.time = best ? run.time : record.time;
+        const previousMs = Math.round(record.time * 1000);
+        const best = previousMs === 0 || timeMs < previousMs;
+        const outcome = storage.recordStage(stageId, { timeMs, gems: run.gemMask, score });
+        if (best) record.time = timeMs / 1000;
         record.gems |= run.gemMask;
-        writeStorage(storageKey, JSON.stringify(records));
+        if (score !== null) record.score = Math.max(record.score, score);
 
+        resultRun = null;
+        resultStored = false;
+        if (storage.player()) {
+            const queued = storage.queueRun({
+                stage_id: stageId,
+                seeds: run.seeds.size,
+                gems,
+                time_ms: timeMs,
+                played_at: Date.now(),
+                mode: 'big',
+                ...(score === null ? {} : { score }),
+            });
+            resultRun = queued.uuid ?? null;
+            resultStored = queued.ok;
+            setResultSync(queued.ok ? syncText.queued : syncText.failed);
+            updatePending();
+            flushScores();
+        } else {
+            // No player known on this device: bests last for this visit only.
+            setResultSync(outcome.stored === 'device' ? syncText.kept : '');
+        }
+        return { best, bestScore: outcome.bestScore && outcome.previous.bestScore > 0, score };
+    }
+
+    function prepareResults() {
+        const { best, bestScore, score } = saveRun();
         const final = courseIndex === courses.length - 1;
         setText($('result-course'), run.course.title);
         setText($('result-title'), final ? 'The windmills are awake!' : 'Course clear!');
         setText($('result-seeds'), `${run.seeds.size} / ${run.course.seeds.length}`);
         setText($('result-gems'), `${bitCount(run.gemMask)} / ${run.course.gems.length}`);
         setText($('result-time'), formatTime(run.time));
-        $('result-best').hidden = !best;
+        setText($('result-score'), score === null ? '' : score.toLocaleString());
+        $('result-score-row').hidden = score === null;
+        setText($('result-best'), best && bestScore ? 'New best time and score!' : best ? 'New best time!' : 'New best score!');
+        $('result-best').hidden = !best && !bestScore;
         $('courses-button').hidden = final;
         setText(nextButton, final ? 'Back to courses' : 'Next course');
         clearInput();
@@ -347,6 +533,13 @@
         audio.play(true, true);
         focus(field);
         startLoop();
+        if (touchScreen.matches && !isExpanded()) {
+            void enterExpand(true).then(() => {
+                syncExpand();
+                sizeField();
+                if (state === 'playing') focus(field);
+            });
+        }
     }
 
     function pause() {
@@ -433,43 +626,77 @@
     });
     soundButton.addEventListener('click', (event) => {
         soundOn = !soundOn;
-        writeStorage(soundKey, soundOn ? 'on' : 'off');
+        storage.setSound(soundOn);
         audio.toggle(soundOn);
         syncSound();
         if (state === 'playing' && event.detail > 0) focus(field);
     });
     expandButton.addEventListener('click', async () => {
         if (isExpanded()) await exitExpand();
-        else {
-            try {
-                if (document.fullscreenEnabled && cabinet.requestFullscreen) await cabinet.requestFullscreen();
-                else cabinet.setAttribute('data-focus', '');
-            } catch {
-                cabinet.setAttribute('data-focus', '');
-            }
-        }
+        else await enterExpand(false);
         syncExpand();
         sizeField();
         if (state === 'playing') focus(field);
     });
     document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement !== cabinet) {
+            // Leaving a run's automatic full screen another way (a back
+            // gesture, say) pauses rather than playing on in a new layout.
+            const unexpected = autoFullscreen && !leavingFullscreen;
+            autoFullscreen = false;
+            leavingFullscreen = false;
+            unlockOrientation();
+            if (unexpected) pause();
+        }
         syncExpand();
         sizeField();
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
     window.addEventListener('blur', pause);
     window.addEventListener('storage', (event) => {
-        if (event.key === storageKey) {
+        if (event.key === null || storage.isSaveKey(event.key)) {
             refreshRecords();
             updateMenu();
+        }
+        if (event.key === null || storage.isQueueKey(event.key)) {
+            updatePending();
+            refreshResultSync();
         }
     });
     const resize = new ResizeObserver(sizeField);
     resize.observe(field);
     coarsePointer.addEventListener('change', syncTouchControls);
 
+    // The installed copy of the game lives in the service worker's cache. The
+    // offline shell is that copy, so reaching it proves the game is saved.
+    function registerOffline() {
+        if (offlineShell) {
+            setOfflineReady(true);
+            return;
+        }
+        if (!('serviceWorker' in navigator) || typeof caches === 'undefined') return;
+        setOfflineReady('pending');
+        const watch = (worker) => worker?.addEventListener('statechange', () => {
+            if (worker.state === 'activated' || worker.state === 'redundant') void checkOfflineReady();
+        });
+        navigator.serviceWorker.register('/games/rumblejack/sw.js', { updateViaCache: 'none' }).then((registration) => {
+            watch(registration.installing);
+            registration.addEventListener('updatefound', () => watch(registration.installing));
+        }).catch(() => setOfflineReady(false));
+        navigator.serviceWorker.addEventListener('controllerchange', () => void checkOfflineReady());
+        navigator.serviceWorker.ready.then(checkOfflineReady).catch(() => {});
+        // Ask the browser to keep queued scores through storage pressure.
+        navigator.storage?.persisted?.()
+            .then((persisted) => persisted || navigator.storage.persist?.())
+            .catch(() => {});
+    }
+
     updateMenu();
+    updatePlayer();
+    updatePending();
     syncSound();
     syncTouchControls();
+    registerOffline();
+    void Rumblejack.sync?.start({ onChange: onSyncChange });
     playButton.disabled = false;
 })();
