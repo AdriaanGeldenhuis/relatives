@@ -14,7 +14,9 @@ if (empty($_SESSION['user_id'])) {
 $accountId = (int) $_SESSION['user_id'];
 session_write_close();
 
-$assets = '/games/rumblejack/assets/';
+$game = '/games/rumblejack/';
+// Bump with every asset change: sw.js precaches these exact ?v= URLs.
+$version = '2.0.0';
 ?>
 <!doctype html>
 <html lang="en">
@@ -25,9 +27,9 @@ $assets = '/games/rumblejack/assets/';
     <meta name="description" content="Race through three wild courses with Rumblejack, the Tasmanian devil. Whirl, bounce and bring the windmills back to life.">
     <title>Rumblejack · Skyseed Rush</title>
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="<?= $assets ?>game.css?v=<?= filemtime(__DIR__ . '/assets/game.css') ?>">
-    <?php foreach (['courses', 'engine', 'renderer', 'audio', 'game'] as $script): ?>
-        <script defer src="<?= $assets . $script ?>.js?v=<?= filemtime(__DIR__ . '/assets/' . $script . '.js') ?>"></script>
+    <link rel="stylesheet" href="<?= $game ?>css/rumblejack.css?v=<?= $version ?>">
+    <?php foreach (['levels', 'engine', 'renderer', 'audio', 'game'] as $script): ?>
+        <script defer src="<?= $game ?>js/<?= $script ?>.js?v=<?= $version ?>"></script>
     <?php endforeach; ?>
 </head>
 <body data-account="<?= $accountId ?>">
@@ -42,7 +44,7 @@ $assets = '/games/rumblejack/assets/';
     <main class="game-main">
         <section id="menu" aria-labelledby="game-title">
             <div class="hero">
-                <img class="hero-art" src="<?= $assets ?>skyseed-cover.webp" alt="" width="1672" height="941" fetchpriority="high" draggable="false">
+                <img class="hero-art" src="<?= $game ?>img/cover.webp" alt="" width="1672" height="941" fetchpriority="high" draggable="false">
                 <div class="hero-copy">
                     <p class="subtitle"><span class="seed-icon" aria-hidden="true"></span> Skyseed Rush</p>
                     <h1 id="game-title" aria-label="Rumblejack"><span>Rumble</span><em>jack</em></h1>
