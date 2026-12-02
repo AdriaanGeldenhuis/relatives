@@ -1,15 +1,21 @@
 -- Synthetic schema used by the authenticated release smoke test.
 CREATE TABLE families (
-    id BIGINT UNSIGNED PRIMARY KEY, name VARCHAR(120) NOT NULL,
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL,
+    owner_user_id BIGINT UNSIGNED, invite_code CHAR(8) UNIQUE, trial_started_at DATETIME,
     timezone VARCHAR(64) DEFAULT 'Africa/Johannesburg', created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     trial_ends_at DATETIME, subscription_status VARCHAR(16) DEFAULT 'trial', subscription_expires_at DATETIME
 ) ENGINE=InnoDB;
 CREATE TABLE users (
-    id BIGINT UNSIGNED PRIMARY KEY, family_id BIGINT UNSIGNED NOT NULL, role VARCHAR(16) NOT NULL,
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, family_id BIGINT UNSIGNED NOT NULL, role VARCHAR(16) NOT NULL,
     full_name VARCHAR(120) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL,
     status VARCHAR(16) DEFAULT 'active', avatar_color VARCHAR(7), has_avatar TINYINT DEFAULT 0,
-    last_login DATETIME, location_sharing TINYINT DEFAULT 1
+    last_login DATETIME, location_sharing TINYINT DEFAULT 1, location_tracking_mode VARCHAR(16),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+CREATE TABLE shopping_lists (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, family_id BIGINT UNSIGNED NOT NULL,
+    name VARCHAR(120) NOT NULL, icon VARCHAR(50), created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE sessions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL,
     session_token CHAR(64) NOT NULL UNIQUE, csrf_token CHAR(64) NOT NULL, ip VARBINARY(16), user_agent VARCHAR(255),

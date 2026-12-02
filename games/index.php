@@ -20,6 +20,11 @@ $userId = (int)$user['id'];
 $familyId = (int)$user['family_id'];
 
 $games = [
+    'who-did-that' => [
+        'name' => 'Who Did That?', 'path' => 'who_did_that', 'type' => 'Family guessing game', 'modes' => 'family',
+        'copy' => 'Guess who did it, then find out what really happened.',
+        'art' => '/games/who_did_that/cover.webp', 'size' => [1200, 800]
+    ],
     'rumblejack' => [
         'name' => 'Rumblejack', 'path' => 'rumblejack', 'type' => 'Speed platformer · Offline', 'modes' => 'solo offline',
         'copy' => 'Race, loop and whirl through a whole island — even on a plane.',
@@ -188,7 +193,7 @@ require_once __DIR__ . '/../shared/components/header.php';
                 <article class="game-cabinet" data-game="<?= $key ?>" data-play-modes="<?= $game['modes'] ?>" data-scene>
                     <a class="game-card" href="/games/<?= $game['path'] ?>/" aria-labelledby="game-<?= $key ?>">
                         <img class="scene-art" src="<?= $game['art'] ?>" width="<?= $game['size'][0] ?>" height="<?= $game['size'][1] ?>"
-                             alt="" loading="<?= in_array($key, ['rumblejack', 'flash', 'snake'], true) ? 'eager' : 'lazy' ?>" decoding="async" draggable="false">
+                             alt="" loading="<?= in_array($key, ['who-did-that', 'rumblejack', 'flash'], true) ? 'eager' : 'lazy' ?>" decoding="async" draggable="false">
                         <span class="scene-light" aria-hidden="true"></span>
                         <span class="scene-effect" aria-hidden="true"></span>
                         <span class="game-type"><?= $game['type'] ?></span>

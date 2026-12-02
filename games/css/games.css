@@ -198,6 +198,7 @@ body[data-area='games'] .games-main {
 .arcade-mode[aria-checked='false'] .mode-indicator::after { right: auto; left: 2px; box-shadow: none; background: #6d7a8a; }
 
 .games-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 13px; margin-top: 12px; }
+[data-game='who-did-that'] { --scene-accent: #ddf3a3; --scene-position: 68% 46%; --scene-bg: #18382e; --scene-animation: arcade-glint 3.4s ease-in-out; }
 [data-game='rumblejack'] { --scene-accent: #d8fa6d; --scene-position: 82% 47%; --scene-bg: #241539; --scene-animation: arcade-drift 3.1s ease-out; }
 [data-game='flash'] { --scene-accent: #ffc863; --scene-position: 70% 45%; --scene-bg: #151826; --scene-animation: arcade-glint 3.7s ease-in-out; }
 [data-game='snake'] { --scene-accent: #acf889; --scene-position: 69% 48%; --scene-bg: #111c22; --scene-animation: arcade-drift 3.1s ease-out; }

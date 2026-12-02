@@ -20,7 +20,7 @@ $navigationGroups = $navigationUser ? [
     'Account' => ['profile' => ['/profile/', 'Profile & settings', '👤'], 'legal' => ['/legal/', 'Legal', '⚖️']],
 ] : [
     'Account' => [
-        'login.php' => ['/login.php', 'Sign in', '👤'],
+        'login.php' => [$publicSignInPath ?? '/login.php', 'Sign in', '👤'],
         'register-create.php' => ['/register-create.php', 'Create a family', '🏠'],
         'register-join.php' => ['/register-join.php', 'Join a family', '✉️'],
     ],
@@ -55,7 +55,7 @@ $navigationHome = $navigationUser ? '/home/' : '/';
                     <?php endif; ?>
                 </a>
             <?php else: ?>
-                <a class="site-control site-sign-in" href="/login.php">Sign in</a>
+                <a class="site-control site-sign-in" href="<?= htmlspecialchars($publicSignInPath ?? '/login.php', ENT_QUOTES, 'UTF-8') ?>">Sign in</a>
             <?php endif; ?>
         </div>
     </div>
@@ -75,7 +75,7 @@ $navigationHome = $navigationUser ? '/home/' : '/';
                         $navigationPath === $url || ($key === 'legal' && $navigationPath === '/legal/index.php')
                     );
                     ?>
-                    <a href="<?= $url ?>"<?= $current ? ' aria-current="page"' : '' ?>>
+                        <a href="<?= htmlspecialchars($url, ENT_QUOTES, 'UTF-8') ?>"<?= $current ? ' aria-current="page"' : '' ?>>
                         <?php if ($icon): ?><span aria-hidden="true"><?= $icon ?></span><?php endif; ?>
                         <?= htmlspecialchars($label) ?>
                     </a>

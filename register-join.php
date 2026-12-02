@@ -2,10 +2,20 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/core/session_boot.php';
+require_once __DIR__ . '/games/who_did_that/links.php';
+
+$gameRound = whoDidThatPublicId($_POST['round'] ?? $_GET['round'] ?? null);
+$gameDestination = $gameRound === null ? null : whoDidThatRoundPath($gameRound);
+$publicSignInPath = whoDidThatLoginPath($gameDestination);
+if ($gameDestination !== null) {
+    header('Cache-Control: private, no-store');
+    header('Referrer-Policy: no-referrer');
+    header('X-Robots-Tag: noindex, nofollow, noarchive');
+}
 
 // If already logged in, redirect
 if (isset($_SESSION['user_id'])) {
-    header('Location: /home/', true, 302);
+    header('Location: ' . ($gameDestination ?? '/home/'), true, 302);
     exit;
 }
 
@@ -57,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $loginResult = $auth->login($formData['email'], $password);
             
             if ($loginResult['success']) {
-                header('Location: /home/?welcome=1', true, 302);
+                header('Location: ' . ($gameDestination ?? '/home/?welcome=1'), true, $gameDestination === null ? 302 : 303);
                 exit;
             }
         }
@@ -85,6 +95,9 @@ require __DIR__ . '/shared/components/public-head.php';
                 <?php endif; ?>
 
                 <form method="post" class="auth-form">
+                    <?php if ($gameRound !== null): ?>
+                        <input type="hidden" name="round" value="<?= e($gameRound) ?>">
+                    <?php endif; ?>
                     <div class="form-field">
                         <label for="invite_code">Invite code</label>
                         <input id="invite_code" name="invite_code" type="text" placeholder="e.g. ABC123" value="<?= htmlspecialchars($formData['invite_code']) ?>" autocapitalize="characters" spellcheck="false" maxlength="8" required>
@@ -94,7 +107,7 @@ require __DIR__ . '/shared/components/public-head.php';
                 </form>
 
                 <div class="auth-alternatives">
-                    <a class="text-link" href="/login.php">Already have an account? Sign in</a>
+                    <a class="text-link" href="<?= e($publicSignInPath) ?>">Already have an account? Sign in</a>
                     <a class="text-link" href="/register-create.php">Create a family</a>
                 </div>
             </div>

@@ -2,10 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/core/session_boot.php';
+require_once __DIR__ . '/games/who_did_that/links.php';
+
+$gameDestination = ($_POST['game'] ?? $_GET['game'] ?? null) === 'who-did-that' ? WHO_DID_THAT_CREATE : null;
+$publicSignInPath = whoDidThatLoginPath($gameDestination);
 
 // If already logged in, redirect
 if (isset($_SESSION['user_id'])) {
-    header('Location: /home/', true, 302);
+    header('Location: ' . ($gameDestination ?? '/home/'), true, 302);
     exit;
 }
 
@@ -76,7 +80,7 @@ require __DIR__ . '/shared/components/public-head.php';
                         <button type="button" class="button button-outline" id="copy-invite" hidden>Copy code</button>
                         <small id="copy-status" role="status"></small>
                     </div>
-                    <a href="/login.php" class="button button-lime auth-submit">Continue to sign in <span class="button-arrow" aria-hidden="true"></span></a>
+                    <a href="<?= e($publicSignInPath) ?>" class="button button-lime auth-submit">Continue to sign in <span class="button-arrow" aria-hidden="true"></span></a>
                 <?php else: ?>
                     <h1>Start your family hub.</h1>
                     <p class="auth-description">Create a space for your family, then invite everyone in.</p>
@@ -86,6 +90,9 @@ require __DIR__ . '/shared/components/public-head.php';
                     <?php endif; ?>
 
                     <form method="post" class="auth-form">
+                        <?php if ($gameDestination !== null): ?>
+                            <input type="hidden" name="game" value="who-did-that">
+                        <?php endif; ?>
                         <div class="form-field">
                             <label for="family_name">Family name</label>
                             <input id="family_name" name="family_name" type="text" placeholder="e.g. The Smiths" value="<?= htmlspecialchars($formData['family_name']) ?>" required>
@@ -95,7 +102,7 @@ require __DIR__ . '/shared/components/public-head.php';
                     </form>
 
                     <div class="auth-alternatives">
-                        <a class="text-link" href="/login.php">Already have an account? Sign in</a>
+                        <a class="text-link" href="<?= e($publicSignInPath) ?>">Already have an account? Sign in</a>
                         <a class="text-link" href="/register-join.php">Join with an invite</a>
                     </div>
                 <?php endif; ?>

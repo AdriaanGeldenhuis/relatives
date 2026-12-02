@@ -42,7 +42,7 @@ jobs:
           git ls-files -z '*.js' '*.cjs' | xargs -0 -r -n1 node --check
           node --test tracking/tests/wake-ui.test.cjs tests/rumblejack.test.cjs tests/rumblejack-offline.test.cjs tests/rumblejack-scoring.test.cjs tests/rumblejack-input.test.cjs tests/rumblejack-art.test.cjs
           composer install --no-dev --no-interaction --prefer-dist --no-scripts --optimize-autoloader
-      - name: Check authenticated chat, reminders and tracking
+      - name: Check authenticated chat, reminders, tracking and Who Did That?
         shell: bash
         env:
           FIXTURE_DB_CONTAINER: ${{ job.services.database.id }}
@@ -52,9 +52,11 @@ jobs:
         run: |
           set -euo pipefail
           docker exec -e MYSQL_PWD=release-fixture "$FIXTURE_DB_CONTAINER" mariadb -uroot \
-            -e 'CREATE DATABASE relatives_tracking_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+            -e 'CREATE DATABASE relatives_tracking_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+                CREATE DATABASE relatives_who_did_that_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
           php tracking/tests/reliability.php
           bash tests/reliability-smoke.sh "$FIXTURE_DB_CONTAINER"
+          bash tests/who-did-that-smoke.sh "$FIXTURE_DB_CONTAINER"
       - name: Deploy website and Android sources over SSH
         shell: bash
         env:
@@ -127,8 +129,9 @@ jobs:
           tracking_invites_sql=$(base64 -w0 tracking/migrations/006_live_invites.sql)
           flash_rounds_sql=$(base64 -w0 games/flash_challenge/rounds.sql)
           rumblejack_scores_sql=$(base64 -w0 migrations/rumblejack-scores-v1.sql)
+          who_did_that_sql=$(base64 -w0 migrations/who-did-that-v1.sql)
           ssh -F "$temp/ssh_config" relatives-production \
-            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql'; $preflight" \
+            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql' RELATIVES_WHO_DID_THAT_SQL='$who_did_that_sql'; $preflight" \
             < maintenance/release-check.php
           mkdir "$temp/site"
           # Keep the SSH files private and stage web files with their normal read permissions.
@@ -238,9 +241,14 @@ jobs:
             calendar/css/calendar.css schedule/css/schedule.css admin/css/admin.css home/sw.js \
             games/snake/sw.js games/blockforge/sw.js games/neon_nibbler/sw.js \
             games/flash_challenge/sw.js games/30_seconds_offline/sw.js \
+            games/who_did_that/game.css games/who_did_that/game.js games/who_did_that/cover.webp \
             games/rumblejack/sw.js games/rumblejack/css/rumblejack.css; do
             verify_asset "$asset?v=$version" "$asset"
           done
+          demo=$(curl --fail --silent --show-error --compressed --max-time 20 --retry 2 \
+            "https://www.relatives.co.za/games/who_did_that/demo.php?guess=2&v=$version")
+          [[ $demo == *'It was Grandpa.'* && $demo == *'Make a round for your family'* ]]
+          printf 'Verified Who Did That? public demo\n'
           if ! curl --fail --silent --show-error --compressed --max-time 20 --retry 2 \
             "https://www.relatives.co.za/home/offline.php?offline=$version" | cmp -s <(php home/offline.php) -; then
             printf '::error::Could not verify the public Home offline page\n'

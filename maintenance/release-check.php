@@ -100,6 +100,7 @@ try {
         'tracking migration 006' => 'RELATIVES_TRACKING_INVITES_SQL',
         'Flash ranked rounds migration' => 'RELATIVES_FLASH_ROUNDS_SQL',
         'Rumblejack scores migration' => 'RELATIVES_RUMBLEJACK_SCORES_SQL',
+        'Who Did That? migration' => 'RELATIVES_WHO_DID_THAT_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -150,6 +151,17 @@ try {
         }
         echo "Rumblejack scores schema is ready.\n";
     }
+    foreach ([
+        'who_did_that_rounds' => ['id', 'public_id', 'family_id', 'author_id', 'submission_key', 'question',
+            'choice_1', 'choice_2', 'choice_3', 'correct_option', 'story', 'created_at'],
+        'who_did_that_guesses' => ['round_id', 'user_id', 'chosen_option', 'created_at'],
+    ] as $table => $columns) {
+        $lookup->execute([$table]);
+        if (array_diff($columns, $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The Who Did That? migration is incomplete.');
+        }
+    }
+    echo "Who Did That? schema is ready.\n";
 } catch (Throwable) {
     $fail("Could not verify the release database.");
 }

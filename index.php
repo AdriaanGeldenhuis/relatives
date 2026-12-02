@@ -30,6 +30,7 @@ require __DIR__ . '/shared/components/public-head.php';
                     <div class="landing-actions">
                         <a class="button welcome-primary" href="/register-create.php">Create your family hub <span class="button-arrow" aria-hidden="true"></span></a>
                         <a class="text-link" href="/register-join.php">I have an invite</a>
+                        <a class="text-link" href="/games/who_did_that/demo.php">Try Who Did That?</a>
                     </div>
                 </div>
                 <?php renderWelcomeWeather(WEATHER_DEFAULT_PLACE['name']); ?>
