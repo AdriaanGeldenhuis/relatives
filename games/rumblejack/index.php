@@ -43,10 +43,11 @@ session_write_close();
 $game = '/games/rumblejack/';
 // Bump with every asset change: sw.js precaches these exact ?v= URLs, and the
 // CDN and browsers keep each ?v= URL for up to a year, so a version that has
-// already shipped (2.0.0 and 2.1.0 did, with earlier scripts and stylesheets)
-// can never be reused for new content.
-$version = '2.2.0';
-$scripts = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
+// already been served (2.0.0 shipped; 2.1.0 and 2.2.0 were served from the
+// branch, with earlier scripts and stylesheets) can never be reused for new
+// content.
+$version = '2.3.0';
+$scripts = ['levels', 'scoring', 'engine', 'sprites', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
 $homeLink = $offlineShell ? '/home/' : '/games/';
 $homeLabel = $offlineShell ? 'Home' : 'Family Arcade';
 $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -157,13 +158,13 @@ $letters = static function (string $word, int $offset): string {
                     <span class="mode-art" aria-hidden="true"><canvas class="mode-hero" width="240" height="240"></canvas><span class="mode-portrait"></span><i class="mode-star s1"></i><i class="mode-star s2"></i><i class="mode-star s3"></i><i class="mode-size">Little</i></span>
                     <span class="mode-name">Little Devil</span>
                     <span class="mode-age">Ages 4–7</span>
-                    <span id="little-copy" class="mode-copy">A gentler ride with extra help. Great for little paws.</span>
+                    <span id="little-copy" class="mode-copy">A slower run, safety nets over the pits, and bumps cost fewer seeds.</span>
                 </button>
                 <button type="button" class="mode-card mode-big" data-mode="big" aria-pressed="false" aria-describedby="big-copy" data-autofocus>
                     <span class="mode-art" aria-hidden="true"><canvas class="mode-hero" width="240" height="240"></canvas><span class="mode-portrait"></span><i class="mode-streak k1"></i><i class="mode-streak k2"></i><i class="mode-streak k3"></i><i class="mode-size">Big</i></span>
                     <span class="mode-name">Big Devil</span>
                     <span class="mode-age">Full speed</span>
-                    <span id="big-copy" class="mode-copy">The real rush: top speed, and every second counts.</span>
+                    <span id="big-copy" class="mode-copy">The real rush at full speed: no nets, and every second counts.</span>
                 </button>
             </div>
             <p class="screen-note">You can change this any time in Settings.</p>
@@ -380,7 +381,7 @@ $letters = static function (string $word, int $offset): string {
                                 <path class="ill-arrow" d="M96 54h44l-9-9m9 9l-9 9"/>
                             </svg>
                             <h3>Rev up!</h3>
-                            <p class="howto-tip">Hold, then let go</p>
+                            <p class="howto-tip">Stand still, hold, let go</p>
                             <p class="howto-keys"><span class="for-touch">Hold <b class="pad-chip chip-whirl">Whirl</b></span><span class="for-keys">Hold <kbd>X</kbd></span><span class="for-pad">Hold <b class="pad-a pad-x">X</b></span></p>
                         </li>
                         <li class="howto-card" style="--tone:#8fb6ff" data-needs="loops">

@@ -66,6 +66,14 @@
         return entry;
     }
 
+    // Drops cached sprites (they rebuild on demand). With `keep`, entries whose
+    // key starts with one of those prefixes survive.
+    function releaseSprites(keep = []) {
+        for (const id of [...store.keys()]) {
+            if (!keep.some((prefix) => id.startsWith(prefix))) store.delete(id);
+        }
+    }
+
     function blit(ctx, entry, x, y, k = 1) {
         ctx.drawImage(entry.canvas, x - entry.ox * k, y - entry.oy * k, entry.w * k, entry.h * k);
     }
@@ -188,16 +196,41 @@
         return [mx + nx * slack, my + ny * slack];
     }
 
-    function drawLeg(ctx, leg, color, C) {
-        const knee = kneeFor(leg.hip, leg.foot, leg.bend || 2);
-        limb(ctx, leg.hip, knee, leg.foot, 12, color, C);
+    // Two-bone leg: the knee always bends forward (+x).
+    function ikKnee(hip, foot, thigh, shin) {
+        const dx = foot[0] - hip[0];
+        const dy = foot[1] - hip[1];
+        const d = clamp(Math.hypot(dx, dy) || 1, Math.abs(thigh - shin) + .5, thigh + shin - .01);
+        const base = Math.atan2(dy, dx);
+        const a = Math.acos(clamp((thigh * thigh + d * d - shin * shin) / (2 * thigh * d), -1, 1));
+        const k1 = [hip[0] + Math.cos(base + a) * thigh, hip[1] + Math.sin(base + a) * thigh];
+        const k2 = [hip[0] + Math.cos(base - a) * thigh, hip[1] + Math.sin(base - a) * thigh];
+        return k1[0] >= k2[0] ? k1 : k2;
+    }
+
+    function drawLeg(ctx, leg, color, C, near) {
+        const knee = leg.knee || kneeFor(leg.hip, leg.foot, leg.bend || 2);
+        limb(ctx, leg.hip, knee, leg.foot, leg.width || 12, color, C);
+        if (near && leg.knee && !EXTRA) {
+            // Rim light down the back of the thigh so the leg reads against the body.
+            ctx.beginPath();
+            ctx.moveTo(leg.hip[0] - 3.2, leg.hip[1] - 1);
+            ctx.quadraticCurveTo(knee[0] - 4, knee[1] - 3.5, knee[0] - .5, knee[1] - 4.2);
+            ctx.strokeStyle = C.furLight;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+        }
         // A swinging foot at sprint speed stretches into a short smear.
         const smear = (leg.smear || 0) * (leg.swing || 0);
         ctx.save();
         ctx.translate(leg.foot[0], leg.foot[1]);
-        ctx.rotate((leg.rot || 0) * (1 - smear * .6));
-        inkOval(ctx, 4.5 - smear * 5, -3.2, 9 + smear * 7, 5.2 - smear * 1.1, color, C.outline);
-        if ((leg.rot || 0) > .55 && smear < .3) fillOval(ctx, 4.5, -.6, 6, 2.6, C.pad);
+        ctx.rotate((leg.rot || 0) * (1 - smear * .4));
+        inkOval(ctx, 4.5 - smear * 3, -3.2, 9 + smear * 4, 5.4 - smear * .8, color, C.outline);
+        // Pink sole flashes when the foot kicks back (like the key art).
+        if ((leg.rot || 0) > .55) {
+            fillOval(ctx, 5, -.3, 6.2, 2.7, C.pad);
+            fillOval(ctx, 11.2, -2.2, 1.8, 1.5, C.pad);
+        }
         stroke(ctx, [[11.5, -4.5], [13.6, -3.6]], C.claw, 1.4);
         stroke(ctx, [[11.8, -1.6], [13.8, -.9]], C.claw, 1.4);
         ctx.restore();
@@ -331,7 +364,7 @@
         ctx.restore();
     }
 
-    function drawEye(ctx, x, y, rx, ry, P, C) {
+    function drawEye(ctx, x, y, rx, ry, P, C, inner = 1) {
         const mood = P.eyes || 'open';
         ctx.lineCap = 'round';
         if (mood === 'happy') {
@@ -368,11 +401,22 @@
         fillOval(ctx, lx, ly + ry * iris * .35, rx * iris * .9, ry * iris * .55, C.irisDark);
         fillOval(ctx, lx, ly, rx * iris * .52, ry * iris * .56, C.pupil);
         fillOval(ctx, lx + rx * .22, ly - ry * .32, rx * .26, ry * .22, C.white);
-        const lid = mood === 'narrow' ? .42 : mood === 'half' ? .52 : 0;
+        // Upper lid: a slanted fur lid gives open eyes the key art's keen,
+        // determined almond shape (the inner corner sits lower).
+        const keen = clamp(P.brow || 0, 0, 1);
+        const lid = mood === 'narrow' ? .42 : mood === 'half' ? .52 : mood === 'open' ? .07 + .11 * keen : 0;
         if (lid) {
+            const tilt = mood === 'open' ? .02 + .1 * keen : 0;
+            const at = (side) => y - ry + ry * 2 * (lid + tilt * side * inner);
+            ctx.beginPath();
+            ctx.moveTo(x - rx * 1.3, y - ry * 1.3);
+            ctx.lineTo(x + rx * 1.3, y - ry * 1.3);
+            ctx.lineTo(x + rx * 1.3, at(1.2));
+            ctx.lineTo(x - rx * 1.3, at(-1.2));
+            ctx.closePath();
             ctx.fillStyle = C.fur;
-            ctx.fillRect(x - rx * 1.3, y - ry * 1.3, rx * 2.6, ry * 2 * lid + ry * .3);
-            stroke(ctx, [[x - rx * 1.1, y - ry + ry * 2 * lid], [x + rx * 1.1, y - ry + ry * 2 * lid - 1]], C.outline, 2);
+            ctx.fill();
+            stroke(ctx, [[x - rx * 1.1, at(-1.1)], [x + rx * 1.1, at(1.1)]], C.outline, mood === 'open' ? 2.4 : 2);
         }
         ctx.restore();
     }
@@ -450,7 +494,7 @@
         ctx.translate(-4, 46);
         const earRot = P.earRot || 0;
         // Back ear, set wide on the skull.
-        drawEar(ctx, -8, -69.5, -.72 - earRot * 1.05, 1.02, C);
+        drawEar(ctx, -8, -69.5, P.earBack ?? -.72 - earRot * 1.05, 1.02, C);
         // Broad, slightly flat-topped skull.
         ctx.beginPath();
         ctx.ellipse(5, -61.5, 22.5, 17.6, -.06, 0, TAU);
@@ -484,7 +528,7 @@
             stroke(ctx, [[-3, -55], [-11, -53.5]], C.creamShade, 1.5);
         }
         // Front ear.
-        drawEar(ctx, 13, -76, .28 - earRot * .92, 1.1, C);
+        drawEar(ctx, P.earFrontX ?? 13, P.earFrontY ?? -76, P.earFront ?? .28 - earRot * .92, 1.1, C);
         // Broad muzzle, big nose, whiskers.
         inkOval(ctx, 23, -52, 14.6, 10.6, C.cream, C.outline, -.1);
         if (!EXTRA) {
@@ -500,8 +544,8 @@
             stroke(ctx, [[31.5, -53.2], [44, -55.6]], C.outline, 1.1);
             stroke(ctx, [[31.5, -51.4], [44, -49.8]], C.outline, 1.1);
             // Eyes and brows.
-            drawEye(ctx, 5.5, -65.8, 5.3, 7.4, P, C);
-            drawEye(ctx, 17.4, -66.4, 6.6, 8.4, P, C);
+            drawEye(ctx, 5.5, -65.8, 5.3, 7.4, P, C, 1);
+            drawEye(ctx, 17.4, -66.4, 6.6, 8.4, P, C, -1);
             const brow = P.brow || 0;
             const lift = P.browLift || 0;
             stroke(ctx, [[.5, -75 - lift + brow * 1.5], [9.2, -76.2 - lift - brow * 2]], C.outline, 3);
@@ -580,15 +624,15 @@
         drawTail(ctx, P, C);
         if (P.arms) drawArm(ctx, P.arms[0], C.furShade, C);
         ctx.restore();
-        if (P.legs) drawLeg(ctx, P.legs[0], C.furShade, C);
+        if (P.legs) drawLeg(ctx, P.legs[0], C.furShade, C, false);
         ctx.save();
         upper();
         const scarf = P.scarf || { angle: Math.PI + .25, length: 24, wave: 4 };
         ribbon(ctx, -13, -47, scarf.angle + .24, scarf.length * .84, 9, scarf.wave, time * 13 + 1.7, C, true);
         drawTorso(ctx, C);
         ctx.restore();
-        if (P.legs) drawLeg(ctx, P.legs[1], C.fur, C);
         if (P.smear && P.legs) footLines(ctx, P.legs, P.smear);
+        if (P.legs) drawLeg(ctx, P.legs[1], C.fur, C, true);
         ctx.save();
         upper();
         ribbon(ctx, -13, -48, scarf.angle, scarf.length, 10, scarf.wave, time * 13, C, false);
@@ -696,50 +740,103 @@
     // stride stays readable (about 4 steps a second) even at 1300 px/s.
     const stepLength = (speed) => 13 + Math.abs(speed) * .028;
 
+    // Catmull-Rom through keyframes `pts` at knots `at` (0..1), for v in [0, 1].
+    function pathAt(pts, at, v) {
+        let i = 0;
+        while (i < at.length - 2 && v > at[i + 1]) i++;
+        const t = clamp((v - at[i]) / (at[i + 1] - at[i]), 0, 1);
+        const p0 = pts[Math.max(0, i - 1)];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const t2 = t * t;
+        const t3 = t2 * t;
+        const out = [];
+        for (let k = 0; k < p1.length; k++) {
+            out.push(.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t3));
+        }
+        return out;
+    }
+
+    // Swing path of a running foot after toe-off, as [x, y, rot] relative to the
+    // hip column: push off, heel kick up behind, knee drive, reach, strike.
+    const SWING_AT = [0, .14, .4, .66, .87, 1];
+    const THIGH = 14.5;
+    const SHIN = 14.5;
+
+    // Run cycle from a jog to a full-tilt sprint (s = 1 from ~750 px/s): a low
+    // forward lean, a long extended stride with a high heel kick and knee
+    // drive, pumping arms, ears pinned back and the scarf streaming behind.
     function poseRun(phase, speed, time) {
-        const k = clamp(speed / 620, 0, 1);
-        // Sprint: low forward lean, long stride, heel kick and smeared feet.
-        const s = clamp((speed - 640) / 560, 0, 1);
-        const stride = 5 + 11 * k + 6 * s;
-        const lift = 5 + 10 * k + 5 * s;
-        const foot = (ph) => {
-            ph = ((ph % TAU) + TAU) % TAU;
-            if (ph < Math.PI) {
-                const u = ph / Math.PI;
-                return { foot: [stride - 2 * stride * u, 0], rot: u > .72 ? (u - .72) * 2.8 : -.12 * s, swing: 0 };
+        const k = clamp(speed / 520, 0, 1);
+        const s = smooth(clamp((speed - 430) / 320, 0, 1));
+        const turbo = clamp((speed - 950) / 400, 0, 1);
+        const reach = 9 + 11 * k + 5 * s;
+        const back = 8 + 10 * k + 6 * s;
+        const kick = 12 + 8 * k + 12 * s;
+        const stance = lerp(.5, .26, s);
+        const swing = [
+            [-back, 0, .25], [-back - 5, -6 * k, .8], [-back + 4, -kick, 1.35],
+            [reach * .35, -kick * .78, .55], [reach + 2, -7 * k, -.12], [reach, 0, -.18],
+        ];
+        const leg = (u, hipX) => {
+            u = ((u % 1) + 1) % 1;
+            let x;
+            let y;
+            let rot;
+            let air = 0;
+            if (u < stance) {
+                const t = u / stance;
+                x = lerp(reach, -back, t);
+                y = 0;
+                rot = lerp(-.18, .25, t);
+            } else {
+                const v = (u - stance) / (1 - stance);
+                [x, y, rot] = pathAt(swing, SWING_AT, v);
+                air = Math.sin(v * Math.PI);
             }
-            const u = (ph - Math.PI) / Math.PI;
-            const e = smooth(u);
-            const arc = Math.sin(u * Math.PI);
-            // The heel kicks up high behind first, then the knee drives forward.
-            const y = -arc * lift - arc * (1 - u) * lift * 1.1 * s - 1;
-            return { foot: [-stride * (1 + .2 * s) + stride * (2 + .2 * s) * e, y], rot: (1 - u) * (1.15 * k + .6 * s), swing: arc };
+            const hip = [hipX, -19];
+            const foot = [hipX + x, Math.min(0, y)];
+            return { hip, foot, rot, knee: ikKnee(hip, foot, THIGH, SHIN), swing: air, smear: turbo, width: 11.5 };
         };
-        const front = foot(phase);
-        const back = foot(phase + Math.PI);
-        const c = Math.cos(phase);
-        const bob = -Math.abs(Math.sin(phase)) * (3.5 * k + 2 * s) - .5 + 2.5 * s;
-        const swingA = 3 + 10 * k + 5 * s;
+        const u = phase / TAU;
+        const front = leg(u, 4.5);
+        const rear = leg(u + .5, -3.5);
+        // Hips dip on each footfall and rise through the flight between them.
+        const half = ((u % .5) + .5) % .5;
+        const bob = half < stance ? Math.sin(half / stance * Math.PI) * (1 + .8 * s) : -Math.sin((half - stance) / (.5 - stance) * Math.PI) * (2 + 4 * s);
+        // Arms pump opposite the legs; the near fist drives up toward the chin.
+        const w = Math.cos(u * TAU);
+        const pump = (f, from, to) => lerp2(from, to, (1 + f) / 2);
+        const amp = .35 + .65 * k;
+        const nearF = -w * amp;
+        const farF = w * amp;
+        const lean = .08 + .2 * k + .26 * s + Math.sin(u * TAU * 2) * .02;
         return {
             bob,
-            lean: .07 + .24 * k + .16 * s,
-            smear: s,
-            legs: [
-                { hip: [-4.5, -19], foot: back.foot, rot: back.rot, bend: back.swing ? 6 + 3 * s : 2, swing: back.swing, smear: s },
-                { hip: [5, -19], foot: front.foot, rot: front.rot, bend: front.swing ? 6 + 3 * s : 2, swing: front.swing, smear: s },
-            ],
-            // Pumping arms: the leading fist comes up to the chin at a sprint.
+            sx: 1 + .04 * s + .03 * turbo,
+            sy: 1 - .03 * s - .02 * turbo,
+            lean,
+            smear: turbo,
+            legs: [rear, front],
             arms: [
-                { shoulder: [-6, -41], elbow: [-7 + c * swingA * .6, -32 - s * 2], hand: [-6 + c * swingA, -25 - Math.abs(c) * 3 - Math.max(0, c) * 9 * s] },
-                { shoulder: [8, -41], elbow: [12 - c * swingA * .5, -32 - s * 2], hand: [12 - c * swingA, -25 - Math.abs(c) * 4 - Math.max(0, -c) * 9 * s], fist: true },
+                { shoulder: [-6, -41], elbow: pump(farF, [-17, -33], [5, -30]), hand: pump(farF, [-29, -38], [14, -37]) },
+                { shoulder: [8, -41], elbow: pump(nearF, [-4, -30], [19, -29]), hand: pump(nearF, [-18, -30], [28, -36]), fist: true },
             ],
-            tail: .3 - .15 * k - .1 * s + Math.sin(phase * 2) * .14,
-            headRot: -.08 * k - .12 * s + Math.sin(phase * 2) * .03,
-            earRot: .1 + .45 * k + .4 * s,
-            eyes: 'open', lookX: 1 + .2 * s, brow: .35 + .3 * k + .25 * s,
-            mouth: s > .3 ? 'big' : k > .55 ? 'grin' : 'smile',
-            scarf: { angle: Math.PI + .2 - .15 * k - .12 * s, length: 22 + 12 * k + 12 * s, wave: 3 + 4 * k + 2 * s },
+            // Tail flies back and up like a flag (never level with the legs).
+            tail: .3 - .15 * k - .3 * s + Math.sin(u * TAU * 2) * .1,
+            headRot: -.06 * k - .26 * s + Math.sin(u * TAU * 2) * .025,
+            earRot: .1 + .4 * k,
+            // Pinned back along the skull at a sprint.
+            earBack: lerp(-.72 - (.1 + .4 * k) * 1.05, -1.32, s),
+            earFront: lerp(.28 - (.1 + .4 * k) * .92, -1.2, s),
+            earFrontX: lerp(13, 8, s),
+            earFrontY: lerp(-76, -74, s),
+            eyes: 'open', lookX: 1 + .3 * s, brow: .3 + .25 * k + .3 * s,
+            mouth: turbo > .4 ? 'big' : k > .55 ? 'grin' : 'smile',
+            scarf: { angle: Math.PI - lean * s + .25 * (1 - s) + .12 + Math.sin(time * 9) * .05 * s, length: 22 + 8 * k + 12 * s + 8 * turbo, wave: 3 + 2 * k + 3 * s + 2 * turbo },
             blink: s < .3 && blinkAt(time),
+            stride: reach,
         };
     }
 
@@ -945,25 +1042,69 @@
         ctx.restore();
     }
 
-    function drawRev(ctx, scale, rev, time, C) {
+    // Colour ramp for the Rev-Whirl charge: cool cyan, lime, gold, hot orange.
+    const HEAT = [[95, 240, 255], [201, 255, 92], [255, 225, 77], [255, 138, 61], [255, 79, 106]];
+    function heat(t) {
+        const u = clamp(t, 0, 1) * (HEAT.length - 1);
+        const i = Math.min(HEAT.length - 2, Math.floor(u));
+        const f = u - i;
+        const c = HEAT[i].map((v, k) => Math.round(v + (HEAT[i + 1][k] - v) * f));
+        return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+    }
+
+    // Charge gauge over the revving ball: pips in an arc light up one by one,
+    // cool to hot, and pulse once it is full.
+    const REV_PIPS = 7;
+    function revGauge(ctx, rev, time, full) {
+        const lit = rev * REV_PIPS;
+        const pulse = full && !reducedMotion ? 1 + .12 * Math.max(0, Math.sin(time * 14)) : 1;
+        for (let i = 0; i < REV_PIPS; i++) {
+            const a = Math.PI * (1.1 + .8 * i / (REV_PIPS - 1));
+            const r = 44;
+            const x = Math.cos(a) * r;
+            const y = -22 + Math.sin(a) * r * .9;
+            const on = clamp(lit - i, 0, 1);
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(a + Math.PI / 2);
+            const k = on >= 1 ? pulse : 1;
+            ctx.scale(k, k);
+            ctx.beginPath();
+            ctx.roundRect(-3.4, -5.5, 6.8, 11, 3.2);
+            ink(ctx, '#3a2448', '#1c0d21', 1.5);
+            if (on > 0) {
+                ctx.beginPath();
+                ctx.roundRect(-3.4, 5.5 - 11 * on, 6.8, 11 * on, 3.2);
+                ctx.fillStyle = heat(full ? 1 : (i + 1) / REV_PIPS);
+                ctx.fill();
+                if (on >= 1) fillOval(ctx, -1, -2.4, 1.3, 1.8, '#ffffff');
+            }
+            ctx.restore();
+        }
+    }
+
+    // full: seconds since the charge reached 1.0 (negative while it is not).
+    function drawRev(ctx, scale, rev, time, C, full = -1) {
         const spin = time * (26 + rev * 40);
         const count = 4 + Math.round(rev * 8);
-        const jitter = Math.sin(time * 90) * rev * 1.6;
+        const jitter = reducedMotion ? 0 : Math.sin(time * 90) * rev * 1.6;
         const orbit = 25 + rev * 15;
+        const hot = heat(rev);
         const puffs = [];
         for (let i = 0; i < count; i++) {
             const a = time * 9 + i * TAU / count;
             puffs.push({ a, x: Math.cos(a) * orbit, y: -6 + Math.sin(a) * (6 + rev * 4), r: (6 + rev * 7) * (.75 + .25 * Math.sin(time * 7 + i)) });
         }
         ctx.save();
-        ctx.globalAlpha = .25 + rev * .4;
-        fillOval(ctx, 0, -1, 26 + rev * 18, 5 + rev * 2, '#d6ff6a');
+        ctx.globalAlpha = .25 + rev * .45;
+        fillOval(ctx, 0, -1, 26 + rev * 20, 5 + rev * 2.4, hot);
         ctx.globalAlpha = .8;
         for (const p of puffs) if (Math.sin(p.a) < 0) fillOval(ctx, p.x, p.y, p.r, p.r * .8, C.dust);
         ctx.restore();
         ctx.save();
-        ctx.translate(jitter, -20);
-        ctx.scale(1.12, .87);
+        ctx.translate(jitter, -20 + rev * 2);
+        // Squashes lower and wider as the charge builds.
+        ctx.scale(1.06 + rev * .12, .93 - rev * .1);
         drawBall(ctx, scale, spin, C);
         motionArcs(ctx, 27, spin, .7);
         ctx.restore();
@@ -974,9 +1115,23 @@
         for (let i = 0; i < sparks; i++) {
             const a = -time * 13 + i * TAU / sparks;
             const r = 30 + rev * 12 + Math.sin(time * 20 + i) * 3;
-            twinkle(ctx, Math.cos(a) * r, -21 + Math.sin(a) * r * .7, 3 + rev * 3.5, i % 2 ? '#7ff6ff' : '#e4ff6a');
+            twinkle(ctx, Math.cos(a) * r, -21 + Math.sin(a) * r * .7, 3 + rev * 3.5, i % 2 ? heat(rev * .75) : hot);
         }
         ctx.restore();
+        if (!EXTRA) {
+            const isFull = rev >= .999;
+            revGauge(ctx, rev, time, isFull);
+            if (isFull && full >= 0 && full < .3 && !reducedMotion) {
+                // One-off "ping" the moment the charge tops out.
+                const t = full / .3;
+                ctx.save();
+                ctx.globalAlpha = 1 - t;
+                starPath(ctx, 0, -60, 10 + t * 16, 4 + t * 6, 8, t);
+                ctx.fillStyle = '#fff6b0';
+                ctx.fill();
+                ctx.restore();
+            }
+        }
     }
 
     function drawWhirl(ctx, scale, time, C, speed) {
@@ -1092,7 +1247,7 @@
             motionArcs(ctx, 28, spin, .75);
             ctx.restore();
         } else if (state === 'rev') {
-            drawRev(ctx, scale, clamp(o.rev || 0, 0, 1), time, C);
+            drawRev(ctx, scale, clamp(o.rev || 0, 0, 1), time, C, o.revFull ?? -1);
         } else if (state === 'dash') {
             drawWhirl(ctx, scale, time, C, speed);
         } else {
@@ -1121,7 +1276,7 @@
                 ctx.scale(.95, 1.06);
                 ctx.translate(0, 40);
             }
-            if (pose.smear && !rimColor) strikeDust(ctx, C, phase, speed, 5 + 11 * clamp(speed / 620, 0, 1) + 6 * pose.smear);
+            if (pose.stride && !rimColor) strikeDust(ctx, C, phase, speed, pose.stride);
             drawFigure(ctx, pose, C, time, scale);
             if (pose.dust && !rimColor) shadowDust(ctx, C, time, 26);
         }
@@ -1380,30 +1535,44 @@
         ctx.restore();
     }
 
-    function drawMill(ctx, x, y, time, finished, scale) {
+    // The finish windmill at `x`; its bunting runs forward to a striped finish
+    // pole at x + poleAt (the line itself), so the hero celebrates past the pole,
+    // clear of the mill. poleY is the ground under the pole.
+    function drawMill(ctx, x, y, time, finished, scale, poleAt = 146, poleY = y) {
         const phase = finished ? time * 7 : time * .7;
         ctx.save();
         fillOval(ctx, x, y + 2, 90, 11, 'rgba(20,10,30,.3)');
-        // Bunting.
+        // Bunting from the mill to the finish pole.
+        const px = x + poleAt;
+        const top = poleY - 100;
+        const sx = x + 40;
+        const sy = y - 118;
+        const cx = (sx + px) / 2;
+        const cy = Math.max(sy, top) + 40;
         ctx.beginPath();
-        ctx.moveTo(x - 140, y - 92);
-        ctx.quadraticCurveTo(x - 90, y - 60, x - 40, y - 118);
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cx, cy, px, top + 8);
         ctx.strokeStyle = '#2a1418';
         ctx.lineWidth = 2;
         ctx.stroke();
         const flags = ['#ff5fa2', '#ffde3d', '#5ff0e0', '#b6f23b', '#ff8a3d'];
-        for (let i = 0; i < 6; i++) {
-            const t = (i + .5) / 6;
-            const fx = (1 - t) * (1 - t) * (x - 140) + 2 * (1 - t) * t * (x - 90) + t * t * (x - 40);
-            const fy = (1 - t) * (1 - t) * (y - 92) + 2 * (1 - t) * t * (y - 60) + t * t * (y - 118);
+        const count = Math.max(4, Math.round(Math.abs(px - sx) / 18));
+        for (let i = 0; i < count; i++) {
+            const t = (i + .5) / count;
+            const fx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cx + t * t * px;
+            const fy = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cy + t * t * (top + 8);
             const wave = Math.sin(time * 6 + i) * 2;
             polyPath(ctx, [[fx - 6, fy], [fx + 6, fy], [fx + wave, fy + 15]]);
             ink(ctx, flags[i % flags.length], '#2a1418', 1.4);
         }
-        // Pole.
+        // Finish pole: candy-striped, with a pennant on top.
         ctx.beginPath();
-        ctx.roundRect(x - 146, y - 100, 7, 100, 3);
-        ink(ctx, '#b07a4a', '#2a1418', 2);
+        ctx.roundRect(px - 3.5, top, 7, poleY - top, 3);
+        ink(ctx, '#fff4e0', '#2a1418', 2);
+        for (let k = 0; k < 6; k++) stroke(ctx, [[px - 2.6, top + 10 + k * 16], [px + 2.6, top + 4 + k * 16]], '#ff5f8a', 3);
+        const flap = Math.sin(time * 7) * 3;
+        polyPath(ctx, [[px + 3, top - 2], [px + 30, top + 6 + flap], [px + 3, top + 16]]);
+        ink(ctx, finished ? '#b6f23b' : '#ffde3d', '#2a1418', 1.6);
         // Tower.
         ctx.beginPath();
         ctx.moveTo(x - 50, y);
@@ -1535,6 +1704,208 @@
             stroke(ctx, [[side * 12, -10], [side * 3, -6.5]], '#2a0a24', 3);
         }
         ctx.restore();
+    }
+
+    // Bluster-bots: wind-up tin toys with a blower horn for a face. 'bot' walks
+    // on two stubby legs; 'hopper' bounces on a pogo coil. Drawn facing +x.
+    const BOT = {
+        // Warm tin colours that stand out against forest green, cave violet and sky blue.
+        bot: { body: '#ff5d4a', shade: '#c8382e', light: '#ffc2b4', horn: '#ffd23f', hornDark: '#c48a12', outline: '#2a0e14', key: '#5ff0e0', keyDark: '#1f9ac8' },
+        hopper: { body: '#ff9a1f', shade: '#c8620e', light: '#ffe0a8', horn: '#5ff0e0', hornDark: '#1f9ac8', outline: '#2a1208', key: '#ff5d8a', keyDark: '#b8285a' },
+    };
+
+    function botBodySprite(scale, kind) {
+        const K = BOT[kind] || BOT.bot;
+        return sprite(`botbody-${kind}`, scale, 84, 72, 40, 58, (g) => {
+            // Body: a rounded tin can with a riveted belly band.
+            g.beginPath();
+            g.roundRect(-19, -46, 38, 36, 15);
+            ink(g, K.body, K.outline, 2.6);
+            g.save();
+            g.clip();
+            fillOval(g, -6, -10, 26, 12, K.shade);
+            g.fillStyle = K.shade;
+            g.fillRect(-20, -25, 40, 6);
+            g.restore();
+            g.beginPath();
+            g.roundRect(-19, -46, 38, 36, 15);
+            g.lineWidth = 2;
+            g.strokeStyle = K.outline;
+            g.stroke();
+            stroke(g, [[-13, -40], [-4, -43.5]], K.light, 3);
+            for (const rx of [-12, -4, 4, 12]) fillOval(g, rx, -22, 1.5, 1.5, K.light);
+            // Blower horn for a face.
+            polyPath(g, [[15, -36], [30, -43], [32, -41], [32, -21], [30, -19], [15, -26]]);
+            ink(g, K.horn, K.outline, 2.2);
+            inkOval(g, 31, -31, 3.6, 10.5, K.hornDark, K.outline, 0, 1.6);
+            fillOval(g, 31.6, -31, 1.6, 6.5, '#40160a');
+            stroke(g, [[17, -34], [28, -39]], '#fff2c8', 1.6);
+            // Antenna stalk.
+            stroke(g, [[-2, -46], [-4, -55]], K.outline, 3.2);
+        });
+    }
+
+    function botFace(ctx, K, time, angry) {
+        // Grumpy visor eyes above the horn.
+        for (const [ex, er] of [[4, 5.2], [14, 4.4]]) {
+            inkOval(ctx, ex, -36, er, er * 1.08, '#fffaf0', K.outline, 0, 1.4);
+            fillOval(ctx, ex + 1.6, -35.4, er * .48, er * .56, K.outline);
+        }
+        stroke(ctx, [[-1, -44.5], [8.5, angry ? -41 : -42.5]], K.outline, 2.6);
+        stroke(ctx, [[10.5, -42], [19, angry ? -44.5 : -43]], K.outline, 2.4);
+        // Blinking antenna bulb.
+        const on = Math.sin(time * 5) > 0;
+        inkOval(ctx, -4, -57, 3.6, 3.6, on ? '#ff4f6a' : '#ffb3c0', K.outline, 0, 1.4);
+    }
+
+    function windKey(ctx, K, time) {
+        // A wind-up key on the back, turning.
+        stroke(ctx, [[-19, -31], [-26, -31]], K.outline, 4.4);
+        stroke(ctx, [[-19, -31], [-26, -31]], K.keyDark, 2);
+        const turn = Math.cos(time * 6);
+        ctx.save();
+        ctx.translate(-29, -31);
+        ctx.scale(1, Math.max(.12, Math.abs(turn)));
+        for (const side of [-1, 1]) inkOval(ctx, -1, side * 6, 4.4, 5.6, turn > 0 ? K.key : K.keyDark, K.outline, 0, 1.6);
+        ctx.restore();
+    }
+
+    function blowLines(ctx, time) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+            const t = (time * 2.4 + i / 3) % 1;
+            ctx.globalAlpha = Math.sin(t * Math.PI) * .8;
+            ctx.beginPath();
+            ctx.arc(34 + t * 18, -31, 5 + t * 6, -.7, .7);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawBot(ctx, x, y, time, scale, face = -1, lookX = 0) {
+        const K = BOT.bot;
+        // Legs step with distance walked, so a bot turning round stands still.
+        const phase = x * .16;
+        const step = Math.sin(phase);
+        const bob = Math.abs(Math.cos(phase)) * 2.2;
+        fillOval(ctx, x, y + 1, 21, 4, 'rgba(20,10,30,.32)');
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(face < 0 ? -1 : 1, 1);
+        for (const [hx, s] of [[-7, step], [8, -step]]) {
+            const fy = -Math.max(0, s) * 5;
+            stroke(ctx, [[hx, -12], [hx + s * 4, fy - 4]], K.outline, 7);
+            stroke(ctx, [[hx, -12], [hx + s * 4, fy - 4]], '#7a8aa0', 3.6);
+            inkOval(ctx, hx + s * 4 + 2, fy - 2.6, 7, 3.6, K.horn, K.outline, 0, 1.8);
+        }
+        ctx.translate(0, -bob);
+        windKey(ctx, K, time);
+        blit(ctx, botBodySprite(scale, 'bot'), 0, 0);
+        botFace(ctx, K, time, lookX * (face < 0 ? -1 : 1) > 0);
+        blowLines(ctx, time);
+        ctx.restore();
+    }
+
+    function drawHopper(ctx, x, y, time, scale, face = -1, lift = 0) {
+        const K = BOT.hopper;
+        const ground = y + lift;
+        // Shadow stays on the ground and shrinks as the hopper rises.
+        const k = clamp(1 - lift / 180, .35, 1);
+        fillOval(ctx, x, ground + 1, 20 * k, 4 * k, 'rgba(20,10,30,.3)');
+        // Coil: squashed on the ground, stretched while in the air.
+        const coil = lift > 1 ? 16 + Math.min(lift, 60) * .14 : 9;
+        const squash = lift > 1 ? 1 : 1.08;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(face < 0 ? -1 : 1, 1);
+        const pts = [];
+        for (let i = 0; i <= 6; i++) pts.push([i % 2 ? 6 : -6, -3 - coil * i / 6]);
+        stroke(ctx, pts, K.outline, 6.4);
+        stroke(ctx, pts, '#d8dde8', 3.2);
+        inkOval(ctx, 0, -1.5, 10, 3.6, K.horn, K.outline, 0, 1.8);
+        ctx.translate(0, -coil + 10);
+        ctx.scale(squash, 2 - squash);
+        windKey(ctx, K, time);
+        blit(ctx, botBodySprite(scale, 'hopper'), 0, 0);
+        botFace(ctx, K, time, true);
+        if (lift > 1) blowLines(ctx, time);
+        ctx.restore();
+    }
+
+    function drawEnemy(ctx, pos, time, scale, heroX) {
+        const lookX = (heroX - pos.x) / 60;
+        if (pos.kind === 'bot') drawBot(ctx, pos.x, pos.y, time, scale, pos.face ?? -1, lookX);
+        else if (pos.kind === 'hopper') drawHopper(ctx, pos.x, pos.y, time, scale, pos.face ?? -1, pos.lift || 0);
+        else drawPuff(ctx, pos.x, pos.y, time, scale, lookX);
+    }
+
+    // Little Devil safety net over a pit: two striped posts and a springy rope
+    // net that dips where the hero lands. `hit` is { x, age } of the last bounce.
+    function drawNet(ctx, net, time, hit) {
+        const { x, w, y } = net;
+        const x1 = x + w;
+        let dipX = x + w / 2;
+        let dip = 5 + Math.sin(time * 2 + x) * 1.2;
+        if (hit && hit.age < 1.2 && hit.x >= x - 30 && hit.x <= x1 + 30) {
+            dipX = clamp(hit.x, x + 20, x1 - 20);
+            dip += 24 * Math.exp(-hit.age * 4) * Math.cos(hit.age * 16);
+        }
+        const sag = (px) => {
+            const t = (px - x) / w;
+            const d = px < dipX ? (px - x) / (dipX - x) : (x1 - px) / (x1 - dipX);
+            return y + 4 * t * (1 - t) * 6 + clamp(d, 0, 1) * dip;
+        };
+        // Mesh between the top rope and a lower rope.
+        const n = Math.max(4, Math.round(w / 22));
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let i = 0; i <= n; i++) {
+            const px = x + w * i / n;
+            const qx = x + w * Math.min(n, i + 1) / n;
+            const rx = x + w * Math.max(0, i - 1) / n;
+            ctx.moveTo(px, sag(px));
+            ctx.lineTo((px + qx) / 2, sag((px + qx) / 2) + 15);
+            ctx.moveTo(px, sag(px));
+            ctx.lineTo((px + rx) / 2, sag((px + rx) / 2) + 15);
+        }
+        ctx.strokeStyle = '#2a1418';
+        ctx.lineWidth = 4.2;
+        ctx.stroke();
+        ctx.strokeStyle = '#fff4dc';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        for (const [dy, width, color] of [[15, 3.4, '#ff8a3d'], [0, 5, '#ffe14d']]) {
+            ctx.beginPath();
+            for (let i = 0; i <= 24; i++) {
+                const px = x + w * i / 24;
+                if (i) ctx.lineTo(px, sag(px) + dy);
+                else ctx.moveTo(px, sag(px) + dy);
+            }
+            ctx.strokeStyle = '#2a1418';
+            ctx.lineWidth = width + 3.6;
+            ctx.stroke();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.stroke();
+        }
+        ctx.restore();
+        // Striped posts with ball caps.
+        for (const px of [x, x1]) {
+            ctx.beginPath();
+            ctx.roundRect(px - 5, y - 16, 10, 140, 4);
+            ink(ctx, '#ffffff', '#2a1418', 2.2);
+            ctx.save();
+            ctx.clip();
+            ctx.fillStyle = '#ff5f7a';
+            for (let k = 0; k < 7; k++) ctx.fillRect(px - 6, y - 10 + k * 20, 12, 9);
+            ctx.restore();
+            inkOval(ctx, px, y - 18, 7, 7, '#ffe14d', '#2a1418', 0, 2);
+            fillOval(ctx, px - 2, y - 20.5, 2.4, 2, '#fff8c8');
+        }
     }
 
     function drawLoose(ctx, seed, time, scale) {
@@ -1699,6 +2070,7 @@
         polyPath, stroke, twinkle, starPath, glowSprite, HERO, deriveState, heroBody, stepLength,
         drawSeed, drawGem, drawSpring, drawGust, drawCheckpoint, drawMill, drawPuff, drawLoose,
         drawLoopBack, drawLoopFront, drawRamp, loopColors, ballSprite,
+        drawBot, drawHopper, drawEnemy, drawNet, releaseSprites, spriteCount: () => store.size,
     };
     R.drawHero = drawHero;
     R.setReducedMotion = setReducedMotion;

@@ -11,19 +11,31 @@ const R = globalThis.Rumblejack;
 
 // Recorded with tests/rumblejack-autopilot.cjs against the speed engine (run
 // speed 800, loops, ramps, Rev-Whirl, seed scatter, Bluster-bots) and the
-// section-built courses. Engine or course work should keep every course
-// within TOLERANCE of these times; re-record only when a change to course
-// feel is intended.
+// section-built courses, keyed by stage id (each world's Act 1 and Act 2).
+// Engine or course work should keep every course within TOLERANCE of these
+// times; re-record only when a change to course feel is intended.
 const RECORDED = {
-    fernfall: { time: 49.742, respawns: 0 },
-    emberglass: { time: 60.442, respawns: 0 },
-    cloudcap: { time: 61.717, respawns: 0 },
+    'fernfall-1': { time: 49.742, respawns: 0 },
+    'emberglass-1': { time: 60.592, respawns: 0 },
+    'cloudcap-1': { time: 61.717, respawns: 0 },
+    'fernfall-2': { time: 60.592, respawns: 0 },
+    'emberglass-2': { time: 56.4, respawns: 0 },
+    'cloudcap-2': { time: 62.383, respawns: 0 },
+};
+// The same autopilot as a Little Devil (0.82x speed, slower enemies, nets).
+const RECORDED_LITTLE = {
+    'fernfall-1': { time: 60.933, respawns: 0 },
+    'emberglass-1': { time: 74.175, respawns: 0 },
+    'cloudcap-1': { time: 76.042, respawns: 0 },
+    'fernfall-2': { time: 74.492, respawns: 0 },
+    'emberglass-2': { time: 69.808, respawns: 0 },
+    'cloudcap-2': { time: 77.067, respawns: 0 },
 };
 const TOLERANCE = 0.05;
 const BUDGET_SECONDS = 120;
 const EVENT_TYPES = new Set([
     'jump', 'land', 'whirl', 'spring', 'boost', 'pop', 'bump', 'respawn', 'seed', 'gem', 'checkpoint', 'finish',
-    'skid', 'ball', 'rev', 'release', 'loop', 'ramp', 'hurt', 'scatter', 'shake',
+    'skid', 'ball', 'rev', 'release', 'loop', 'ramp', 'hurt', 'scatter', 'shake', 'net',
 ]);
 const STATES = new Set(['idle', 'run', 'skid', 'jump', 'ball', 'fall', 'rev', 'dash', 'hurt', 'loop', 'victory']);
 // Speeds a hero can plausibly carry into a launcher, from a crawl to the cap.
@@ -33,7 +45,9 @@ const idle = { left: false, right: false, jump: false, jumpPressed: false, whirl
 const right = { ...idle, right: true };
 
 function course(id) {
-    return R.courses.find((entry) => entry.id === id);
+    // A stage id ('cloudcap-2'), or a world's id for its Act 1 course.
+    const stage = id.includes('-') ? id : `${id}-1`;
+    return R.courses.find((entry) => entry.stage === stage);
 }
 
 function seconds(value) {
@@ -49,8 +63,8 @@ function within(actual, expected, label, tolerance = TOLERANCE) {
 
 // A started run with the hero standing (or already running at vx) on the
 // surface at x, as if they had been playing up to there.
-function placed(c, x, vx = 0) {
-    const run = R.createRun(c);
+function placed(c, x, vx = 0, mode = 'big') {
+    const run = R.createRun(c, { mode });
     run.started = true;
     run.focusY = R.surfaceAt(c, x);
     Object.assign(run.player, { x, y: R.surfaceAt(c, x), vx, face: vx < 0 ? -1 : 1, floor: 'trail' });
@@ -131,10 +145,31 @@ function insideLoop(c, x, y, margin = 6) {
     return c.loops.find((loop) => Math.hypot(x - loop.x, y - (loop.y - loop.r)) < loop.r - margin) ?? null;
 }
 
-const results = new Map(R.courses.map((c) => [c.id, playCourse(R, c, { maxSeconds: BUDGET_SECONDS })]));
+const results = new Map(R.courses.map((c) => [c.stage, playCourse(R, c, { maxSeconds: BUDGET_SECONDS })]));
+const littleResults = new Map(R.courses.map((c) => [c.stage, playCourse(R, c, { maxSeconds: BUDGET_SECONDS * 1.4, mode: 'little' })]));
 
-test('course data: three long courses built from sections, each with loops, ramps, enemies and three gems', () => {
-    assert.deepEqual(R.courses.map(({ id }) => id), Object.keys(RECORDED));
+test('course data: six long courses (two acts a world) built from sections, each with loops, ramps, enemies and three gems', () => {
+    assert.deepEqual(R.courses.map(({ stage }) => stage), Object.keys(RECORDED));
+    // The map's worlds (game.js reads Rumblejack.worlds): every course is
+    // one stage, Act 1 then Act 2, in its own world's look.
+    assert.deepEqual(R.worlds.map(({ id }) => id), ['fernfall', 'emberglass', 'cloudcap', 'kelp', 'storm']);
+    const staged = R.worlds.flatMap((world) => world.stages.map((stage) => ({ world, stage })));
+    assert.equal(staged.length, R.courses.length);
+    assert.equal(new Set(staged.map(({ stage }) => stage.course)).size, R.courses.length, 'each course is one stage');
+    for (const world of R.worlds) {
+        if (world.soon) {
+            assert.equal(world.stages.length, 0);
+            continue;
+        }
+        assert.deepEqual(world.stages.map(({ act }) => act), [1, 2], `${world.id} acts`);
+        for (const { id, act, course: c } of world.stages) {
+            assert.equal(id, `${world.id}-${act}`);
+            assert.equal(c.stage, id);
+            assert.ok(c.id === world.id && c.theme === world.id, `${id} wears ${world.id}'s look`);
+            assert.ok(c.title && c.teaser, `${id} has a title and teaser`);
+        }
+    }
+    assert.equal(new Set(R.courses.map(({ title }) => title)).size, R.courses.length, 'every stage has its own name');
     assert.equal(course('fernfall').title, 'Fernfall Run');
     for (const word of ['Rev-Whirl', 'loop', 'spin ball', 'Bluster-bot']) {
         assert.ok(course('fernfall').hints.some(([, , text]) => text.includes(word)), `fernfall should teach "${word}"`);
@@ -145,56 +180,56 @@ test('course data: three long courses built from sections, each with loops, ramp
     }, 'levels.js traces seed arcs with the engine physics');
 
     for (const c of R.courses) {
-        assert.ok(c.length >= 38000 && c.finish < c.length - 800, `${c.id} length ${c.length}, finish ${c.finish}`);
-        assert.ok(c.loops.length >= 2 && c.ramps.length >= 2 && c.springs.length >= 1 && c.pads.length >= 3, `${c.id} set pieces`);
+        assert.ok(c.length >= 38000 && c.finish < c.length - 800, `${c.stage} length ${c.length}, finish ${c.finish}`);
+        assert.ok(c.loops.length >= 2 && c.ramps.length >= 2 && c.springs.length >= 1 && c.pads.length >= 3, `${c.stage} set pieces`);
         assert.equal(c.gems.length, 3);
         const kinds = new Set(c.puffs.map(([, , kind = 'puff']) => kind));
-        assert.ok(kinds.has('bot') && kinds.has('hopper') && kinds.has('puff'), `${c.id} enemy mix ${[...kinds]}`);
-        assert.ok(c.puffs.length >= 7, `${c.id} has ${c.puffs.length} enemies`);
+        assert.ok(kinds.has('bot') && kinds.has('hopper') && kinds.has('puff'), `${c.stage} enemy mix ${[...kinds]}`);
+        assert.ok(c.puffs.length >= 7, `${c.stage} has ${c.puffs.length} enemies`);
         assert.equal(c.deathY, c.height + 76);
         const marks = c.checkpoints.map(({ x }) => x / c.finish);
         [0, ...marks, 1].reduce((previous, mark) => {
-            assert.ok(mark - previous <= 0.26, `${c.id} checkpoint gap ${(mark - previous).toFixed(2)} is too long`);
+            assert.ok(mark - previous <= 0.26, `${c.stage} checkpoint gap ${(mark - previous).toFixed(2)} is too long`);
             return mark;
         });
 
         for (const trail of c.trails) {
-            for (const [x, y] of trail) assert.ok(y >= 150 && y <= c.height - 50, `${c.id} trail at ${x},${y} leaves the world`);
+            for (const [x, y] of trail) assert.ok(y >= 150 && y <= c.height - 50, `${c.stage} trail at ${x},${y} leaves the world`);
         }
-        assert.ok(c.seeds.every((seed, index) => index === 0 || c.seeds[index - 1].x <= seed.x), `${c.id} seeds sorted by x`);
-        assert.ok(c.seeds.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y) && y > 0 && y < c.height), `${c.id} seeds in the world`);
-        assert.ok(c.seeds.length >= 450, `${c.id} has ${c.seeds.length} seeds`);
-        for (const gem of c.gems) assert.ok(gem.y > 30 && gem.y < c.height, `${c.id} gem at ${gem.x},${gem.y}`);
+        assert.ok(c.seeds.every((seed, index) => index === 0 || c.seeds[index - 1].x <= seed.x), `${c.stage} seeds sorted by x`);
+        assert.ok(c.seeds.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y) && y > 0 && y < c.height), `${c.stage} seeds in the world`);
+        assert.ok(c.seeds.length >= 450, `${c.stage} has ${c.seeds.length} seeds`);
+        for (const gem of c.gems) assert.ok(gem.y > 30 && gem.y < c.height, `${c.stage} gem at ${gem.x},${gem.y}`);
         for (const loop of c.loops) {
             // The trail runs on, flat, underneath every loop.
             for (const x of [loop.x - loop.r, loop.x, loop.x + loop.r]) {
                 const ground = R.groundAt(c, x);
-                assert.ok(ground !== null && Math.abs(ground - loop.y) < 1, `${c.id} loop at ${loop.x} needs flat trail under it`);
+                assert.ok(ground !== null && Math.abs(ground - loop.y) < 1, `${c.stage} loop at ${loop.x} needs flat trail under it`);
             }
-            assert.ok(loop.y - 2 * loop.r > 40, `${c.id} loop at ${loop.x} pokes off the top of the world`);
+            assert.ok(loop.y - 2 * loop.r > 40, `${c.stage} loop at ${loop.x} pokes off the top of the world`);
         }
         for (const ramp of c.ramps) {
-            assert.ok(R.groundAt(c, ramp.x) !== null && R.groundAt(c, ramp.x + ramp.w) !== null, `${c.id} ramp at ${ramp.x} on the trail`);
-            assert.ok(Math.abs(R.surfaceAt(c, ramp.x + ramp.w) - ramp.top) < 0.01 && ramp.top < ramp.y, `${c.id} ramp top`);
+            assert.ok(R.groundAt(c, ramp.x) !== null && R.groundAt(c, ramp.x + ramp.w) !== null, `${c.stage} ramp at ${ramp.x} on the trail`);
+            assert.ok(Math.abs(R.surfaceAt(c, ramp.x + ramp.w) - ramp.top) < 0.01 && ramp.top < ramp.y, `${c.stage} ramp top`);
         }
         for (const mover of c.movers) {
-            assert.ok(mover.width > 100 && mover.period > 1 && mover.y + mover.dy > 120, `${c.id} lift at ${mover.x}`);
+            assert.ok(mover.width > 100 && mover.period > 1 && mover.y + mover.dy > 120, `${c.stage} lift at ${mover.x}`);
         }
 
         // Keep features from piling on top of each other.
         const near = (x, from, to, margin) => x >= from - margin && x <= to + margin;
         for (const ramp of c.ramps) {
-            for (const mark of c.checkpoints) assert.ok(!near(mark.x, ramp.x, ramp.x + ramp.w, 40), `${c.id} checkpoint ${mark.x} on a ramp`);
-            for (const spring of c.springs) assert.ok(!near(spring.x, ramp.x, ramp.x + ramp.w, 300), `${c.id} spring ${spring.x} by a ramp`);
-            for (const [anchor, range] of c.puffs) assert.ok(anchor + range < ramp.x || anchor - range > ramp.x + ramp.w, `${c.id} enemy ${anchor} on a ramp`);
+            for (const mark of c.checkpoints) assert.ok(!near(mark.x, ramp.x, ramp.x + ramp.w, 40), `${c.stage} checkpoint ${mark.x} on a ramp`);
+            for (const spring of c.springs) assert.ok(!near(spring.x, ramp.x, ramp.x + ramp.w, 300), `${c.stage} spring ${spring.x} by a ramp`);
+            for (const [anchor, range] of c.puffs) assert.ok(anchor + range < ramp.x || anchor - range > ramp.x + ramp.w, `${c.stage} enemy ${anchor} on a ramp`);
         }
         for (const loop of c.loops) {
-            for (const mark of c.checkpoints) assert.ok(!near(mark.x, loop.x - loop.r, loop.x + loop.r, 40), `${c.id} checkpoint ${mark.x} in a loop`);
-            for (const spring of c.springs) assert.ok(!near(spring.x, loop.x - loop.r, loop.x + loop.r, 30), `${c.id} spring ${spring.x} in a loop`);
-            for (const [anchor, range] of c.puffs) assert.ok(anchor + range < loop.x - loop.r || anchor - range > loop.x + loop.r, `${c.id} enemy ${anchor} in a loop`);
+            for (const mark of c.checkpoints) assert.ok(!near(mark.x, loop.x - loop.r, loop.x + loop.r, 40), `${c.stage} checkpoint ${mark.x} in a loop`);
+            for (const spring of c.springs) assert.ok(!near(spring.x, loop.x - loop.r, loop.x + loop.r, 30), `${c.stage} spring ${spring.x} in a loop`);
+            for (const [anchor, range] of c.puffs) assert.ok(anchor + range < loop.x - loop.r || anchor - range > loop.x + loop.r, `${c.stage} enemy ${anchor} in a loop`);
             for (const ledge of c.ledges) {
                 const nearest = Math.max(ledge.x, Math.min(loop.x, ledge.x + ledge.width));
-                assert.ok(Math.hypot(nearest - loop.x, ledge.y - (loop.y - loop.r)) > loop.r + 8, `${c.id} ledge at ${ledge.x} cuts the loop at ${loop.x}`);
+                assert.ok(Math.hypot(nearest - loop.x, ledge.y - (loop.y - loop.r)) > loop.r + 8, `${c.stage} ledge at ${ledge.x} cuts the loop at ${loop.x}`);
             }
         }
     }
@@ -208,23 +243,52 @@ test('layout fairness: clear runway after loops and checkpoints, room between ha
             const exit = loop.x;
             const runway = 1.2 * 1100;
             for (const hazard of list) {
-                assert.ok(hazard.to < exit || hazard.from > exit + loop.r + runway, `${c.id} loop ${loop.x}: ${hazard.what} only ${Math.round(hazard.from - exit)} px after the exit`);
+                assert.ok(hazard.to < exit || hazard.from > exit + loop.r + runway, `${c.stage} loop ${loop.x}: ${hazard.what} only ${Math.round(hazard.from - exit)} px after the exit`);
             }
-            for (const spring of c.springs) assert.ok(spring.x < exit || spring.x > exit + loop.r + runway, `${c.id} loop ${loop.x}: spring in the runout`);
+            for (const spring of c.springs) assert.ok(spring.x < exit || spring.x > exit + loop.r + runway, `${c.stage} loop ${loop.x}: spring in the runout`);
+        }
+        for (const [from] of pits(c)) {
+            // A fall into any pit costs at most a few seconds of running.
+            const marks = c.checkpoints.filter((mark) => mark.x < from);
+            const respawn = marks.length ? marks.at(-1).x + 16 : 128;
+            assert.ok(from - respawn <= 6000, `${c.stage}: the pit at ${from} is ${from - respawn} px past its respawn point`);
         }
         for (const mark of c.checkpoints) {
             // Respawning puts the hero at mark.x + 16, standing: 900 px to get going.
             const start = mark.x + 16;
             for (const hazard of list) {
-                assert.ok(hazard.to < start - 200 || hazard.from > start + 900, `${c.id} checkpoint ${mark.x}: ${hazard.what} ${Math.round(hazard.from - start)} px from the respawn`);
+                assert.ok(hazard.to < start - 200 || hazard.from > start + 900, `${c.stage} checkpoint ${mark.x}: ${hazard.what} ${Math.round(hazard.from - start)} px from the respawn`);
             }
         }
         for (let index = 1; index < list.length; index++) {
             // A jump over an enemy carries ~660 px: leave room to land and jump again.
             const need = list[index - 1].pit ? 420 : 560;
-            assert.ok(list[index].from - list[index - 1].to >= need, `${c.id}: ${list[index - 1].what} then ${list[index].what} only ${Math.round(list[index].from - list[index - 1].to)} px apart`);
+            assert.ok(list[index].from - list[index - 1].to >= need, `${c.stage}: ${list[index - 1].what} then ${list[index].what} only ${Math.round(list[index].from - list[index - 1].to)} px apart`);
         }
     }
+    // Hints: a new one never takes over mid-gap or comes back mid-loop, and
+    // a pit's jump hint stays up until the hero is over it.
+    for (const c of R.courses) {
+        for (const [from, to, text, little] of c.hints) {
+            assert.ok(typeof text === 'string' && text && (little === undefined || (typeof little === 'string' && little)), `${c.stage} hint at ${from}`);
+            for (const [a, b] of pits(c)) assert.ok(from <= a || from >= b, `${c.stage}: "${text}" starts inside the pit ${a}-${b}`);
+            for (const loop of c.loops) {
+                assert.ok(to < loop.x - loop.r || from > loop.x + loop.r, `${c.stage}: "${text}" (${from}-${to}) overlaps the loop at ${loop.x}`);
+            }
+            if (/leap over the gap/i.test(text)) {
+                const pit = pits(c).find(([a]) => a > from);
+                assert.ok(pit && to >= pit[1], `${c.stage}: "${text}" ends at ${to}, before the gap ends at ${pit?.[1]}`);
+            }
+            // Little Devil wording never warns of a fall the nets would catch.
+            if (little) assert.ok(!/lava below/i.test(little));
+        }
+    }
+    // Every course's opening hint about its pits has Little Devil wording
+    // when it would scare (there is no lava warning in Little Devil).
+    for (const c of R.courses) {
+        for (const [, , text, little] of c.hints) assert.ok(!/lava below/i.test(text) || little, `${c.stage}: "${text}" has no Little Devil wording`);
+    }
+
     // The first enemy stands still and its hint shows for 1.5 s at run speed first.
     const fernfall = course('fernfall');
     const [anchor, range] = fernfall.puffs[0];
@@ -243,7 +307,7 @@ test('springs and ramps land safely at every approach speed, with or without an 
                     while (R.groundAt(c, from) === null) from -= 50;
                     const run = placed(c, from, speed);
                     run.seedCount = 50;
-                    const label = `${c.id} ${launcher.what} at ${speed}${whirl ? ' + air whirl' : ''}`;
+                    const label = `${c.stage} ${launcher.what} at ${speed}${whirl ? ' + air whirl' : ''}`;
                     let launched = false;
                     let whirled = false;
                     let airborne = 0;
@@ -278,22 +342,22 @@ test('springs and ramps land safely at every approach speed, with or without an 
     }
 });
 
-test('golden replay: the 3 courses finish within ±5% of recorded times with no respawns, through every loop and ramp', () => {
+test('golden replay: every course finishes within ±5% of recorded times with no respawns, through every loop and ramp', () => {
     for (const c of R.courses) {
-        const recorded = RECORDED[c.id];
-        const result = results.get(c.id);
-        assert.equal(result.finished, true, `${c.id} did not finish within ${BUDGET_SECONDS}s of play`);
-        within(result.time, recorded.time, `${c.id} finish time`);
-        assert.ok(result.time >= 45, `${c.id} is over in ${result.time}s`);
-        assert.equal(result.respawns, recorded.respawns, `${c.id} respawns`);
-        assert.equal(result.loops, c.loops.length, `${c.id}: the racing line runs every loop`);
-        assert.equal(result.ramps, c.ramps.length, `${c.id}: the racing line launches off every ramp`);
+        const recorded = RECORDED[c.stage];
+        const result = results.get(c.stage);
+        assert.equal(result.finished, true, `${c.stage} did not finish within ${BUDGET_SECONDS}s of play`);
+        within(result.time, recorded.time, `${c.stage} finish time`);
+        assert.ok(result.time >= 45, `${c.stage} is over in ${result.time}s`);
+        assert.equal(result.respawns, recorded.respawns, `${c.stage} respawns`);
+        assert.equal(result.loops, c.loops.length, `${c.stage}: the racing line runs every loop`);
+        assert.equal(result.ramps, c.ramps.length, `${c.stage}: the racing line launches off every ramp`);
     }
 });
 
 test('the autopilot replays a course identically every time', () => {
     const c = R.courses[0];
-    assert.deepEqual(playCourse(R, c, { maxSeconds: BUDGET_SECONDS }), results.get(c.id));
+    assert.deepEqual(playCourse(R, c, { maxSeconds: BUDGET_SECONDS }), results.get(c.stage));
 });
 
 test('every course asks for an input or throws a set piece every couple of seconds', () => {
@@ -307,10 +371,10 @@ test('every course asks for an input or throws a set piece every couple of secon
             longest = Math.max(longest, at - previous);
             return at;
         }, 0);
-        assert.ok(jumps >= 15, `${c.id}: only ${jumps} jumps needed`);
-        assert.ok(times.length >= 26, `${c.id}: only ${times.length} beats in ${time}s`);
-        assert.ok(time / times.length <= 2, `${c.id}: a beat every ${(time / times.length).toFixed(2)}s`);
-        assert.ok(longest <= 5.5, `${c.id}: ${longest.toFixed(2)}s with nothing happening`);
+        assert.ok(jumps >= 15, `${c.stage}: only ${jumps} jumps needed`);
+        assert.ok(times.length >= 26, `${c.stage}: only ${times.length} beats in ${time}s`);
+        assert.ok(time / times.length <= 2, `${c.stage}: a beat every ${(time / times.length).toFixed(2)}s`);
+        assert.ok(longest <= 5.5, `${c.stage}: ${longest.toFixed(2)}s with nothing happening`);
     }
 });
 
@@ -326,8 +390,8 @@ test('MAX_SPEED is never exceeded and every event is one the audio and art know'
                 if (event.type === 'shake') assert.ok(event.power >= 0 && event.power <= 1);
             },
         });
-        assert.ok(fastest <= R.MAX_SPEED, `${c.id} reached ${fastest}`);
-        assert.ok(fastest > R.RUN_SPEED * 1.25, `${c.id} never got past running speed (${fastest})`);
+        assert.ok(fastest <= R.MAX_SPEED, `${c.stage} reached ${fastest}`);
+        assert.ok(fastest > R.RUN_SPEED * 1.25, `${c.stage} never got past running speed (${fastest})`);
     }
 });
 
@@ -339,9 +403,9 @@ test('imperfect kids (late, early, tapped jumps, a stuttering → key, never att
     for (const c of R.courses) {
         for (const [name, options] of Object.entries(kids)) {
             const result = playCourse(R, c, { maxSeconds: BUDGET_SECONDS, autopilot: kidPilot(options) });
-            assert.ok(result.finished, `${c.id}: the ${name} kid never finished`);
-            assert.equal(result.respawns, 0, `${c.id}: the ${name} kid fell ${result.respawns} times`);
-            assert.ok(result.time < RECORDED[c.id].time * 1.6, `${c.id}: the ${name} kid took ${result.time}s`);
+            assert.ok(result.finished, `${c.stage}: the ${name} kid never finished`);
+            assert.equal(result.respawns, 0, `${c.stage}: the ${name} kid fell ${result.respawns} times`);
+            assert.ok(result.time < RECORDED[c.stage].time * 1.6, `${c.stage}: the ${name} kid took ${result.time}s`);
         }
     }
 });
@@ -355,8 +419,8 @@ test('a kid with half a second of reaction time sees every hazard in time on any
     for (const viewWidth of [R.MIN_VIEW_WIDTH, 960, 1120]) {
         for (const c of R.courses) {
             const result = playCourse(R, c, { maxSeconds: BUDGET_SECONDS, autopilot: reactionPilot({ viewWidth, delay: 0.5 }) });
-            assert.ok(result.finished && result.respawns === 0, `${c.id} at ${viewWidth}: ${JSON.stringify(result)}`);
-            assert.ok(result.hits <= 2, `${c.id} at ${viewWidth}: ${result.hits} hits`);
+            assert.ok(result.finished && result.respawns === 0, `${c.stage} at ${viewWidth}: ${JSON.stringify(result)}`);
+            assert.ok(result.hits <= 2, `${c.stage} at ${viewWidth}: ${result.hits} hits`);
         }
     }
 });
@@ -365,7 +429,7 @@ test('nothing needs the held whirl or down keys: the first game.js input finishe
     const legacy = makeAutopilot({ legacy: true });
     for (const c of R.courses) {
         const result = playCourse(R, c, { maxSeconds: BUDGET_SECONDS, autopilot: legacy });
-        assert.ok(result.finished && result.respawns === 0, `${c.id}: ${JSON.stringify(result)}`);
+        assert.ok(result.finished && result.respawns === 0, `${c.stage}: ${JSON.stringify(result)}`);
     }
 });
 
@@ -379,10 +443,10 @@ test('mashing Whirl is fast but no flight: one air whirl per jump, every loop st
             return { ...controls, whirl: false, whirlPressed: count % 30 === 0 };
         };
         const result = playCourse(R, c, { maxSeconds: BUDGET_SECONDS, autopilot: masher, onStep: (run) => { highest = Math.min(highest, run.player.y); } });
-        assert.ok(result.finished && result.respawns <= 1, `${c.id}: ${JSON.stringify(result)}`);
-        assert.equal(result.loops, c.loops.length, `${c.id}: the masher skipped a loop`);
-        assert.ok(highest >= 50, `${c.id}: feet reached y ${highest}`);
-        assert.ok(result.time > RECORDED[c.id].time * 0.55, `${c.id}: mashing finished in ${result.time}s`);
+        assert.ok(result.finished && result.respawns <= 1, `${c.stage}: ${JSON.stringify(result)}`);
+        assert.equal(result.loops, c.loops.length, `${c.stage}: the masher skipped a loop`);
+        assert.ok(highest >= 50, `${c.stage}: feet reached y ${highest}`);
+        assert.ok(result.time > RECORDED[c.stage].time * 0.55, `${c.stage}: mashing finished in ${result.time}s`);
     }
 });
 
@@ -424,7 +488,7 @@ test('every gem can be reached', () => {
                     }
                 }
             }
-            assert.ok(found, `${c.id} gem ${index} at ${gem.x},${gem.y} is out of reach`);
+            assert.ok(found, `${c.stage} gem ${index} at ${gem.x},${gem.y} is out of reach`);
         });
     }
 });
@@ -541,7 +605,7 @@ test('the hero tilts smoothly: no snaps of more than 0.25 rad in a step outside 
                 previous = { angle: p.angle, loop: Boolean(p.loop) };
             },
         });
-        assert.ok(worst <= 0.25, `${c.id}: the angle jumped ${worst.toFixed(2)} rad in one step`);
+        assert.ok(worst <= 0.25, `${c.stage}: the angle jumped ${worst.toFixed(2)} rad in one step`);
     }
 });
 
@@ -749,10 +813,10 @@ test('the air whirl works once per jump and never lifts the hero', () => {
     assert.ok(again.types.includes('whirl'), 'a new jump gets a new air whirl');
 });
 
-test('a hit with seeds scatters half of them (at most 20); they can be grabbed back after 0.6 s and fade after 3 s', () => {
+test('a hit with seeds scatters half of them (at most 20): Big Devil sprays them high and mostly behind, grabbable after 0.6 s, gone after 2.5 s', () => {
     const flat = testCourse((t) => { t.flat(1200); t.enemy(t.x + 400, 0); t.flat(1400); });
     const anchor = flat.puffs[0][0];
-    const run = bare(placed(flat, anchor - 30));
+    const run = bare(placed(flat, anchor - 30, 300));
     run.seedCount = 12;
     const hit = drive(run, idle, 1);
     for (const type of ['hurt', 'scatter', 'shake']) assert.ok(hit.types.includes(type), `a hit fires ${type}`);
@@ -764,27 +828,72 @@ test('a hit with seeds scatters half of them (at most 20); they can be grabbed b
     const scatter = hit.events.find((event) => event.type === 'scatter');
     assert.ok(scatter.count === 6 && scatter.left === 6);
 
-    // Too soon to grab: stand right on a seed for the first 0.5 s.
-    drive(run, idle, seconds(0.5));
-    assert.equal(run.seedCount, 6, 'loose seeds cannot be grabbed straight away');
+    // A high fountain, mostly back the way the hero was heading (right).
+    assert.ok(run.loose.every((seed) => seed.vy < -450 && seed.vx > -500 && seed.vx < 400), 'thrown up within the fan');
+    const behind = run.loose.filter((seed) => seed.vx < 0).length;
+    assert.ok(behind >= run.loose.length / 2, `${behind} of ${run.loose.length} thrown back`);
+    const high = run.loose.filter((seed) => seed.vx < 0).every((seed) => run.loose.filter((other) => other.vx > 0).every((other) => seed.vy <= other.vy + 120));
+    assert.ok(high, 'the seeds thrown back fly about as high or higher than the ones thrown on');
+    assert.ok(run.loose.every((seed) => seed.life === 2.5));
+    // Heading left, the fan turns round with the hero.
+    const leftward = bare(placed(flat, anchor + 30, -300));
+    leftward.seedCount = 12;
+    leftward.player.face = -1;
+    drive(leftward, idle, 1);
+    assert.ok(leftward.loose.filter((seed) => seed.vx > 0).length >= 3, 'heading left, most seeds fly right');
 
-    // Later, stand where a settled seed lies and it is collected.
-    drive(run, idle, seconds(0.5));
-    const seed = run.loose.find((entry) => entry.vy === 0 && R.surfaceAt(flat, entry.x) !== null);
-    assert.ok(seed, 'scattered seeds bounce and settle on the ground');
-    Object.assign(run.player, { x: seed.x, y: R.surfaceAt(flat, seed.x), vx: 0, vy: 0, floor: 'trail' });
-    const grab = drive(run, idle, 1);
-    assert.ok(run.seedCount > 6 && !run.loose.includes(seed), 'standing on a loose seed grabs it back');
-    assert.ok(grab.types.includes('seed'));
+    // Too soon to grab: meet a seed in the air for the first 0.5 s.
+    function meet(seed) {
+        Object.assign(run.player, { x: seed.x, y: seed.y + R.BODY, vx: seed.vx, vy: seed.vy, floor: null, ko: 0 });
+        const before = run.seedCount;
+        R.update(run, idle);
+        run.events.length = 0;
+        return run.seedCount > before;
+    }
+    drive(run, idle, seconds(0.3));
+    assert.ok(!meet(run.loose[0]), 'loose seeds cannot be grabbed straight away');
+    assert.equal(run.seedCount, 6);
 
-    drive(run, idle, seconds(2.2));
-    assert.equal(run.loose.length, 0, 'loose seeds vanish after 3 s');
+    // Later, touching one grabs it back.
+    drive(run, idle, seconds(0.4));
+    const seed = run.loose.at(-1);
+    assert.ok(meet(seed) && !run.loose.includes(seed), 'touching a loose seed grabs it back');
+    assert.ok(run.seedCount >= 7 && run.seedCount + run.loose.length <= 12);
+
+    drive(run, idle, seconds(1.9));
+    assert.equal(run.loose.length, 0, 'loose seeds vanish after 2.5 s');
 
     const big = bare(placed(flat, anchor - 30));
     big.seedCount = 45;
     drive(big, idle, 1);
     assert.equal(big.loose.length, 20, 'at most 20 seeds scatter');
     assert.equal(big.seedCount, 25);
+
+    // A Little Devil's few seeds drop in a low arc round the hero, for 3 s.
+    const little = bare(placed(flat, anchor - 30, 300, 'little'));
+    little.seedCount = 12;
+    drive(little, idle, 1);
+    assert.equal(little.loose.length, 3);
+    assert.ok(little.loose.every((entry) => entry.life === 3 && entry.vy > -450), 'a gentle arc');
+});
+
+test('a hit costs seeds in Big Devil: a kid running straight on wins back 30-60% of them, a Little Devil nearly all', () => {
+    for (const c of R.courses) {
+        for (const mode of ['big', 'little']) {
+            let lost = 0;
+            let held = 0;
+            const result = playCourse(R, c, {
+                maxSeconds: BUDGET_SECONDS * 1.4, mode, autopilot: kidPilot({ foes: 0 }),
+                onEvent: (event) => { if (event.type === 'scatter') lost += event.count; },
+                onStep: (run) => { held = run.seedCount; },
+            });
+            const regrabbed = held - result.seeds + lost;
+            const label = `${c.stage} ${mode}: ${result.hits} hits, ${regrabbed} of ${lost} seeds won back`;
+            assert.ok(result.finished && result.hits >= 3 && lost > 0, label);
+            if (mode === 'big') assert.ok(regrabbed >= 0.3 * lost && regrabbed <= 0.6 * lost, label);
+            else assert.ok(regrabbed >= 0.85 * lost, label);
+        }
+    }
 });
 
 test('a hit with no seeds knocks the hero out for a moment, then back to the checkpoint; spin balls pop enemies side-on', () => {
@@ -835,8 +944,8 @@ test('falling out of the world respawns at the checkpoint and keeps held seeds',
 });
 
 test('after the finish line the hero lands, skids to a stop and celebrates while the clock stays stopped', () => {
-    for (const c of R.courses) {
-        const run = R.createRun(c);
+    for (const [c, mode] of R.courses.flatMap((entry) => [[entry, 'big'], [entry, 'little']])) {
+        const run = R.createRun(c, { mode });
         let steps = 0;
         while (!run.finished && steps++ < seconds(BUDGET_SECONDS)) {
             R.update(run, autopilot(run, R));
@@ -845,11 +954,12 @@ test('after the finish line the hero lands, skids to a stop and celebrates while
         const time = run.time;
         const speed = Math.abs(run.player.vx);
         const after = drive(run, { ...right, jump: true, jumpPressed: true, whirlPressed: true }, seconds(1.5));
-        assert.equal(run.time, time, `${c.id}: the clock kept running`);
-        assert.ok(run.settled && run.player.state === 'victory' && run.player.floor !== null, `${c.id}: ended in ${run.player.state}`);
-        if (speed > 300) assert.ok(after.types.includes('skid') && after.states.has('skid'), `${c.id}: no skid from ${speed.toFixed(0)}`);
-        assert.ok(!after.types.includes('jump') && !after.types.includes('whirl'), `${c.id}: input after the finish`);
-        assert.ok(run.player.x - c.finish < 600, `${c.id}: slid ${Math.round(run.player.x - c.finish)}px past the line`);
+        assert.ok(run.finished, `${c.stage} ${mode}: never finished`);
+        assert.equal(run.time, time, `${c.stage}: the clock kept running`);
+        assert.ok(run.settled && run.player.state === 'victory' && run.player.floor !== null, `${c.stage} ${mode}: ended in ${run.player.state}`);
+        if (speed > 300) assert.ok(after.types.includes('skid') && after.states.has('skid'), `${c.stage}: no skid from ${speed.toFixed(0)}`);
+        assert.ok(!after.types.includes('jump') && !after.types.includes('whirl'), `${c.stage}: input after the finish`);
+        assert.ok(run.player.x - c.finish < 600, `${c.stage}: slid ${Math.round(run.player.x - c.finish)}px past the line`);
     }
 });
 
@@ -901,10 +1011,10 @@ test('lifts carry a hero standing on them', () => {
                 highest = Math.min(highest, run.player.y);
             }
         }
-        assert.ok(rode > seconds(1), `${c.id}: the hero got onto the lift`);
-        assert.ok(highest < lift.y + lift.dy + 2, `${c.id}: rode up to ${highest.toFixed(0)} (top ${lift.y + lift.dy})`);
+        assert.ok(rode > seconds(1), `${c.stage}: the hero got onto the lift`);
+        assert.ok(highest < lift.y + lift.dy + 2, `${c.stage}: rode up to ${highest.toFixed(0)} (top ${lift.y + lift.dy})`);
         const ledge = c.ledges.find((entry) => entry.x > lift.x + lift.width && entry.x < lift.x + lift.width + 60);
-        assert.ok(ledge && Math.abs(ledge.y - (lift.y + lift.dy)) < 20, `${c.id}: a ledge waits at the top of the lift`);
+        assert.ok(ledge && Math.abs(ledge.y - (lift.y + lift.dy)) < 20, `${c.stage}: a ledge waits at the top of the lift`);
     }
 });
 
@@ -964,11 +1074,43 @@ test('camera: a full second of runway ahead at run speed, holds still in loops, 
     assert.ok(before - lowest < 60, `a jump moved the camera ${before - lowest}px`);
 });
 
-test('fuzz: 60 s of seeded random input per course never breaks the engine', () => {
-    for (const c of R.courses) {
-        for (const seed of [1, 2]) {
-            const random = mulberry32(seed * 7919 + c.length);
+test('camera: every loop is framed whole, its back rim well in from the screen edge, with no jump in the pan', () => {
+    for (const width of [R.MIN_VIEW_WIDTH, 960, 1120]) {
+        for (const c of R.courses) {
             const run = R.createRun(c);
+            let camera = null;
+            let previous = null;
+            let speed = null;
+            let steps = 0;
+            const rims = new Map();
+            while (!run.finished && steps++ < seconds(BUDGET_SECONDS)) {
+                R.update(run, autopilot(run, R));
+                run.events.length = 0;
+                if (steps % 2) continue;
+                camera = R.followCamera(camera, run, width, R.VIEW_HEIGHT, 1 / 60);
+                if (previous !== null) {
+                    const pan = camera.x - previous;
+                    if (speed !== null) assert.ok(Math.abs(pan - speed) < 30, `${c.stage} at ${width}: the pan jumped ${(pan - speed).toFixed(1)} px`);
+                    speed = pan;
+                }
+                previous = camera.x;
+                const p = run.player;
+                if (!p.loop) continue;
+                const ring = c.loops[p.loop.index];
+                rims.set(ring.x, Math.min(rims.get(ring.x) ?? Infinity, ring.x - ring.r - camera.x));
+                assert.ok(ring.x + ring.r - camera.x < width - 100, `${c.stage} at ${width}: the loop at ${ring.x} runs off the right`);
+            }
+            assert.equal(rims.size, c.loops.length, `${c.stage}: every loop was run`);
+            for (const [x, rim] of rims) assert.ok(rim >= 0.1 * width, `${c.stage} at ${width}: the loop at ${x} sits ${rim.toFixed(0)} px from the edge`);
+        }
+    }
+});
+
+test('fuzz: 60 s of seeded random input per course never breaks the engine, in either mode', () => {
+    for (const [c, mode] of R.courses.flatMap((entry) => [[entry, 'big'], [entry, 'little']])) {
+        for (const seed of [1, 2]) {
+            const random = mulberry32(seed * 7919 + c.length + (mode === 'little' ? 101 : 0));
+            const run = R.createRun(c, { mode });
             let controls = idle;
             let camera = null;
             for (let step = 0; step < seconds(60); step++) {
@@ -985,22 +1127,354 @@ test('fuzz: 60 s of seeded random input per course never breaks the engine', () 
                 R.update(run, controls);
                 const p = run.player;
                 for (const key of ['x', 'y', 'vx', 'vy', 'angle', 'speed', 'rev', 'wind', 'idleTime', 'hurtTime', 'shield', 'face', 'ko']) {
-                    assert.ok(Number.isFinite(p[key]), `${c.id}#${seed} step ${step}: player.${key} = ${p[key]}`);
+                    assert.ok(Number.isFinite(p[key]), `${c.stage}#${seed} step ${step}: player.${key} = ${p[key]}`);
                 }
-                assert.ok(Math.abs(p.vx) <= R.MAX_SPEED && p.speed <= R.MAX_SPEED, `${c.id}#${seed} step ${step}: speed`);
-                assert.ok(STATES.has(p.state), `${c.id}#${seed}: state ${p.state}`);
+                assert.ok(Math.abs(p.vx) <= R.MAX_SPEED && p.speed <= R.MAX_SPEED, `${c.stage}#${seed} step ${step}: speed`);
+                assert.ok(STATES.has(p.state), `${c.stage}#${seed}: state ${p.state}`);
                 assert.ok(p.rev >= 0 && p.rev <= 1 && p.angle > -Math.PI - 1e-9 && p.angle <= Math.PI + 1e-9);
-                assert.ok(p.x >= 0 && p.x <= c.length && p.y <= c.deathY + 20 && p.y >= 50, `${c.id}#${seed}: position ${p.x},${p.y}`);
+                assert.ok(p.x >= 0 && p.x <= c.length && p.y <= c.deathY + 20 && p.y >= 50, `${c.stage}#${seed}: position ${p.x},${p.y}`);
                 const ground = R.surfaceAt(c, p.x);
-                assert.ok(p.loop || ground === null || p.y <= ground + 3, `${c.id}#${seed} step ${step}: inside the ground at ${p.x.toFixed(1)}`);
-                assert.ok(Number.isFinite(run.focusY) && run.seedCount >= 0);
+                assert.ok(p.loop || ground === null || p.y <= ground + 3, `${c.stage}#${seed} step ${step}: inside the ground at ${p.x.toFixed(1)}`);
+                assert.ok(Number.isFinite(run.focusY) && run.seedCount >= 0 && Number.isInteger(run.seedCount));
+                assert.ok(Number.isFinite(run.enemyTime) && run.enemyTime <= run.time + 1e-9);
                 for (const loose of run.loose) assert.ok([loose.x, loose.y, loose.vx, loose.vy, loose.age].every(Number.isFinite));
                 const target = R.cameraTarget(run, 960, 450);
                 camera = R.followCamera(camera, run, 960, 450, R.STEP);
                 assert.ok([target.x, target.y, camera.x, camera.y].every(Number.isFinite));
-                for (const event of run.events) assert.ok(EVENT_TYPES.has(event.type), `unknown event ${event.type}`);
+                for (const event of run.events) {
+                    assert.ok(EVENT_TYPES.has(event.type), `unknown event ${event.type}`);
+                    assert.ok(Number.isFinite(event.x) && Number.isFinite(event.y), `${event.type} at ${event.x},${event.y}`);
+                    if (mode === 'little') assert.ok(!(event.type === 'respawn' && event.cause === 'fall'), `${c.stage}#${seed}: a Little Devil fell out of the world`);
+                    if (event.type === 'net') assert.equal(mode, 'little', 'nets are Little Devil only');
+                }
                 run.events.length = 0;
             }
         }
     }
+});
+
+// ------------------------------------------------------- Little Devil mode
+
+// Where a hero in a pit's net comes down: { floor, x, bounces, respawn }.
+function bounceOut(c, x, vx, controls, mode = 'little') {
+    const net = R.createRun(c, { mode }).nets.find((entry) => x >= entry.x && x <= entry.x + entry.w);
+    const run = bare(placed(c, x, vx, mode));
+    run.popped = new Set(c.puffs.map((_, index) => index));
+    Object.assign(run.player, { y: net.y - 30, vy: 300, floor: null, prevX: x, prevY: net.y - 30 });
+    let bounces = 0;
+    for (let step = 0; step < seconds(5); step++) {
+        R.update(run, typeof controls === 'function' ? controls(step) : controls);
+        for (const event of run.events) {
+            if (event.type === 'respawn') return { respawn: event.cause, bounces };
+            if (event.type !== 'net') continue;
+            bounces++;
+            assert.ok(event.x >= net.x && event.x <= net.x + net.w && event.y === net.y, `net event at ${event.x},${event.y}`);
+        }
+        run.events.length = 0;
+        const p = run.player;
+        assert.ok(!(p.x > net.x && p.x < net.x + net.w && p.y > net.y + 1e-6), `${c.stage}: below the net at ${p.x.toFixed(0)},${p.y.toFixed(1)}`);
+        if (p.floor !== null && step > 2) return { floor: p.floor, x: p.x, bounces, time: step * R.STEP };
+    }
+    return { bounces };
+}
+
+test('modes: R.features declares modes, rev and loops; createRun plays Big Devil unless asked for Little Devil', () => {
+    assert.ok(Array.isArray(R.features));
+    for (const name of ['modes', 'rev', 'loops']) assert.ok(R.features.includes(name), `R.features lacks ${name}`);
+    const c = R.courses[0];
+    assert.equal(R.createRun(c).mode, 'big');
+    assert.equal(R.createRun(c, { mode: 'big' }).mode, 'big');
+    assert.equal(R.createRun(c, { mode: 'little' }).mode, 'little');
+    assert.equal(R.createRun(c, { mode: 'turbo' }).mode, 'big', 'an unknown mode plays Big Devil');
+    assert.deepEqual(R.createRun(c).nets, [], 'Big Devil has no nets');
+
+    // The enemy clock: run.time in Big Devil, 0.8x in Little Devil.
+    const big = R.createRun(c);
+    const little = R.createRun(c, { mode: 'little' });
+    assert.ok(big.enemyTime === 0 && little.enemyTime === 0);
+    drive(big, right, seconds(3));
+    drive(little, right, seconds(3));
+    assert.equal(big.enemyTime, big.time);
+    assert.ok(Math.abs(little.enemyTime / little.time - 0.8) < 1e-9, `enemy clock ratio ${little.enemyTime / little.time}`);
+});
+
+test('Little Devil runs at 0.82x: top running speed, Rev-Whirl, dash and downhill cap; Big Devil keeps 800 and 1350', () => {
+    const flat = testCourse((t) => t.flat(9000));
+    const top = {};
+    const rev = {};
+    for (const mode of ['big', 'little']) {
+        const run = bare(placed(flat, 300, 0, mode));
+        let fastest = 0;
+        for (let step = 0; step < seconds(1.5); step++) {
+            R.update(run, right);
+            fastest = Math.max(fastest, run.player.vx);
+        }
+        top[mode] = fastest;
+        const charge = bare(placed(flat, 300, 0, mode));
+        drive(charge, (step) => ({ ...idle, whirl: true, whirlPressed: step === 0 }), seconds(R.REV_TIME + 0.2));
+        drive(charge, idle, 1);
+        rev[mode] = charge.player.vx;
+    }
+    within(top.big, R.RUN_SPEED, 'Big Devil run speed', 0.005);
+    within(top.little / top.big, 0.82, 'Little Devil run speed ratio', 0.01);
+    within(rev.big, R.MAX_SPEED * 0.95, 'Big Devil full Rev-Whirl', 0.01);
+    within(rev.little / rev.big, 0.82, 'Little Devil Rev-Whirl ratio', 0.005);
+
+    // Nothing a Little Devil does goes past 0.82x MAX_SPEED: the big
+    // downhill, gusts and a whirl-mashing autopilot over every course.
+    const cap = R.MAX_SPEED * 0.82 + 1e-9;
+    for (const c of R.courses) {
+        let fastest = 0;
+        let count = 0;
+        const masher = (run) => ({ ...autopilot(run, R), whirl: false, whirlPressed: ++count % 30 === 0 });
+        const result = playCourse(R, c, { maxSeconds: BUDGET_SECONDS * 1.4, mode: 'little', autopilot: masher, onStep: (run) => { fastest = Math.max(fastest, Math.abs(run.player.vx), run.player.speed); } });
+        assert.ok(result.finished, `${c.stage}: the Little Devil masher never finished`);
+        assert.ok(fastest <= cap, `${c.stage}: a Little Devil reached ${fastest.toFixed(0)}`);
+        assert.ok(fastest > R.RUN_SPEED * 0.82 * 1.25, `${c.stage}: a Little Devil never sped up past running (${fastest.toFixed(0)})`);
+        assert.equal(result.loops, c.loops.length, `${c.stage}: the Little Devil masher skipped a loop`);
+    }
+});
+
+test('Little Devil: a hit costs at most 3 seeds (half of a small haul), and none at all still knocks out', () => {
+    const flat = testCourse((t) => { t.flat(1500); t.checkpoint(t.x - 1000); t.enemy(t.x + 400, 0); t.flat(1400); });
+    const anchor = flat.puffs[0][0];
+    for (const [held, lost] of [[45, 3], [7, 3], [6, 3], [4, 2], [2, 1], [1, 1]]) {
+        const run = bare(placed(flat, anchor - 30, 0, 'little'));
+        run.seedCount = held;
+        const { events } = drive(run, idle, 1);
+        const scatter = events.find((event) => event.type === 'scatter');
+        assert.ok(scatter, `holding ${held}: a hit scatters seeds`);
+        assert.equal(scatter.count, lost, `holding ${held}`);
+        assert.equal(run.seedCount, held - lost);
+        assert.equal(scatter.left, held - lost);
+        assert.equal(run.loose.length, lost);
+    }
+    const empty = bare(placed(flat, anchor - 30, 0, 'little'));
+    empty.checkpoint = 0;
+    const first = drive(empty, idle, 1);
+    assert.ok(first.events.find((event) => event.type === 'hurt')?.ko, 'a hit with no seeds is a knock-out');
+    const later = drive(empty, idle, seconds(1.2));
+    assert.equal(later.events.find((event) => event.type === 'respawn')?.cause, 'hit');
+    assert.equal(empty.seedCount, 0);
+});
+
+test('Little Devil: enemies move on run.enemyTime (0.8x), and they collide where that clock puts them', () => {
+    const c = course('fernfall');
+    const bot = c.puffs.findIndex(([, , kind]) => kind === 'bot');
+    // A moment when the slow clock and the real one put the bot far apart.
+    let when = null;
+    for (let time = 5; time < 120 && when === null; time += 0.25) {
+        const slow = R.puffPosition(c, bot, time * 0.8);
+        const fast = R.puffPosition(c, bot, time);
+        if (Math.abs(slow.x - fast.x) > 150) when = { time, slow, fast };
+    }
+    assert.ok(when, 'the two clocks disagree somewhere');
+    function standAt(x) {
+        const run = bare(placed(c, x, 0, 'little'));
+        run.seedCount = 10;
+        run.time = when.time - R.STEP;
+        R.update(run, idle);
+        assert.ok(Math.abs(run.enemyTime - when.time * 0.8) < 1e-9);
+        return run.events.some((event) => event.type === 'hurt');
+    }
+    assert.ok(standAt(when.slow.x), 'standing where run.enemyTime puts the bot is a hit');
+    assert.ok(!standAt(when.fast.x), 'standing where run.time would put it is safe');
+
+    // A bot's patrol takes 1/0.8 as long in real time.
+    const run = R.createRun(c, { mode: 'little' });
+    run.started = true;
+    const positions = [];
+    for (let step = 0; step < seconds(4); step++) {
+        R.update(run, idle);
+        positions.push(R.puffPosition(c, bot, run.enemyTime).x);
+    }
+    const fastest = Math.max(...positions.slice(1).map((x, index) => Math.abs(x - positions[index]))) / R.STEP;
+    assert.ok(fastest <= 105 * 0.8 + 1e-6 && fastest > 105 * 0.8 - 1, `Little Devil bots walk at ${fastest.toFixed(1)} px/s`);
+});
+
+test('Little Devil: a safety net hangs across every pit, below both lips and any ledge inside it', () => {
+    for (const c of R.courses) {
+        const { nets } = R.createRun(c, { mode: 'little' });
+        const gaps = pits(c);
+        assert.equal(nets.length, gaps.length, `${c.stage}: ${nets.length} nets for ${gaps.length} pits`);
+        gaps.forEach(([from, to], index) => {
+            const net = nets[index];
+            assert.deepEqual([net.x, net.x + net.w], [from, to], `${c.stage}: the net spans the pit ${from}-${to} post to post`);
+            const lips = Math.max(R.groundAt(c, from), R.groundAt(c, to));
+            assert.ok(net.y >= lips + 40 && net.y <= lips + 120, `${c.stage} pit ${from}: net ${net.y} vs lips ${lips}`);
+            assert.ok(net.y < c.height - 20 && net.y < c.deathY - 40, `${c.stage} pit ${from}: the net is inside the world`);
+            for (const ledge of c.ledges) {
+                if (ledge.x < to && ledge.x + ledge.width > from) assert.ok(ledge.y <= net.y - 40, `${c.stage}: ledge ${ledge.x} sits on the net`);
+            }
+        });
+    }
+});
+
+test('Little Devil: landing in a net flings the hero out onto solid ground, never out of the world', () => {
+    const controls = { none: idle, right, left: { ...idle, left: true } };
+    let total = 0;
+    for (const c of R.courses) {
+        for (const net of R.createRun(c, { mode: 'little' }).nets) {
+            for (let k = 0; k <= 6; k++) {
+                const x = net.x + 2 + (net.w - 4) * k / 6;
+                for (const vx of [-500, 0, 500]) {
+                    for (const [name, held] of Object.entries(controls)) {
+                        const label = `${c.stage} net ${net.x}+${net.w} from ${x.toFixed(0)} at ${vx}, holding ${name}`;
+                        const out = bounceOut(c, x, vx, held);
+                        assert.ok(!out.respawn, `${label}: respawned (${out.respawn})`);
+                        assert.ok(out.floor, `${label}: never landed (${out.bounces} bounces)`);
+                        assert.ok(out.bounces <= 2, `${label}: ${out.bounces} bounces`);
+                        if (out.floor === 'trail') assert.ok(R.groundAt(c, out.x) !== null);
+                        total += out.bounces;
+                    }
+                }
+            }
+        }
+    }
+    assert.ok(total > 1000, `only ${total} bounces`);
+
+    // Heading on, the bounce lands ahead; with no speed and facing back, behind.
+    const [from, to] = pits(course('fernfall'))[0];
+    assert.ok(bounceOut(course('fernfall'), (from + to) / 2, 300, idle).x > to, 'flung forward out of the pit');
+    assert.ok(bounceOut(course('fernfall'), from + 40, -300, idle).x < from, 'flung back the way the hero came');
+
+    // Crawling off a ramp's tip into its pit lands in the net too.
+    for (const c of R.courses) {
+        for (const net of R.createRun(c, { mode: 'little' }).nets) {
+            const ramp = c.ramps.find((entry) => Math.abs(entry.x + entry.w - net.x) < 2);
+            if (!ramp) continue;
+            const run = bare(placed(c, net.x - 4, 100, 'little'));
+            run.player.y = R.surfaceAt(c, net.x - 4);
+            const { types } = drive(run, right, seconds(3));
+            assert.ok(types.includes('net') && !types.includes('respawn') && run.player.floor !== null, `${c.stage} ramp ${ramp.x}: ${types.join(',')}`);
+            assert.ok(run.player.x > net.x + net.w, `${c.stage} ramp ${ramp.x}: bounced out onto the far side`);
+        }
+    }
+});
+
+test('Little Devil: a kid who never jumps a pit is caught by every net and still finishes', () => {
+    for (const c of R.courses) {
+        for (const options of [{ pits: false }, { pits: false, tap: true, foes: 90 }]) {
+            const caught = new Set();
+            const result = playCourse(R, c, {
+                maxSeconds: BUDGET_SECONDS * 1.4,
+                mode: 'little',
+                autopilot: kidPilot(options),
+                onEvent: (event, run) => {
+                    if (event.type === 'net') caught.add(run.nets.findIndex((net) => event.x >= net.x && event.x <= net.x + net.w));
+                    if (event.type === 'respawn') assert.notEqual(event.cause, 'fall', `${c.stage}: a Little Devil fell out of the world`);
+                },
+            });
+            assert.ok(result.finished && result.respawns === 0, `${c.stage} ${JSON.stringify(options)}: ${JSON.stringify(result)}`);
+            // Every pit not already cleared by a ramp's throw needed its net.
+            const { nets } = R.createRun(c, { mode: 'little' });
+            nets.forEach((net, index) => {
+                if (c.ramps.some((ramp) => Math.abs(ramp.x + ramp.w - net.x) < 2)) return;
+                assert.ok(caught.has(index), `${c.stage}: the pit at ${net.x} never caught the hero`);
+            });
+        }
+        // Without nets the same kid falls out of the world.
+        const big = playCourse(R, c, { maxSeconds: 40, autopilot: kidPilot({ pits: false }) });
+        assert.ok(big.respawns > 0 && big.nets === 0, `${c.stage}: Big Devil has no nets (${JSON.stringify(big)})`);
+    }
+});
+
+test('Little Devil: every loop can still be entered, even without its wind gust', () => {
+    for (const c of R.courses) {
+        const noGust = { ...c, pads: [] };
+        for (const [index, loop] of c.loops.entries()) {
+            for (const [label, track] of [['with its gust', c], ['without a gust', noGust]]) {
+                const run = placed(track, loop.x - 360 - loop.r + 5, 0, 'little');
+                run.seeds = new Set(c.seeds.map((_, seed) => seed));
+                let entry = null;
+                let approach = 0;
+                for (let step = 0; step < seconds(3) && entry === null; step++) {
+                    if (run.player.x < loop.x) approach = run.player.vx;
+                    R.update(run, right);
+                    if (run.events.some((event) => event.type === 'loop')) entry = run.player.loop;
+                    run.events.length = 0;
+                }
+                assert.ok(entry && entry.index === index, `${c.stage} loop ${loop.x} ${label}: not entered (approach ${approach.toFixed(0)})`);
+                assert.ok(approach >= run.tune.loop, `${c.stage} loop ${loop.x} ${label}: approach ${approach.toFixed(0)}`);
+                // The loop goes all the way round and out.
+                const { types } = drive(run, right, seconds(3));
+                assert.ok(!run.player.loop && run.player.x > loop.x + loop.r && !types.includes('respawn'), `${c.stage} loop ${loop.x} ${label}: stuck in the loop`);
+            }
+        }
+    }
+});
+
+test('Little Devil golden replay: every course finishes through every loop in about 1.22x the Big Devil time', () => {
+    for (const c of R.courses) {
+        const result = littleResults.get(c.stage);
+        assert.equal(result.mode, 'little');
+        assert.equal(result.finished, true, `${c.stage} did not finish`);
+        within(result.time, RECORDED_LITTLE[c.stage].time, `${c.stage} Little Devil finish time`);
+        assert.equal(result.respawns, RECORDED_LITTLE[c.stage].respawns, `${c.stage} respawns`);
+        assert.equal(result.loops, c.loops.length, `${c.stage}: the Little Devil racing line runs every loop`);
+        assert.equal(result.ramps, c.ramps.length, `${c.stage}: the Little Devil racing line launches off every ramp`);
+        const ratio = result.time / results.get(c.stage).time;
+        assert.ok(ratio > 1.15 && ratio < 1.3, `${c.stage}: Little Devil takes ${ratio.toFixed(3)}x as long`);
+    }
+});
+
+test('Little Devil fairness: imperfect and slow-reacting kids finish every course with no falls', () => {
+    const kids = {
+        plain: {}, attacker: { foes: 90 }, early: { reach: 250 }, late: { reach: 16, delay: 10 },
+        tapper: { tap: true }, stutter: { stutter: 60 }, tapAttacker: { tap: true, foes: 90 },
+    };
+    for (const c of R.courses) {
+        for (const [name, options] of Object.entries(kids)) {
+            const result = playCourse(R, c, { maxSeconds: BUDGET_SECONDS * 1.4, mode: 'little', autopilot: kidPilot(options) });
+            assert.ok(result.finished, `${c.stage}: the ${name} kid never finished`);
+            assert.equal(result.respawns, 0, `${c.stage}: the ${name} kid fell ${result.respawns} times`);
+            assert.ok(result.time < RECORDED_LITTLE[c.stage].time * 1.6, `${c.stage}: the ${name} kid took ${result.time}s`);
+        }
+        const reaction = playCourse(R, c, { maxSeconds: BUDGET_SECONDS * 1.4, mode: 'little', autopilot: reactionPilot({ viewWidth: R.MIN_VIEW_WIDTH, delay: 0.7 }) });
+        assert.ok(reaction.finished && reaction.respawns === 0, `${c.stage}: the slow-reacting kid ${JSON.stringify(reaction)}`);
+    }
+});
+
+test('air whirls just above any uphill slope or ramp never sink into the ground, in either mode', () => {
+    let cases = 0;
+    for (const c of R.courses) {
+        const slopes = c.ramps.map((ramp) => [ramp.x, ramp.x + ramp.w]);
+        for (const trail of c.trails) {
+            for (let index = 1; index < trail.length; index++) {
+                const [x0, y0] = trail[index - 1];
+                const [x1, y1] = trail[index];
+                if (x1 - x0 >= 12 && y1 < y0) slopes.push([x0, x1]);
+            }
+        }
+        assert.ok(slopes.length >= 3 && slopes.length > c.ramps.length, `${c.stage}: ${slopes.length} uphill slopes`);
+        for (const mode of ['big', 'little']) {
+            for (const [from, to] of slopes) {
+                for (let k = 0; k <= 6; k++) {
+                    const x = from - 20 + (to - from + 20) * k / 6;
+                    const ground = R.surfaceAt(c, x);
+                    if (ground === null) continue;
+                    for (const vx of [300, 800, 1350, -700]) {
+                        for (const vy of [-400, -100, 0, 300, 1150]) {
+                            for (const gap of [0.5, 4, 10]) {
+                                cases++;
+                                const run = bare(placed(c, x, vx, mode));
+                                run.popped = new Set(c.puffs.map((_, puff) => puff));
+                                Object.assign(run.player, { y: ground - gap, vy, floor: null, prevY: ground - gap });
+                                for (let step = 0; step < 60; step++) {
+                                    R.update(run, { ...(vx > 0 ? right : { ...idle, left: true }), whirlPressed: step === 0, whirl: step < 10 });
+                                    const p = run.player;
+                                    const under = R.surfaceAt(c, p.x);
+                                    const label = `${c.stage} ${mode} slope ${from}-${to}: whirl at ${x.toFixed(0)}, ${vx}/${vy}, ${gap}px up, step ${step}`;
+                                    assert.ok(!run.events.some((event) => event.type === 'respawn'), `${label}: fell out of the world`);
+                                    assert.ok(p.loop || under === null || p.y <= under + 3, `${label}: feet ${(p.y - under).toFixed(1)}px inside the ground at ${p.x.toFixed(0)}`);
+                                    run.events.length = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert.ok(cases > 10000, `${cases} whirls`);
 });

@@ -23,9 +23,15 @@
 // keyboard); input.onDeviceChange (or the option) hears every change so the
 // game can show matching control hints.
 //
-// Call input.clear() whenever play starts, pauses, resumes or ends, as game.js
-// did with clearInput(): it drops held keys and fingers and any unread edge,
-// so an Escape that paused cannot pause again on resume.
+// Call input.clear() whenever play starts or ends, as game.js did with
+// clearInput(): it drops held keys and fingers and any unread edge, so an
+// Escape that paused cannot pause again on resume. For a pause and its
+// resume, input.clear({ keepHeld: true }) drops only the unread edges (jump,
+// whirl, pause): a key or finger still held through the pause keeps running
+// the hero afterwards. (Real keyboards stop repeating a held key once another
+// key is pressed, so a dropped arrow would never come back by itself.) A key
+// let go during the pause is released as usual, and setTouchVisible(false,
+// { keepHeld: true }) hides the pads without letting go of the fingers on them.
 //
 // options.keyboardMenus = false leaves menu keys entirely to the game (only
 // gamepads then send menu actions).
@@ -710,9 +716,9 @@
             layer.inert = !touchVisible;
         }
 
-        function setTouchVisible(visible) {
+        function setTouchVisible(visible, { keepHeld = false } = {}) {
             touchVisible = Boolean(visible);
-            if (!touchVisible) releaseTouches();
+            if (!touchVisible && !keepHeld) releaseTouches();
             applyTouchVisible();
         }
 
@@ -811,9 +817,15 @@
 
         // Forgets every press so far: held keys, fingers and unread edges go,
         // and whatever a gamepad holds now must be let go before it counts.
-        function clear() {
-            latch.clear();
-            trackers.clear();
+        // { keepHeld: true } forgets only the unread edges: keys, fingers and
+        // gamepad buttons still held stay held (without a new press).
+        function clear({ keepHeld = false } = {}) {
+            if (keepHeld) {
+                latch.clear(() => true);
+            } else {
+                latch.clear();
+                trackers.clear();
+            }
             if (!destroyed) pollPads('baseline', now());
             paintPressed();
         }

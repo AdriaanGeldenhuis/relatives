@@ -753,6 +753,41 @@ describe('controller: gamepad', () => {
         expectControls(controller.controls(), { jump: true });
     });
 
+    // A pause and its resume: keys still held through them keep the hero
+    // running (a real keyboard stops repeating → once Escape is pressed, so
+    // nothing would bring it back), while unread presses are dropped.
+    test('clear({ keepHeld: true }) keeps held keys through a pause and drops only the edges', () => {
+        const { controller, state, key } = setup();
+        key('keydown', 'ArrowRight');
+        expectControls(controller.controls(), { right: true });
+        key('keydown', 'Escape');
+        assert.equal(controller.controls().pausePressed, true);
+        // The game pauses: menus own the keyboard now.
+        state.playing = false;
+        controller.clear({ keepHeld: true });
+        key('keyup', 'Escape');
+        key('keydown', 'Escape'); // resumes from the menu (not a play key)
+        state.playing = true;
+        controller.clear({ keepHeld: true });
+        key('keyup', 'Escape');
+        expectControls(controller.controls(), { right: true }, 'still running on resume, with no pause edge');
+        // A jump pressed but never read before the pause does not fire after it.
+        key('keydown', 'Space');
+        controller.clear({ keepHeld: true });
+        expectControls(controller.controls(), { right: true, jump: true });
+        key('keyup', 'Space');
+        // A key let go during the pause is released as usual.
+        state.playing = false;
+        key('keyup', 'ArrowRight');
+        state.playing = true;
+        controller.clear({ keepHeld: true });
+        expectControls(controller.controls(), {});
+        // The full clear (play starting or ending) still drops held keys.
+        key('keydown', 'ArrowLeft');
+        controller.clear();
+        expectControls(controller.controls(), {});
+    });
+
     test('the menu poll stops when the pad leaves, and the hints fall back', () => {
         const pads = fakeGamepads();
         const { controller, devices, win } = setup({ playing: false, gamepads: pads });
@@ -901,6 +936,32 @@ describe('controller: touch', () => {
         expectControls(controller.controls(), {});
     });
 
+    test('a thumb held on ▶ through a pause keeps running on resume; one lifted meanwhile does not', () => {
+        const { controller, state, win } = setup({ touch: true, touchVisible: true });
+        const { buttons, centre } = layOut(controller);
+        const { move, action } = pads(controller);
+        move.dispatch('pointerdown', { pointerType: 'touch', pointerId: 1, ...centre(buttons.right) });
+        action.dispatch('pointerdown', { pointerType: 'touch', pointerId: 2, ...centre(buttons.jump) });
+        expectControls(controller.controls(), { right: true, jump: true, jumpPressed: true });
+        // Pause: the pads hide but keep the thumbs; the jump thumb lifts meanwhile.
+        state.playing = false;
+        controller.clear({ keepHeld: true });
+        controller.setTouchVisible(false, { keepHeld: true });
+        win.dispatch('pointerup', { pointerType: 'touch', pointerId: 2 });
+        // Resume.
+        state.playing = true;
+        controller.setTouchVisible(true);
+        controller.clear({ keepHeld: true });
+        expectControls(controller.controls(), { right: true });
+        assert.equal(buttons.right.dataset.pressed, 'true');
+        win.dispatch('pointerup', { pointerType: 'touch', pointerId: 1 });
+        expectControls(controller.controls(), {});
+        // Hiding without keepHeld (play over) still lets go of every thumb.
+        move.dispatch('pointerdown', { pointerType: 'touch', pointerId: 3, ...centre(buttons.right) });
+        controller.setTouchVisible(false);
+        expectControls(controller.controls(), {});
+    });
+
     test('a mouse click means the keyboard hints', () => {
         const { controller, win } = setup({ device: 'touch' });
         assert.equal(controller.lastDevice, 'touch');
@@ -908,6 +969,86 @@ describe('controller: touch', () => {
         assert.equal(controller.lastDevice, 'keyboard');
         win.dispatch('pointerdown', { pointerType: 'pen', pointerId: 2 });
         assert.equal(controller.lastDevice, 'touch');
+    });
+});
+
+// Rev-Whirl: stand still, hold Whirl (or Down) for up to 0.8 s, let go. The
+// engine needs the hold on every step, with one press edge at the start.
+describe('Rev-Whirl holds from every device', () => {
+    const steps = 96; // 0.8 s of 1/120 s steps
+    function holdsFor(read, flag) {
+        const first = read();
+        let held = first[flag];
+        for (let step = 1; step < steps; step++) {
+            const controls = read();
+            held &&= controls[flag];
+            if (flag === 'whirl') assert.equal(controls.whirlPressed, false, 'one press edge only');
+        }
+        return { first, held };
+    }
+
+    test('keyboard: X, J and Shift hold whirl; ArrowDown and S hold down', () => {
+        for (const code of ['KeyX', 'KeyJ', 'ShiftLeft', 'ShiftRight']) {
+            const { controller, key } = setup();
+            key('keydown', code);
+            // Auto-repeat while the key is held never makes a new press.
+            const read = () => {
+                key('keydown', code, { repeat: true });
+                return controller.controls();
+            };
+            const { first, held } = holdsFor(read, 'whirl');
+            assert.equal(first.whirlPressed, true, `${code} presses once`);
+            assert.equal(held, true, `${code} stays held`);
+            key('keyup', code);
+            expectControls(controller.controls(), {});
+        }
+        for (const code of ['ArrowDown', 'KeyS']) {
+            const { controller, key } = setup();
+            key('keydown', code);
+            assert.equal(holdsFor(() => controller.controls(), 'down').held, true, `${code} holds down`);
+        }
+    });
+
+    test('touch: a thumb resting on Whirl holds it; the crouch button holds down', () => {
+        const { controller, win, touchLayer } = (() => {
+            const made = setup({ touch: true, touchVisible: true });
+            return { ...made, touchLayer: made.controller.touchLayer };
+        })();
+        const buttons = Object.fromEntries(touchLayer.querySelectorAll('button').map((button) => [button.dataset.input, button]));
+        buttons.left.rect = { left: 20, top: 230, width: 74, height: 74 };
+        buttons.right.rect = { left: 106, top: 230, width: 74, height: 74 };
+        buttons.down.rect = { left: 55, top: 312, width: 90, height: 42 };
+        buttons.whirl.rect = { left: 640, top: 190, width: 66, height: 66 };
+        buttons.jump.rect = { left: 720, top: 240, width: 100, height: 100 };
+        const [move, action] = touchLayer.children;
+        action.dispatch('pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 673, clientY: 223 });
+        const { first, held } = holdsFor(() => controller.controls(), 'whirl');
+        assert.equal(first.whirlPressed, true);
+        assert.equal(held, true, 'Whirl stays held while the thumb rests on it');
+        win.dispatch('pointerup', { pointerType: 'touch', pointerId: 3 });
+        expectControls(controller.controls(), {});
+        move.dispatch('pointerdown', { pointerType: 'touch', pointerId: 4, clientX: 100, clientY: 333 });
+        assert.equal(holdsFor(() => controller.controls(), 'down').held, true, 'the crouch button holds down');
+    });
+
+    test('gamepad: B or X held holds whirl; the stick or d-pad held down holds down', () => {
+        for (const button of [1, 2]) {
+            const pads = fakeGamepads();
+            const { controller } = setup({ gamepads: pads });
+            const pad = pads.pad();
+            controller.controls();
+            pad.press(button);
+            const { first, held } = holdsFor(() => controller.controls(), 'whirl');
+            assert.equal(first.whirlPressed, true, `button ${button} presses once`);
+            assert.equal(held, true, `button ${button} stays held`);
+        }
+        for (const hold of [(pad) => pad.stick(0, 0.9), (pad) => pad.press(13)]) {
+            const pads = fakeGamepads();
+            const { controller } = setup({ gamepads: pads });
+            const pad = pads.pad();
+            hold(pad);
+            assert.equal(holdsFor(() => controller.controls(), 'down').held, true);
+        }
     });
 });
 

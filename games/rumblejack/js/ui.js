@@ -247,6 +247,7 @@
             }
             if (best) {
                 focus(best);
+                sound('select');
                 return true;
             }
             return false;
@@ -386,11 +387,21 @@
             if (current === 'settings' || current === 'howto') {
                 const target = overlayReturn;
                 overlayReturn = null;
+                sound('back');
                 return go(target ?? base, { stageKey: selectedKey });
             }
-            if (current === 'pause') return go('playing');
-            if (current === 'results') return go('map', { stageKey: host.currentStage?.()?.key });
-            if (current === 'map' || current === 'difficulty') return go('title');
+            if (current === 'pause') {
+                sound('start');
+                return go('playing');
+            }
+            if (current === 'results') {
+                sound('back');
+                return go('map', { stageKey: host.currentStage?.()?.key });
+            }
+            if (current === 'map' || current === 'difficulty') {
+                sound('back');
+                return go('title');
+            }
             return busy;
         }
 
@@ -444,7 +455,7 @@
 
         function nodeOffsets(count) {
             if (count <= 1) return [[0, 0]];
-            if (count === 2) return [[-34, 6], [34, -6]];
+            if (count === 2) return [[-52, 8], [52, -8]];
             return [[-58, 10], [0, -14], [58, 8]].slice(0, count).concat(Array.from({ length: Math.max(0, count - 3) }, (_, index) => [index * 30, 40]));
         }
 
@@ -680,7 +691,7 @@
             hero.style.top = `${stand.y / 6.2}%`;
             if (instant) requestAnimationFrame(() => hero.style.removeProperty('transition'));
             renderStageCard(node, changed && !instant);
-            if (changed && !instant) sound('seed');
+            if (changed && !instant) sound('select');
             if (takeFocus) focus(node.button);
         }
 
@@ -794,8 +805,37 @@
             const whirlFill = $('whirl-fill');
             const notice = $('notice');
             const hint = $('hint');
-            const last = { seeds: -1, gems: -1, gemTotal: -1, time: '', progress: -1, wind: -1, ready: null };
+            const last = { seeds: -1, gems: -1, gemTotal: -1, time: '', progress: -1, wind: -1, ready: null, empty: false };
             let noticeTimer = 0;
+            // Seeds knocked loose: the counter counts down to what is left and a
+            // "-N" drops off the pill.
+            const DROP_MS = 450;
+            let drop = null;
+            let dropTimer = 0;
+            const dropChip = document.createElement('span');
+            dropChip.className = 'seed-drop';
+            dropChip.setAttribute('aria-hidden', 'true');
+            dropChip.hidden = true;
+            seedPill.append(dropChip);
+
+            // The pill shakes and reddens for a moment, then settles back.
+            let scatterTimer = 0;
+            function shakePill() {
+                restart(seedPill, 'data-scatter');
+                clearTimeout(scatterTimer);
+                scatterTimer = setTimeout(() => seedPill.removeAttribute('data-scatter'), 700);
+            }
+
+            function showSeeds(seeds) {
+                if (!drop) {
+                    setText(seedStat, seeds);
+                    return;
+                }
+                const t = Math.min(1, (performance.now() - drop.start) / DROP_MS);
+                const eased = 1 - (1 - t) ** 2;
+                setText(seedStat, Math.round(drop.from + (seeds - drop.from) * eased));
+                if (t >= 1) drop = null;
+            }
 
             function restart(element, attribute) {
                 element.removeAttribute(attribute);
@@ -825,15 +865,28 @@
                     pips(stage?.gemTotal ?? 3);
                     seedPill.removeAttribute('data-bump');
                     seedPill.removeAttribute('data-scatter');
+                    clearTimeout(scatterTimer);
+                    seedPill.removeAttribute('data-empty');
+                    last.empty = false;
+                    drop = null;
+                    clearTimeout(dropTimer);
+                    dropChip.hidden = true;
                     notice.hidden = true;
                     hint.hidden = true;
                 },
-                update({ seeds, gems, gemTotal, time, progress, wind, ready }) {
+                update({ seeds, empty = false, gems, gemTotal, time, progress, wind, ready }) {
                     if (seeds !== last.seeds) {
-                        if (last.seeds >= 0 && seeds > last.seeds) restart(seedPill, 'data-bump');
-                        if (last.seeds > 0 && seeds < last.seeds) restart(seedPill, 'data-scatter');
+                        if (last.seeds >= 0 && seeds > last.seeds) {
+                            drop = null;
+                            restart(seedPill, 'data-bump');
+                        }
+                        if (last.seeds > 0 && seeds < last.seeds && !drop) shakePill();
                         last.seeds = seeds;
-                        setText(seedStat, seeds);
+                    }
+                    if (drop || seedStat.textContent !== String(seeds)) showSeeds(seeds);
+                    if (Boolean(empty) !== last.empty) {
+                        last.empty = Boolean(empty);
+                        seedPill.toggleAttribute('data-empty', last.empty);
                     }
                     pips(gemTotal);
                     if (gems !== last.gems) {
@@ -863,8 +916,16 @@
                         whirl.dataset.ready = String(Boolean(ready));
                     }
                 },
-                scatter() {
-                    restart(seedPill, 'data-scatter');
+                // count seeds knocked loose, `left` still held.
+                scatter(count = 0, left = null) {
+                    shakePill();
+                    if (!(count > 0)) return;
+                    if (!reduced()) drop = { from: Number.isFinite(left) ? left + count : Number(seedStat.textContent) || count, start: performance.now() };
+                    setText(dropChip, `\u2212${count}`);
+                    dropChip.hidden = false;
+                    restart(dropChip, 'data-show');
+                    clearTimeout(dropTimer);
+                    dropTimer = setTimeout(() => { dropChip.hidden = true; }, 1100);
                 },
                 notice(text, seconds = 1.2) {
                     setText(notice, text);
@@ -904,7 +965,9 @@
             resultsPanel.style.setProperty('--world', data.stage?.world?.color ?? '#79f0d8');
             setText($('result-course'), data.kicker);
             setText($('result-title'), data.title);
-            setText($('result-seeds'), `${data.seeds} / ${data.maxSeeds}`);
+            // maxSeeds is the stage's cap for full seed points; a haul past it
+            // is still shown in full.
+            setText($('result-seeds'), data.seeds >= data.maxSeeds ? `${data.seeds} · max!` : `${data.seeds} / ${data.maxSeeds}`);
             setText($('result-gems'), `${data.gems} / ${data.gemTotal}`);
             setText($('result-time'), formatTime(data.time));
             rows.clear.querySelector('.tally-detail').textContent = '';
@@ -1009,7 +1072,7 @@
                 if (!skipped && !fast) await count($('result-score'), data.total, 650);
                 setText($('result-score'), data.total.toLocaleString());
                 rows.total.dataset.slam = '';
-                sound('gem');
+                sound('boost');
             }
             finish();
             if (cancelled) return;
@@ -1018,7 +1081,8 @@
             if (data.medal) {
                 if (!skipped && !fast) await delay(180);
                 medal.hidden = false;
-                sound('finish');
+                // Not the finish sting again: it would duck the results tune.
+                sound('gem');
             }
             if (data.best.time || data.best.score) {
                 if (!skipped && !fast) await delay(260);
@@ -1075,8 +1139,10 @@
             if (current === 'results' && skipTally()) return true;
             if (action === 'pause') {
                 if (current === 'playing') host.requestPause?.();
-                else if (current === 'pause') go('playing');
-                else if (current === 'title') play();
+                else if (current === 'pause') {
+                    sound('start');
+                    go('playing');
+                } else if (current === 'title') play();
                 else return false;
                 return true;
             }
@@ -1170,6 +1236,41 @@
         });
         $('pause-button').addEventListener('click', () => host.requestPause?.());
         $('resume-button').addEventListener('click', () => go('playing'));
+        // A tap made while another finger is down (a thumb resting on ▶)
+        // fires no click, so Pause and Resume would ignore it mid-run: those
+        // two take such a tap as a click (and a real click that follows it,
+        // where a browser does send one, is not counted twice).
+        (() => {
+            const MULTI_TAP = '#pause-button, #resume-button';
+            const touches = new Map();
+            let synthetic = null;
+            const listen = (type, handler) => window.addEventListener(type, handler, { capture: true, passive: true });
+            listen('pointerdown', (event) => {
+                if (event.pointerType !== 'touch') return;
+                for (const entry of touches.values()) entry.multi = true;
+                touches.set(event.pointerId, { button: event.target?.closest?.(MULTI_TAP) ?? null, multi: touches.size > 0 });
+            });
+            listen('pointercancel', (event) => touches.delete(event.pointerId));
+            listen('pointerup', (event) => {
+                const entry = touches.get(event.pointerId);
+                touches.delete(event.pointerId);
+                const button = entry?.button;
+                if (!button || !entry.multi || button.disabled || button.closest('[hidden], [inert]')) return;
+                const under = document.elementFromPoint?.(event.clientX, event.clientY);
+                if (!under || !button.contains(under)) return;
+                synthetic = { button, at: performance.now() };
+                button.click();
+            });
+            app.addEventListener('click', (event) => {
+                if (!event.isTrusted || !synthetic) return;
+                const recent = performance.now() - synthetic.at < 600 && synthetic.button.contains(event.target);
+                synthetic = null;
+                if (recent) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+        })();
         $('restart-button').addEventListener('click', () => {
             const stage = host.currentStage?.();
             if (stage) go('intro', { stage });
@@ -1206,8 +1307,13 @@
                 go('map');
             }
         });
+        // Menu sounds: a bright start for anything that sets off play, a soft
+        // tick for everything else. Back buttons sound from back() itself.
+        const STARTS = '#play-button, #stage-play, #next-button, #replay-button, #restart-button, #resume-button, .mode-card';
         app.addEventListener('click', (event) => {
-            if (event.target.closest?.('.btn, .toggle-chip, .switch, .segmented button, .mode-card, .corner-button, .round-button')) sound('pop');
+            const button = event.target.closest?.('.btn, .toggle-chip, .switch, .segmented button, .mode-card, .corner-button, .round-button, .hud-button');
+            if (!button || button.disabled || button.matches('[data-action="back"]')) return;
+            sound(button.matches(STARTS) ? 'start' : 'select');
         });
 
         drawModeHeroes();

@@ -24,7 +24,7 @@
             soil: '#d8713c', bands: ['#e99353', '#c05a2e', '#eba062', '#a8482a'], deep: '#5c2018',
             stone: '#f5ac72', stoneShade: '#c26b3c', root: '#6e3420', outline: '#2a1218',
             pit: '#3fd6e6', pitLight: '#d6ffff', fg: '#0b5034', fgLight: '#1f8a4a',
-            dust: '#fff3d0', dustLine: '#b48a5a', mote: '#fff7a8', ledgeTop: '#8fe04c', debris: 'leaf',
+            dust: '#fff3d0', dustLine: '#b48a5a', mote: '#fff7a8', ledgeTop: '#8fe04c', debris: 'leaf', floorFill: '#0a3438',
         },
         emberglass: {
             id: 'emberglass', kind: 'cave',
@@ -36,7 +36,7 @@
             stone: '#ffb04a', stoneShade: '#d4602a', root: '#3a1266', outline: '#16052c',
             pit: '#ff6a2a', pitLight: '#ffd27a', fg: '#2a0d52', fgLight: '#5a28a0',
             dust: '#ffe2c8', dustLine: '#b86a4a', mote: '#ffb35a', ledgeTop: '#ffb042',
-            bounce: '#ff8a3a', heroRim: '#ffc46b', debris: 'shard',
+            bounce: '#ff8a3a', heroRim: '#ffc46b', debris: 'shard', floorFill: '#2a0c58',
         },
         cloudcap: {
             id: 'cloudcap', kind: 'sky',
@@ -46,7 +46,7 @@
             soil: '#ff83bd', bands: ['#ffa2d0', '#ee67a8', '#ffb3d8', '#d9579a'], deep: '#9c3478',
             stone: '#ffffff', stoneShade: '#ffc6e2', root: '#c24b8a', outline: '#5a1446',
             pit: '#f2f9ff', pitLight: '#ffffff', fg: '#ffffff', fgLight: '#d8ecff',
-            dust: '#ffffff', dustLine: '#9ab4e0', mote: '#ffffff', ledgeTop: '#7cf0a6', debris: 'tuft',
+            dust: '#ffffff', dustLine: '#9ab4e0', mote: '#ffffff', ledgeTop: '#7cf0a6', debris: 'tuft', floorFill: '#9ccaf6',
         },
     };
     const smoothstep = (a, b, x) => {
@@ -60,7 +60,7 @@
     const LAYERS = {
         forest: [{ f: .07, yf: .04, top: 110, cap: 2 }, { f: .19, yf: .1, top: 150, cap: 2 }, { f: .38, yf: .2, top: 80, cap: 2 }, { f: .64, yf: .34, top: 236, cap: 2 }],
         cave: [{ f: .07, yf: .04, top: -40, cap: 2 }, { f: .19, yf: .1, top: 120, cap: 2 }, { f: .38, yf: .2, top: -40, cap: 2 }, { f: .64, yf: .34, top: 250, cap: 2 }],
-        sky: [{ f: .07, yf: .04, top: 110, cap: 2 }, { f: .19, yf: .1, top: 170, cap: 2 }, { f: .38, yf: .2, top: 110, cap: 2 }, { f: .64, yf: .34, top: 250, cap: 2 }],
+        sky: [{ f: .07, yf: .04, top: 110, cap: 2 }, { f: .19, yf: .1, top: 140, cap: 2 }, { f: .38, yf: .2, top: 110, cap: 2 }, { f: .64, yf: .34, top: 250, cap: 2 }],
     };
 
     function wrap(x, half, fn) {
@@ -258,7 +258,7 @@
             for (let k = 0; k < 7; k++) {
                 const x = k * TW / 7 + random(k, 21) * 70;
                 const top = 150 + random(k, 22) * 80;
-                wrap(x, 90, (tx) => {
+                wrap(x, 110, (tx) => {
                     g.beginPath();
                     g.moveTo(tx - 10, BAND_BOTTOM);
                     g.quadraticCurveTo(tx - 6, top + 80, tx - 4, top);
@@ -437,7 +437,7 @@
         for (let k = 0; k < 9; k++) {
             const x = random(k, 94) * TW;
             const y = 330 + random(k, 95) * 30;
-            wrap(x, 30, (mx) => {
+            wrap(x, 40, (mx) => {
                 const glow = g.createRadialGradient(mx, y - 14, 2, mx, y - 14, 34);
                 glow.addColorStop(0, '#5ff0ff66');
                 glow.addColorStop(1, '#5ff0ff00');
@@ -521,21 +521,44 @@
         const wrapped = circles.flatMap(([x, y, r]) => [[x, y, r], [x - TW, y, r], [x + TW, y, r]]);
         blobs(g, wrapped, '#d9ecff');
         blobs(g, wrapped.map(([x, y, r]) => [x - r * .1, y - r * .14, r * .9]), '#ffffff');
-        g.fillStyle = '#e6f2ff';
-        g.fillRect(0, 368, TW, BAND_BOTTOM - 368);
+        // The cloud sea deepens into cool blue with soft billows, so it never
+        // reads as a flat white floor.
+        const sea = g.createLinearGradient(0, 366, 0, BAND_BOTTOM);
+        sea.addColorStop(0, '#eef6ff');
+        sea.addColorStop(.45, '#cfe6ff');
+        sea.addColorStop(1, '#9ccaf6');
+        g.fillStyle = sea;
+        g.fillRect(0, 366, TW, BAND_BOTTOM - 366);
+        for (let row = 0; row < 2; row++) {
+            for (let k = 0; k < 7; k++) {
+                const bx = k * TW / 7 + random(k, 136 + row) * 60 + row * 70;
+                const by = 418 + row * 56 + random(k, 137 + row) * 14;
+                const r = 46 + random(k, 138 + row) * 30;
+                wrap(bx, r * 1.8, (x) => {
+                    g.globalAlpha = .22 - row * .06;
+                    fillOval(g, x + r * .25, by + r * .22, r * 1.7, r * .42, '#7fb0e8');
+                    g.globalAlpha = .55 - row * .15;
+                    fillOval(g, x, by, r * 1.6, r * .36, '#ffffff');
+                });
+            }
+        }
+        g.globalAlpha = 1;
         for (let k = 0; k < 9; k++) {
             const x = random(k, 134) * TW;
             const y = 322 + random(k, 135) * 26;
-            wrap(x, 30, (bx) => {
-                blobs(g, [[bx - 14, y + 6, 15], [bx, y - 4, 19], [bx + 16, y + 6, 14]], '#ff77b6');
-                blobs(g, [[bx - 6, y - 8, 8], [bx + 10, y - 2, 6]], '#ffb0d8');
+            wrap(x, 40, (bx) => {
+                // Pale blush blossoms, well away from the magenta of the
+                // bramble puffs that walk in front of them.
+                blobs(g, [[bx - 14, y + 6, 15], [bx, y - 4, 19], [bx + 16, y + 6, 14]], '#ffcfe5');
+                blobs(g, [[bx - 6, y - 8, 8], [bx + 10, y - 2, 6]], '#ffeaf4');
                 for (let p = 0; p < 4; p++) fillOval(g, bx - 14 + p * 9, y - 6 + (p % 2) * 9, 2.6, 2.6, '#ffffff');
             });
         }
     }
 
     function cloudShapeWrap(g, x, y, w, seed, top, shade) {
-        wrap(x, w * .7, (cx) => cloudShape(g, cx, y, w, seed, top, shade));
+        // Puffs reach ~0.92w either side of centre: wrap the whole cloud.
+        wrap(x, w, (cx) => cloudShape(g, cx, y, w, seed, top, shade));
     }
 
     const PAINTERS = { forest: paintForest, cave: paintCave, sky: paintSky };
@@ -711,7 +734,8 @@
         if (canvas) return canvas;
         skyStore.clear();
         canvas = makeCanvas(w * ss, (VIEW + 60) * ss);
-        const g = canvas.getContext('2d');
+        // Opaque: copying it needs no blending.
+        const g = canvas.getContext('2d', { alpha: false });
         g.scale(ss, ss);
         g.translate(0, 30);
         paintSkyFill(g, T, Math.min(width, w));
@@ -721,7 +745,15 @@
     }
 
     // `direct` paints the backdrop without touching the caches (course cards).
-    function background(ctx, T, width, camera, cameraY, frame, time, s, direct) {
+    // view.floor (view units): everything below it is known to be covered by
+    //   solid ground, so the cached copies stop there.
+    // view.holes: [[x0, x1], ...] (view units) gaps in the ground where the
+    //   cave's near rocks are left out, so a chasm never looks like a floor.
+    // view.height: how far down the canvas shows; the backdrop's own floor
+    //   colour fills any rows below the last layer.
+    function background(ctx, T, width, camera, cameraY, frame, time, s, direct, view = {}) {
+        const floor = view.floor ?? Infinity;
+        const holes = T.kind === 'cave' && Array.isArray(view.holes) ? view.holes.filter(([a, b]) => b > 0 && a < width) : [];
         const m = ctx.getTransform();
         const flat = plain(m);
         const lift = frame.typical - cameraY;
@@ -735,12 +767,28 @@
         } else {
             const sky = skyCanvas(T, width, m.a);
             const k = m.a / sky.skyScale;
-            if (flat) deviceBlit(ctx, m, sky, 0, 0, sky.width, sky.height, Math.round(m.e), Math.round(m.f - 30 * m.d), Math.round(sky.width * k), Math.round(sky.height * k));
-            else ctx.drawImage(sky, 0, -30, sky.width / sky.skyScale, sky.height / sky.skyScale);
+            if (flat) {
+                const dy = Math.round(m.f - 30 * m.d);
+                const rows = Math.min(sky.height, Math.ceil((m.f + floor * m.d - dy) / k));
+                if (rows > 0) deviceBlit(ctx, m, sky, 0, 0, sky.width, rows, Math.round(m.e), dy, Math.round(sky.width * k), Math.round(rows * k));
+            } else ctx.drawImage(sky, 0, -30, sky.width / sky.skyScale, sky.height / sky.skyScale);
         }
         const layers = LAYERS[T.kind];
+        let layerBottom = BAND_BOTTOM;
         for (let i = 0; i < layers.length; i++) {
             const spec = layers[i];
+            const cut = holes.length && i === layers.length - 1;
+            if (cut) {
+                ctx.save();
+                ctx.beginPath();
+                let from = -40;
+                for (const [a, b] of holes) {
+                    if (a > from) ctx.rect(from, -200, a - from, BAND_BOTTOM + 600);
+                    from = Math.max(from, b);
+                }
+                ctx.rect(from, -200, width + 40 - from, BAND_BOTTOM + 600);
+                ctx.clip();
+            }
             const shift = lift * spec.yf + frame.offset * (.3 + spec.yf * 2);
             const off = ((camera * spec.f) % TW + TW) % TW;
             if (direct) {
@@ -759,23 +807,34 @@
                 const pw = canvas.width;
                 const k = m.a / sl;
                 if (flat) {
-                    // Snap every tile edge to a device pixel: 1:1 when k is 1,
-                    // and never overlapping or gapping when it is not.
+                    // Tiles repeat every `step` whole device pixels (the tile was
+                    // painted exactly pw pixels wide), so neighbours always butt
+                    // together: no 1-px gaps or double-blended columns.
                     const right = m.e + width * m.a;
                     const dy = Math.round(m.f + (spec.top + shift) * m.d);
-                    const dh = Math.round(canvas.height * k);
-                    for (let x = -off; m.e + x * m.a < right; x += TW) {
-                        const d0 = Math.round(m.e + x * m.a);
-                        const d1 = k === 1 ? d0 + pw : Math.round(m.e + (x + TW) * m.a);
-                        deviceBlit(ctx, m, canvas, 0, 0, pw, canvas.height, d0, dy, d1 - d0, dh);
+                    const rows = Math.min(canvas.height, Math.ceil((m.f + floor * m.d - dy) / k));
+                    const dh = Math.round(rows * k);
+                    const step = k === 1 ? pw : Math.round(pw * k);
+                    for (let d = Math.round(m.e - off * m.a); rows > 0 && d < right; d += step) {
+                        deviceBlit(ctx, m, canvas, 0, 0, pw, rows, d, dy, step, dh);
                     }
                 } else {
                     const h = canvas.height / sl;
                     for (let x = -off; x < width; x += TW) ctx.drawImage(canvas, x - .5 / m.a, spec.top + shift, TW + 1 / m.a, h);
                 }
             }
+            if (cut) ctx.restore();
             liveDetails(ctx, T, i, width, camera, shift, time, s);
             if (i === 1) motes(ctx, T, width, camera, time);
+            layerBottom = BAND_BOTTOM + shift;
+        }
+        // At the lowest camera on tall courses the nearest layer can end above
+        // the bottom of the canvas: carry its floor colour down, never a hard
+        // strip of base colour and square-cut mesa feet.
+        const viewH = view.height ?? VIEW;
+        if (layerBottom - 2 < Math.min(viewH, floor)) {
+            ctx.fillStyle = T.floorFill;
+            ctx.fillRect(-8, layerBottom - 2, width + 16, Math.min(viewH, floor) - layerBottom + 12);
         }
     }
 
@@ -807,30 +866,32 @@
         });
     }
 
-    // Chasms between trails glow with mist, lava light or clouds.
-    function pitHaze(ctx, T, course, left, right, time) {
+    // Chasms between trails: misty water in the forest, a lava glow that
+    // starts right at the lip in the caves, and a deepening blue drop with
+    // falling wind in the sky (never a bank of solid-looking clouds).
+    // viewBottom (world y) keeps the lava surface in view on tall courses.
+    function pitHaze(ctx, T, course, left, right, time, viewBottom) {
         const H = course.height || VIEW;
-        const strip = pitStrip(T);
         const trails = course.trails;
+        const seen = Number.isFinite(viewBottom) ? viewBottom : H + 90;
+        const bottom = Math.max(H + 90, seen + 12);
         for (let i = 0; i < trails.length - 1; i++) {
             const a = trails[i].at(-1);
             const b = trails[i + 1][0];
             if (b[0] < left || a[0] > right) continue;
             const x0 = a[0] - 10;
             const w = b[0] - a[0] + 20;
-            const top = Math.min(a[1], b[1]) + (T.kind === 'sky' ? 110 : 40);
-            const bottom = H + 90;
-            ctx.drawImage(strip.canvas, 0, 0, 1, strip.canvas.height, x0, top, w, bottom - top);
-            const y = Math.max(a[1], b[1]) + 150;
-            if (T.kind === 'sky') {
-                for (let k = 0; k < Math.ceil(w / 70) + 1; k++) {
-                    const x = x0 + k * 70 + Math.sin(time * .6 + k) * 8;
-                    fillOval(ctx, x, y + random(k, 3) * 14, 46 + random(k, 4) * 20, 26, '#ffffff');
-                }
-            } else {
+            const lip = Math.min(a[1], b[1]);
+            if (T.kind === 'cave') lavaPit(ctx, x0, w, lip, Math.max(lip + 120, Math.min(H + 30, seen - 40)), bottom, time, i);
+            else if (T.kind === 'sky') skyPit(ctx, x0, w, lip, H, time, i);
+            else {
+                const strip = pitStrip(T);
+                const top = lip + 40;
+                ctx.drawImage(strip.canvas, 0, 0, 1, strip.canvas.height, x0, top, w, bottom - top);
+                const y = Math.max(a[1], b[1]) + 150;
                 ctx.globalAlpha = .75;
                 for (let k = 0; k < Math.ceil(w / 26); k++) {
-                    const t = (time * (T.kind === 'cave' ? .45 : .8) + random(k, 5)) % 1;
+                    const t = (time * .8 + random(k, 5)) % 1;
                     const x = x0 + 10 + random(k, 6) * (w - 20);
                     const py = y + 60 - t * 150;
                     fillOval(ctx, x, py, 3 + (1 - t) * 3, 3 + (1 - t) * 3, T.pitLight);
@@ -838,6 +899,108 @@
                 ctx.globalAlpha = 1;
             }
         }
+    }
+
+    // Gaps between trails in view, as [x0, x1] relative to the camera.
+    function pitSpans(course, camera, width) {
+        const spans = [];
+        const trails = course.trails;
+        for (let i = 0; i < trails.length - 1; i++) {
+            const a = trails[i].at(-1)[0] - camera;
+            const b = trails[i + 1][0][0] - camera;
+            if (b > -20 && a < width + 20) spans.push([a + 2, b - 2]);
+        }
+        return spans;
+    }
+
+    // A glowing gap: warm from the lip down, a bright rolling lava surface
+    // (kept inside the view) and embers drifting up out of it.
+    function lavaPit(ctx, x0, w, lip, lava, bottom, time, seed) {
+        const glow = ctx.createLinearGradient(0, lip - 26, 0, lava);
+        const span = lava - lip + 26;
+        glow.addColorStop(0, 'rgba(255, 122, 48, 0)');
+        glow.addColorStop(26 / span, 'rgba(255, 116, 44, .8)');
+        glow.addColorStop(Math.min(.9, 86 / span), 'rgba(255, 98, 36, .93)');
+        glow.addColorStop(Math.min(.97, Math.max(.92, 1 - 30 / span)), '#ff8a30');
+        glow.addColorStop(1, '#ffc65a');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x0, lip - 26, w, span);
+        const body = ctx.createLinearGradient(0, lava, 0, lava + 90);
+        body.addColorStop(0, '#ff9a34');
+        body.addColorStop(1, '#d9481a');
+        ctx.fillStyle = body;
+        ctx.fillRect(x0, lava, w, Math.max(0, bottom - lava));
+        // Rolling surface: a dark crust line under a bright crest.
+        ctx.beginPath();
+        for (let x = x0; x <= x0 + w + 6; x += 6) {
+            const y = lava + Math.sin(x * .05 + time * 2.6) * 2.6 + Math.sin(x * .13 - time * 1.7) * 1.4;
+            if (x === x0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#e0521c';
+        ctx.stroke();
+        ctx.lineWidth = 3.4;
+        ctx.strokeStyle = '#ffe58a';
+        ctx.stroke();
+        // Bubbles plopping on the surface.
+        for (let k = 0; k < Math.ceil(w / 90); k++) {
+            const t = (time * .7 + random(k + seed * 7, 8)) % 1;
+            const bx = x0 + 14 + random(k + seed * 7, 9) * (w - 28);
+            const r = 2 + Math.sin(t * Math.PI) * 4;
+            ctx.globalAlpha = Math.sin(t * Math.PI);
+            inkOval(ctx, bx, lava - 1 - r * .5, r, r * .8, '#ffd27a', '#e0521c', 0, 1);
+        }
+        // Embers rising out of the gap, brightest low down.
+        const rise = lava - lip + 40;
+        for (let k = 0; k < Math.ceil(w / 22); k++) {
+            const t = (time * .32 + random(k + seed * 11, 5)) % 1;
+            const ex = x0 + 10 + random(k + seed * 11, 6) * (w - 20) + Math.sin(time * 2 + k) * 6;
+            const ey = lava - t * rise;
+            ctx.globalAlpha = (1 - t) * .95;
+            const r = 1.6 + (1 - t) * 2.2;
+            fillOval(ctx, ex, ey, r, r, k % 3 ? '#ffd27a' : '#fff4c4');
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    // An open drop into the sky: it deepens to a strong blue the further down
+    // you look, with only faint wisps far below and wind streaks falling. The
+    // blue fades out again by the floating islands' undersides (H + 90), so a
+    // tall view never shows a dark column hanging below them.
+    function skyPit(ctx, x0, w, lip, H, time, seed) {
+        const top = lip - 4;
+        const end = H + 90;
+        if (end <= top + 20) return;
+        const len = end - top;
+        const at = (y) => clamp((y - top) / len, 0, 1);
+        const deep = ctx.createLinearGradient(0, top, 0, end);
+        deep.addColorStop(0, 'rgba(70, 150, 245, 0)');
+        deep.addColorStop(at(top + 60), 'rgba(66, 140, 240, .42)');
+        deep.addColorStop(at(top + 140), 'rgba(52, 116, 226, .7)');
+        deep.addColorStop(at(Math.max(top + 150, end - 80)), 'rgba(38, 88, 200, .86)');
+        deep.addColorStop(1, 'rgba(120, 180, 240, 0)');
+        ctx.fillStyle = deep;
+        ctx.fillRect(x0, top, w, len);
+        // Faint, soft wisps far below: see-through, so nothing looks standable.
+        ctx.globalAlpha = .26;
+        for (let k = 0; k < Math.ceil(w / 80) + 1; k++) {
+            const y = lip + 236 + random(k + seed, 3) * 30;
+            if (y > end - 50) continue;
+            const x = x0 + k * 80 + Math.sin(time * .5 + k + seed) * 10;
+            fillOval(ctx, x, y, 40 + random(k + seed, 4) * 16, 9, '#e8f4ff');
+        }
+        // Wind streaks falling down the gap.
+        for (let k = 0; k < Math.ceil(w / 34); k++) {
+            const t = (time * .9 + random(k + seed * 5, 21)) % 1;
+            const sx = x0 + 12 + random(k + seed * 5, 22) * (w - 24);
+            const sy = lip + 34 + t * 200;
+            if (sy > end - 40) continue;
+            ctx.globalAlpha = Math.sin(t * Math.PI) * .55;
+            stroke(ctx, [[sx, sy], [sx, sy + 18]], '#ffffff', 2);
+            fillOval(ctx, sx, sy + 24, 1.6, 2.6, '#ffffff');
+        }
+        ctx.globalAlpha = 1;
     }
 
     // --------------------------------------------------------------- terrain
@@ -942,11 +1105,15 @@
                 g.restore();
                 crystalShape(g, x, y + 2, 4 + random(id, 3) * 3, r < .17 ? '#e6ffff' : '#ffe6b0', r < .17 ? '#5ff0ff' : '#ffa040', r < .17 ? '#1f9ac8' : '#c8501f', T.outline);
             } else if (r < .55) {
+                // Round glass beads half sunk in the crust: outlined and
+                // rounded, so nothing on a walkable rim reads as a spike.
+                const amber = random(id, 4) < .6;
                 for (let b = 0; b < 3; b++) {
-                    const bx = x + (b - 1) * 4;
-                    polyPath(g, [[bx - 2, y + 1], [bx + (b - 1), y - 5 - random(id, b) * 6], [bx + 2, y + 1]]);
-                    g.fillStyle = T.rimLight;
-                    g.fill();
+                    const bx = x + (b - 1) * 5.2;
+                    const br = b === 1 ? 3.4 : 2.5;
+                    const by = y - br * .55;
+                    inkOval(g, bx, by, br, br * .9, amber ? '#ffcf6a' : '#8ff4ff', T.outline, 0, 1.1);
+                    fillOval(g, bx - br * .35, by - br * .35, br * .35, br * .3, '#fffbe8');
                 }
             }
         } else {
@@ -1201,7 +1368,7 @@
 
     const CHUNK = 512;
     const PAD = 64;
-    const MAX_CHUNKS = 6;
+    const MAX_CHUNKS = 5;
     // Chunks are kept for the course being drawn only; other courses' chunks
     // are dropped as soon as a different course is drawn.
     const chunkStore = new Map();
@@ -1219,7 +1386,7 @@
         return top - 40;
     }
 
-    function chunk(course, T, index, s) {
+    function chunk(course, T, index, s, keep = MAX_CHUNKS) {
         let entry = chunkStore.get(course);
         if (!entry || entry.s !== s) {
             chunkStore.clear();
@@ -1258,7 +1425,8 @@
         drawStatic(g, course, T, x0 - PAD, x0 + CHUNK + PAD);
         c = { canvas, top, bottom, ox, oy };
         entry.map.set(index, c);
-        while (entry.map.size > MAX_CHUNKS) entry.map.delete(entry.map.keys().next().value);
+        // Keep every visible chunk plus the one being warmed (wide screens need more).
+        while (entry.map.size > Math.max(MAX_CHUNKS, keep)) entry.map.delete(entry.map.keys().next().value);
         return c;
     }
 
@@ -1273,7 +1441,7 @@
         const ex = Math.round(m.e);
         const ey = Math.round(m.f);
         for (let i = first; i <= last; i++) {
-            const c = chunk(course, T, i, cs);
+            const c = chunk(course, T, i, cs, last - first + 2);
             if (!c) continue;
             // Neighbouring chunks share pixel edges on a course-wide grid.
             const a = Math.floor(i * CHUNK * cs);
@@ -1296,7 +1464,7 @@
             }
         }
         // Warm one chunk ahead so new terrain never stalls a frame later.
-        if (ahead) chunk(course, T, ahead > 0 ? last + 1 : first - 1, cs);
+        if (ahead) chunk(course, T, ahead > 0 ? last + 1 : first - 1, cs, last - first + 2);
     }
 
     // --------------------------------------------------------------- objects
@@ -1310,6 +1478,7 @@
         return fx;
     }
 
+    const MILL_POLE = 112;
     function drawObjects(ctx, run, T, left, right, time, s, fx) {
         const { course } = run;
         for (const { x, y } of course.springs) {
@@ -1320,8 +1489,12 @@
         course.checkpoints.forEach(({ x, y }, index) => {
             if (x >= left - 30 && x <= right + 30) A.drawCheckpoint(ctx, x, y, index <= run.checkpoint, time, fx?.checkpoints.get(Math.round(x)));
         });
-        if (course.finish + 160 >= left && course.finish - 160 <= right) {
-            A.drawMill(ctx, course.finish + 12, course.finishY ?? groundAt(course, course.finish), time, run.finished, s);
+        // The windmill stands back from the line; its bunting runs to a
+        // striped pole on the line, so the hero's victory pose is clear of it.
+        if (course.finish + 80 >= left && course.finish - 320 <= right) {
+            const lineY = course.finishY ?? groundAt(course, course.finish);
+            const millX = course.finish + 4 - MILL_POLE;
+            A.drawMill(ctx, millX, groundAt(course, millX) ?? lineY, time, run.finished, s, MILL_POLE, lineY);
         }
         for (const mover of course.movers || []) drawMover(ctx, T, mover, run.time, left, right);
     }
@@ -1389,10 +1562,19 @@
         let squash = 0;
         if (lt < .3) squash += m.landPow * Math.exp(-lt * 14) * Math.cos(lt * 22);
         if (jt < .25) squash -= .8 * Math.exp(-jt * 12);
+        // When the Rev-Whirl charge tops out (for the gauge's one-off ping).
+        const full = state === 'rev' && (p.rev || 0) >= .999;
+        if (!full) m.revFullAt = null;
+        else if (m.revFullAt === null || m.revFullAt === undefined) {
+            m.revFullAt = time;
+            m.revKick = true;
+        }
         return {
-            state, face: p.face, time, rev: p.rev || 0, angle: grounded || state === 'loop' ? p.angle || 0 : 0,
+            // The engine eases its tilt in every state (upright in the air).
+            state, face: p.face, time, rev: p.rev || 0, angle: Number.isFinite(p.angle) && (grounded || state === 'loop' || 'state' in p) ? p.angle : 0,
             speed, vx: p.vx, vy: p.vy, shield: p.shield || 0, idleTime: p.idleTime ?? m.idle, hurtTime: p.hurtTime ?? Math.max(0, .75 - m.hurt),
             squash: clamp(squash, -.8, 1), distance: m.dist, phase: m.phase, ball: Boolean(p.loop?.ball),
+            revFull: full ? time - m.revFullAt : -1,
             rim: themeOf(run.course).heroRim,
         };
     }
@@ -1525,7 +1707,7 @@
         return { bottom, top };
     }
 
-    function foreground(ctx, T, width, camera, time, heroX, heroY, s) {
+    function foreground(ctx, T, width, camera, time, heroX, heroY, s, viewH = VIEW) {
         const { bottom, top } = fgSprites(T, s);
         const u = camera * 1.45;
         const stride = 470;
@@ -1535,13 +1717,14 @@
             const sway = Math.sin(time * 1.6 + k) * .04;
             const base = T.kind === 'sky' ? .8 : .95;
             // Fade smoothly as the hero comes near, rather than popping.
-            const hide = (1 - smoothstep(100, 230, Math.abs(x - heroX))) * smoothstep(VIEW - 230, VIEW - 170, heroY);
+            const hide = (1 - smoothstep(100, 230, Math.abs(x - heroX))) * smoothstep(viewH - 230, viewH - 170, heroY);
             ctx.globalAlpha = lerp(base, .26, hide);
+            // Scale-only transforms (the sway is a gentle stretch, not a tilt):
+            // rotated copies of these big sprites are several times slower.
             ctx.save();
-            ctx.translate(x, VIEW + 14);
-            ctx.rotate(sway);
+            ctx.translate(x, viewH + 14);
             const k2 = .7 + random(k, 11) * .5;
-            ctx.scale(k2 * (k % 2 ? -1 : 1), k2);
+            ctx.scale(k2 * (k % 2 ? -1 : 1), k2 * (1 + sway));
             blit(ctx, bottom, 0, 0);
             ctx.restore();
             if (random(k, 12) < .35) {
@@ -1550,7 +1733,7 @@
                 ctx.globalAlpha = lerp(.9, .3, hideTop);
                 ctx.save();
                 ctx.translate(tx, -4);
-                ctx.rotate(Math.sin(time * 1.2 + k) * .03);
+                ctx.scale(1, 1 + Math.sin(time * 1.2 + k) * .05);
                 blit(ctx, top, 0, 0);
                 ctx.restore();
             }
@@ -1563,6 +1746,9 @@
     // unknown events draw nothing. The theme sets dust colours and debris kind.
     let currentTheme = THEMES.fernfall;
     let heroDir = 1;
+    // Where the hero was at the last drawn frame: pickup effects spawn behind
+    // him and fade where they would cover him.
+    const hero = { x: -1e9, y: 0, vx: 0, vy: 0 };
     const MAX_PARTICLES = 340;
     const DEBRIS = {
         leaf: { colors: ['#8fe04c', '#5bb83a', '#e2ff86', '#ff8ab4'], line: '#24521a' },
@@ -1604,9 +1790,10 @@
             if (reducedMotion && to > 70) to = 70;
             spawn(particles, x, y + oy, 'disc', { size: from, grow: (to - from) / life, life, color, flat, alpha });
         };
-        const ring = (color, from, to, life = .32, flat = 1, oy = 0) => {
-            if (reducedMotion && to > 70) to = 70;
-            spawn(particles, x, y + oy, 'ring', { size: from, grow: (to - from) / life, life, color, flat });
+        // A starburst of short radial dashes (never a closed ring).
+        const rays = (color, from, to, life = .32, oy = 0) => {
+            if (reducedMotion && to > 60) to = 60;
+            spawn(particles, x, y + oy - 24, 'rays', { size: from, grow: (to - from) / life, life, color, rot: rnd(0, 1) });
         };
         const flash = (size, oy = 0) => {
             if (reducedMotion) return;
@@ -1674,6 +1861,12 @@
                 disc('#d6ff6a', 10, 40, .2, .3, 0, .4);
                 sparks(3, ['#e4ff6a', '#7ff6ff'], 170, 5, .3, 0, -16);
                 break;
+            case 'revmax':
+                // The charge tops out: a bigger, hotter dust kick and a ping.
+                flash(18, -60);
+                puffs(8, 260, 46, 10, .5, -heroDir);
+                sparks(8, ['#ff8a3d', '#ffe14d', '#ff4f6a', '#ffffff'], 260, 6, .4, 0, -22);
+                break;
             case 'release':
                 flash(22, -22);
                 disc('#e4ff6a', 14, 92, .32, .38, -6, .45);
@@ -1683,14 +1876,14 @@
                 sparks(8, ['#e4ff6a', '#7ff6ff', '#ffffff'], 300, 6, .45, 0, -20);
                 break;
             case 'whirl':
-                ring('#7ff6e0', 14, 70, .3, 1);
+                rays('#7ff6e0', 16, 54, .28);
                 whoosh(heroDir, 30, '#7ff6e0', 0);
                 sparks(8, ['#7ff6e0', '#ffffff', '#c9ff5c'], 260, 5, .4, 0);
                 lines(5, '#d6fff6', heroDir, 30);
                 break;
             case 'spring':
                 for (let i = 0; i < (reducedMotion ? 1 : 3); i++) {
-                    spawn(particles, x, y - 30 - i * 10, 'ring', { size: 12, grow: 90, life: .34, color: i % 2 ? '#ff5fa2' : '#c9ff5c', flat: .35, dy: -220, delay: i * .06 });
+                    spawn(particles, x, y - 34 - i * 12, 'chevron', { size: 14, grow: 26, life: .34, color: i % 2 ? '#ff5fa2' : '#c9ff5c', dy: -260, delay: i * .06 });
                 }
                 disc('#ff8ac4', 10, 50, .22, .35, -28, .45);
                 sparks(8, ['#c9ff5c', '#ff8ac4', '#ffffff'], 260, 6, .5, 300, -30);
@@ -1706,8 +1899,16 @@
                 sparks(7, ['#6dffd8', '#ffffff'], 220, 5, .4, 0, -20);
                 break;
             case 'loop':
-                sparks(10, ['#ffffff', '#c9ff5c', '#7ff6ff'], 220, 6, .5, 0);
-                disc('#ffffff', 20, 80 + power * 40, .3, 1, 0, .22);
+                // A swoosh of sparkles along an arc over the hero, plus leaves.
+                for (let i = 0; i < n(7); i++) {
+                    const a = Math.PI + (i + .5) / 7 * Math.PI;
+                    const r = 46 + power * 14;
+                    spawn(particles, x + Math.cos(a) * r * heroDir, y - 30 + Math.sin(a) * r, 'spark', {
+                        dx: -Math.sin(a) * 160 * heroDir, dy: Math.cos(a) * 160, drag: 3, size: rnd(4, 6.5), life: .34, delay: i * .025,
+                        color: ['#ffffff', '#c9ff5c', '#7ff6ff'][i % 3], spin: 4,
+                    });
+                }
+                debris(3, 180, 200, -10);
                 lines(4, '#ffffff', heroDir, 20);
                 break;
             case 'ramp':
@@ -1717,19 +1918,31 @@
                 disc('#ffe14d', 10, 50, .22, .5, 0, .4);
                 sparks(5, ['#ffe14d', '#ffffff'], 240, 6, .45, 200);
                 break;
-            case 'pop':
+            case 'pop': {
                 flash(26);
+                const robot = event.kind === 'bot' || event.kind === 'hopper';
+                const colors = event.kind === 'hopper' ? ['#ff9a1f', '#5ff0e0'] : robot ? ['#ff5d4a', '#ffd23f'] : ['#5a1f5a', '#d64f92'];
                 for (let i = 0; i < n(9); i++) {
                     const a = rnd(0, TAU);
                     const v = rnd(120, 320);
-                    spawn(particles, x, y, 'shard', { dx: Math.cos(a) * v, dy: Math.sin(a) * v - 160, g: 700, size: rnd(6, 9), life: rnd(.45, .7), color: i % 2 ? '#5a1f5a' : '#d64f92', line: '#1f0a1f', spin: rnd(-14, 14), rot: a });
+                    spawn(particles, x, y, robot && i % 3 === 0 ? 'bolt' : 'shard', { dx: Math.cos(a) * v, dy: Math.sin(a) * v - 160, g: 700, size: rnd(6, 9), life: rnd(.45, .7), color: colors[i % 2], line: robot ? '#2a0e14' : '#1f0a1f', spin: rnd(-14, 14), rot: a });
                 }
                 for (let i = 0; i < n(7); i++) {
                     const a = i / 7 * TAU;
-                    spawn(particles, x + Math.cos(a) * 8, y + Math.sin(a) * 8, 'puff', { dx: Math.cos(a) * 120, dy: Math.sin(a) * 120, drag: 4, size: 8, grow: 16, life: .45, color: '#ffe0f0', line: '#c25a8a' });
+                    spawn(particles, x + Math.cos(a) * 8, y + Math.sin(a) * 8, 'puff', { dx: Math.cos(a) * 120, dy: Math.sin(a) * 120, drag: 4, size: 8, grow: 16, life: .45, color: robot ? '#f2fbff' : '#ffe0f0', line: robot ? '#5a8aa0' : '#c25a8a' });
                 }
                 disc('#ffffff', 10, 64, .2, 1, 0, .55);
                 sparks(5, ['#ffe14d', '#ffffff'], 240, 8, .5, 300);
+                // Pops strung together in the air count up.
+                if ((event.chain || 0) >= 2) spawn(particles, x, y - 30, 'pip', { dy: -110, drag: 1.8, size: 1.25, life: .75, text: `${Math.min(event.chain, 9)}x!`, color: '#c9ff5c' });
+                break;
+            }
+            case 'net':
+                // Little Devil safety net: a springy bounce.
+                puffs(4, 140, 40, 7, .4);
+                disc('#ffe14d', 10, 60, .24, .3, 0, .45);
+                sparks(5, ['#ffe14d', '#ffffff', '#ff8a3d'], 220, 6, .45, 160, -10);
+                if (fx) fx.net = { x, age: 0 };
                 break;
             case 'bump':
                 flash(18);
@@ -1745,8 +1958,7 @@
                     const a = -Math.PI / 2 + (i - 2.5) * .5;
                     spawn(particles, x, y, 'star', { dx: Math.cos(a) * 240, dy: Math.sin(a) * 240, g: 600, size: rnd(7, 10), life: .6, color: '#ffe14d', spin: rnd(-10, 10) });
                 }
-                disc('#ff5f8a', 10, 70, .26, 1, 0, .45);
-                ring('#ffffff', 10, 60, .22);
+                disc('#ff5f8a', 10, 56, .26, 1, -20, .4);
                 break;
             case 'scatter':
                 // Seeds knocked loose: a pink shock and cream-green leaf confetti.
@@ -1765,24 +1977,35 @@
                 break;
             case 'seed': {
                 // The skyseed's leaf wings flutter off, with leaf confetti, an
-                // upward sparkle and a +1 that floats up.
-                for (const side of [-1, 1]) {
-                    spawn(particles, x + side * 9, y - 6, 'wing', { dx: side * rnd(90, 150), dy: -rnd(140, 210), g: 520, drag: 1.6, size: 1, life: .55, rot: side * .8, spin: side * rnd(8, 12), side });
+                // upward sparkle and a +1 that floats up. All of it is drawn
+                // behind the hero and starts a little behind the seed, so a
+                // trail of pickups never covers his face.
+                const fast = Math.abs(hero.vx) > 700;
+                const bx = x - clamp(hero.vx, -1400, 1400) * .05;
+                let wings = 0;
+                for (const q of particles) if (q.kind === 'wing') wings++;
+                if (wings < 6) {
+                    for (const side of [-1, 1]) {
+                        spawn(particles, bx + side * 9, y - 6, 'wing', { dx: side * rnd(90, 150), dy: -rnd(140, 210), g: 520, drag: 1.6, size: 1, life: fast ? .3 : .55, rot: side * .8, spin: side * rnd(8, 12), side, back: true });
+                    }
                 }
-                for (let i = 0; i < n(5); i++) {
+                for (let i = 0; i < n(fast ? 3 : 5); i++) {
                     const a = -Math.PI / 2 + rnd(-1.4, 1.4);
                     const v = rnd(70, 170);
-                    spawn(particles, x, y, 'leaf', { dx: Math.cos(a) * v, dy: Math.sin(a) * v, g: 260, drag: 2.6, size: rnd(2.6, 3.8), life: rnd(.4, .6), color: ['#fff5b0', '#b9f23b', '#ffeb8a'][i % 3], line: '#7a5a12', rot: rnd(0, TAU), spin: rnd(-10, 10) });
+                    spawn(particles, bx, y, 'leaf', { dx: Math.cos(a) * v, dy: Math.sin(a) * v, g: 260, drag: 2.6, size: rnd(2.6, 3.8), life: rnd(.4, .6) * (fast ? .7 : 1), color: ['#fff5b0', '#b9f23b', '#ffeb8a'][i % 3], line: '#7a5a12', rot: rnd(0, TAU), spin: rnd(-10, 10), back: true });
                 }
-                spawn(particles, x, y - 10, 'spark', { dy: -140, drag: 3, size: 7, life: .3, color: '#ffffff', spin: 0 });
-                spawn(particles, x + rnd(-6, 6), y, 'spark', { dy: -90, drag: 3, size: 4.5, life: .36, color: '#fff6b0', spin: 0 });
-                if (!reducedMotion || Math.random() < .5) spawn(particles, x, y - 18, 'pip', { dy: -95, drag: 1.8, size: 1, life: .6 });
+                spawn(particles, bx, y - 10, 'spark', { dy: -140, drag: 3, size: 7, life: .3, color: '#ffffff', spin: 0, back: true });
+                spawn(particles, bx + rnd(-6, 6), y, 'spark', { dy: -90, drag: 3, size: 4.5, life: .36, color: '#fff6b0', spin: 0, back: true });
+                // One +1 at a time: a stream of pickups shows a single rising pip.
+                let fresh = false;
+                for (let i = particles.length - 1; i >= 0 && !fresh; i--) fresh = particles[i].kind === 'pip' && !particles[i].text && particles[i].maxLife - particles[i].life < .22;
+                if (!fresh) spawn(particles, x + 6, y - 64, 'pip', { dy: -90, drag: 1.8, size: .9, life: .6 });
                 break;
             }
             case 'gem':
                 flash(24);
-                ring('#6cffe6', 14, 96, .45);
-                disc('#c9fff6', 10, 60, .3, 1, 0, .35);
+                rays('#6cffe6', 14, 70, .4);
+                disc('#c9fff6', 10, 46, .3, 1, 0, .3);
                 sparks(18, ['#6cffe6', '#ffffff', '#c9fff6'], 340, 8, .7, 60);
                 break;
             case 'checkpoint':
@@ -1792,9 +2015,9 @@
                 fx.checkpoints.set(Math.round(event.x), 0);
                 break;
             case 'finish':
-                confetti(particles, x, y, n(44));
-                disc('#ffffff', 20, 150, .55, 1, 0, .3);
-                ring('#e0ff70', 20, 140, .55);
+                // Confetti and fireworks; the windmill's sails spin up on their own.
+                confetti(particles, x, y - 40, n(44));
+                rays('#e0ff70', 22, 90, .5, -40);
                 if (!reducedMotion) {
                     for (let i = 0; i < 6; i++) {
                         spawn(particles, x + rnd(-160, 160), y + 100, 'rocket', { dy: -rnd(520, 640), dx: rnd(-60, 60), g: 420, size: 3, life: rnd(.7, .95), delay: i * .22, color: ['#ff5fa2', '#ffde3d', '#5ff0e0', '#b6f23b', '#ff8a3d', '#ffffff'][i] });
@@ -1828,6 +2051,10 @@
         if (!Array.isArray(particles) || !(dt > 0)) return;
         const fx = fxStore.get(particles);
         if (fx) {
+            if (fx.net) {
+                fx.net.age += dt;
+                if (fx.net.age > 1.5) fx.net = null;
+            }
             for (const [key, age] of fx.springs) {
                 if (age > 1) fx.springs.delete(key);
                 else fx.springs.set(key, age + dt);
@@ -1880,10 +2107,16 @@
         ctx.closePath();
     }
 
-    function drawParticles(ctx, particles) {
+    // pass: 'back' draws only pickup effects (behind the hero), 'front' the
+    // rest; no pass draws everything.
+    function drawParticles(ctx, particles, pass) {
+        const back = pass === 'back';
         for (const p of particles) {
             if (p.delay > 0) continue;
+            if (pass && Boolean(p.back) !== back) continue;
             const t = p.life / p.maxLife;
+            // Pickup bits fade where they would cross the hero's body.
+            const dim = p.back && Math.abs(p.x - hero.x) < 34 && p.y > hero.y - 96 && p.y < hero.y + 4 ? .4 : 1;
             switch (p.kind) {
                 case 'puff':
                     ctx.globalAlpha = Math.min(1, t * 1.8) * .95;
@@ -1894,21 +2127,38 @@
                     fillOval(ctx, p.x, p.y, p.size, p.size * .86, p.color);
                     break;
                 case 'disc':
+                    // A soft filled puff of light, no outline.
                     ctx.globalAlpha = (p.alpha ?? .5) * t;
                     fillOval(ctx, p.x, p.y, Math.max(.5, p.size), Math.max(.5, p.size * p.flat), p.color);
-                    ctx.globalAlpha = Math.min(1, t * 1.5) * .8;
-                    ctx.beginPath();
-                    ctx.ellipse(p.x, p.y, Math.max(.5, p.size), Math.max(.5, p.size * p.flat), 0, 0, TAU);
-                    ctx.strokeStyle = '#ffffff';
-                    ctx.lineWidth = 1 + 3 * t;
-                    ctx.stroke();
+                    ctx.globalAlpha = (p.alpha ?? .5) * t * .8;
+                    fillOval(ctx, p.x, p.y, Math.max(.5, p.size * .55), Math.max(.5, p.size * .55 * p.flat), '#ffffff');
                     break;
-                case 'ring':
-                    ctx.globalAlpha = Math.min(1, t * 1.4);
+                case 'rays': {
+                    ctx.globalAlpha = Math.min(1, t * 1.8);
+                    ctx.lineCap = 'round';
+                    const len = 6 + 12 * t;
+                    for (let k = 0; k < 8; k++) {
+                        const a = p.rot + k * TAU / 8;
+                        const r0 = p.size;
+                        const r1 = p.size + len * (k % 2 ? .6 : 1);
+                        stroke(ctx, [[p.x + Math.cos(a) * r0, p.y + Math.sin(a) * r0], [p.x + Math.cos(a) * r1, p.y + Math.sin(a) * r1]], p.color, 2 + 2.5 * t);
+                    }
+                    break;
+                }
+                case 'chevron':
+                    // A rising "boing" arrow.
+                    ctx.globalAlpha = Math.min(1, t * 1.8);
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
                     ctx.beginPath();
-                    ctx.ellipse(p.x, p.y, Math.max(.5, p.size), Math.max(.5, p.size * p.flat), 0, 0, TAU);
+                    ctx.moveTo(p.x - p.size, p.y + p.size * .45);
+                    ctx.lineTo(p.x, p.y - p.size * .25);
+                    ctx.lineTo(p.x + p.size, p.y + p.size * .45);
+                    ctx.strokeStyle = '#2a1418';
+                    ctx.lineWidth = 6.4;
+                    ctx.stroke();
                     ctx.strokeStyle = p.color;
-                    ctx.lineWidth = 2 + 5 * t;
+                    ctx.lineWidth = 3.6;
                     ctx.stroke();
                     break;
                 case 'flash':
@@ -1918,7 +2168,7 @@
                     ctx.fill();
                     break;
                 case 'spark':
-                    ctx.globalAlpha = Math.min(1, t * 2);
+                    ctx.globalAlpha = Math.min(1, t * 2) * dim;
                     twinkle(ctx, p.x, p.y, p.size * (.5 + t * .5), p.color);
                     break;
                 case 'star':
@@ -1962,7 +2212,7 @@
                 }
                 case 'leaf':
                 case 'wing': {
-                    ctx.globalAlpha = Math.min(1, t * 2.5);
+                    ctx.globalAlpha = Math.min(1, t * 2.5) * dim;
                     ctx.save();
                     ctx.translate(p.x + Math.sin(p.rot * 1.5) * 3, p.y);
                     ctx.rotate(p.rot);
@@ -1996,7 +2246,7 @@
                     ctx.restore();
                     break;
                 case 'pip': {
-                    const pop = 1 + .5 * clamp((t - .8) / .2, 0, 1);
+                    const pop = (p.size || 1) * (1 + .5 * clamp((t - .8) / .2, 0, 1));
                     ctx.globalAlpha = Math.min(1, t * 2.2);
                     ctx.save();
                     ctx.translate(p.x, p.y);
@@ -2006,12 +2256,25 @@
                     ctx.textBaseline = 'middle';
                     ctx.lineWidth = 4.5;
                     ctx.strokeStyle = '#4a2208';
-                    ctx.strokeText('+1', 0, 0);
-                    ctx.fillStyle = '#fff3a0';
-                    ctx.fillText('+1', 0, 0);
+                    ctx.strokeText(p.text || '+1', 0, 0);
+                    ctx.fillStyle = p.text ? p.color : '#fff3a0';
+                    ctx.fillText(p.text || '+1', 0, 0);
                     ctx.restore();
                     break;
                 }
+                case 'bolt':
+                    // A loose hex nut from a popped Bluster-bot.
+                    ctx.globalAlpha = Math.min(1, t * 2);
+                    ctx.beginPath();
+                    for (let k = 0; k < 6; k++) {
+                        const a = p.rot + k * Math.PI / 3;
+                        if (k) ctx.lineTo(p.x + Math.cos(a) * p.size * .7, p.y + Math.sin(a) * p.size * .7);
+                        else ctx.moveTo(p.x + Math.cos(a) * p.size * .7, p.y + Math.sin(a) * p.size * .7);
+                    }
+                    ctx.closePath();
+                    ink(ctx, '#c8d2e0', p.line || '#102a36', .9);
+                    fillOval(ctx, p.x, p.y, p.size * .26, p.size * .26, '#102a36');
+                    break;
                 case 'rocket':
                     ctx.globalAlpha = 1;
                     stroke(ctx, [[p.x, p.y], [p.x - p.dx * .05, p.y - p.dy * .05]], p.color, 3);
@@ -2043,6 +2306,38 @@
     }
 
     // --------------------------------------------------------------- drawRun
+    // Off-screen marker: when the hero flies above the top of the view, a badge
+    // with his face and an arrow sits on the top edge right above him.
+    function heroMarker(ctx, run, o, cameraY, time) {
+        const p = run.player;
+        const above = cameraY - (p.y - 92);
+        if (above <= 0) return;
+        const x = p.x;
+        const y = cameraY + 32;
+        const pulse = A.isReducedMotion() ? 0 : Math.sin(time * 9) * 1.5;
+        ctx.save();
+        ctx.globalAlpha = clamp(above / 30, 0, 1);
+        polyPath(ctx, [[x, y - 24 - pulse], [x + 8, y - 15 - pulse], [x - 8, y - 15 - pulse]]);
+        ink(ctx, '#ffe14d', '#1c0d21', 1.8);
+        A.inkOval(ctx, x, y, 15, 15, '#ffffff', '#1c0d21', 0, 2.2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 13.4, 0, TAU);
+        ctx.clip();
+        R.drawHero(ctx, x - 2.4, y + 30, { state: 'idle', face: o.face, time: 0, scale: .46, ghosts: false });
+        ctx.restore();
+        ctx.restore();
+    }
+
+    // Tiny targets (a few pixels, e.g. a colour probe) draw straight from the
+    // painters so they never evict or rebuild the full-screen caches.
+    function tinyTarget(ctx) {
+        const canvas = ctx.canvas;
+        return Boolean(canvas && canvas.width * canvas.height <= 4096);
+    }
+
+    const netHits = new WeakMap();
+
     function drawRun(ctx, run, width, camera, time, particles, cameraY) {
         const { course } = run;
         const T = themeOf(course);
@@ -2055,17 +2350,35 @@
         const s = scaleOf(ctx);
         const sb = bucket(s);
         const fx = fxStore.get(particles);
+        const reduced = A.isReducedMotion();
+        const direct = tinyTarget(ctx);
+        // How much world the canvas shows below the view top (taller than
+        // VIEW when the game widens the view on touch screens).
+        const m0 = ctx.getTransform();
+        const viewH = ctx.canvas && m0.d > 0 && !direct ? clamp((ctx.canvas.height - m0.f) / m0.d, VIEW * .5, VIEW * 2.5) : VIEW;
+        if (!direct && plain(m0)) {
+            lastRun = { s: m0.a, width };
+            if (warmJob) stopWarm();
+        }
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        background(ctx, T, width, camera, cameraY, courseFrame(course), time, s);
+        background(ctx, T, width, camera, cameraY, courseFrame(course), time, s, direct, { holes: pitSpans(course, camera, width), height: viewH });
 
         ctx.save();
         ctx.translate(-camera, -cameraY);
         const left = camera - 160;
         const right = camera + width + 160;
-        pitHaze(ctx, T, course, camera - 20, camera + width + 20, time);
+        pitHaze(ctx, T, course, camera - 20, camera + width + 20, time, cameraY + viewH);
         const vx = run.player.vx || 0;
-        terrain(ctx, course, T, camera - 8, camera + width + 8, s, vx > 50 ? 1 : vx < -50 ? -1 : 0, cameraY + VIEW + 40);
+        if (direct) drawStatic(ctx, course, T, camera - 8, camera + width + 8);
+        else terrain(ctx, course, T, camera - 8, camera + width + 8, s, vx > 50 ? 1 : vx < -50 ? -1 : 0, cameraY + viewH + 40);
+        if (Array.isArray(run.nets) && run.nets.length) {
+            const hit = fx && fx.net ? fx.net : null;
+            for (const net of run.nets) {
+                if (net.x + net.w + 20 < left || net.x - 20 > right) continue;
+                A.drawNet(ctx, net, time, hit);
+            }
+        }
         drawObjects(ctx, run, T, left, right, time, sb, fx);
 
         const seeds = course.seeds;
@@ -2079,55 +2392,156 @@
             if (loose.x >= left && loose.x <= right) A.drawLoose(ctx, loose, time, sb);
         }
         const px = run.player.x;
-        course.puffs.forEach((_, index) => {
-            if (run.popped.has(index)) return;
-            const { x, y } = puffPosition(course, index, run.time);
-            if (x >= left && x <= right) A.drawPuff(ctx, x, y, time + index, sb, (px - x) / 60);
-        });
+        // Enemies move on the engine's enemy clock (slower in Little Devil mode).
+        const enemyTime = Number.isFinite(run.enemyTime) ? run.enemyTime : run.time;
+        for (let index = 0; index < course.puffs.length; index++) {
+            if (run.popped.has(index)) continue;
+            const pos = puffPosition(course, index, enemyTime);
+            if (pos.x >= left && pos.x <= right) A.drawEnemy(ctx, pos, time + index, sb, px);
+        }
 
         const o = heroInputs(run, time);
-        if (o.speed > 950 && o.state !== 'idle') speedStreaks(ctx, run.player, o, camera, width, time);
+        const p = run.player;
+        const memo = heroMemo.get(p);
+        if (memo?.revKick) {
+            memo.revKick = false;
+            if (Array.isArray(particles)) burst(particles, { type: 'revmax', x: p.x, y: p.y }, reduced);
+        }
+        hero.x = p.x;
+        hero.y = p.y;
+        hero.vx = p.vx || 0;
+        hero.vy = p.vy || 0;
+        heroDir = Math.abs(hero.vx) > 40 ? Math.sign(hero.vx) : p.face < 0 ? -1 : 1;
+        if (!reduced && o.speed > 950 && o.state !== 'idle') speedStreaks(ctx, p, o, camera, width, time);
+        // Pickup confetti goes behind the hero; impacts go in front.
+        if (Array.isArray(particles)) drawParticles(ctx, particles, 'back');
         heroShadow(ctx, run, o);
-        R.drawHero(ctx, run.player.x, run.player.y, o);
+        R.drawHero(ctx, p.x, p.y, o);
         for (const loop of course.loops || []) {
             if (loop.x + loop.r + 40 >= left && loop.x - loop.r - 40 <= right) A.drawLoopFront(ctx, loop, T.id);
         }
-        drawParticles(ctx, particles);
+        if (Array.isArray(particles)) drawParticles(ctx, particles, 'front');
+        heroMarker(ctx, run, o, cameraY, time);
         ctx.restore();
 
-        foreground(ctx, T, width, camera, time, run.player.x - camera, run.player.y - cameraY - 40, s);
+        if (!direct) foreground(ctx, T, width, camera, time, run.player.x - camera, run.player.y - cameraY - 40, s, viewH);
+    }
+
+    // ------------------------------------------------------------- warm-up
+    // Builds a course's backdrop, first terrain chunks and foreground sprites a
+    // piece at a time in idle moments, so its first frame (behind the act
+    // card) does not stall. Scale and view width default to the last run
+    // drawn; without them it guesses from the stage canvas.
+    let lastRun = null;
+    let warmJob = null;
+    const idle = (fn) => (typeof requestIdleCallback === 'function' ? { idle: requestIdleCallback(fn, { timeout: 600 }) } : { timer: setTimeout(fn, 24) });
+    function stopWarm() {
+        if (!warmJob) return;
+        if (warmJob.handle?.idle !== undefined && typeof cancelIdleCallback === 'function') cancelIdleCallback(warmJob.handle.idle);
+        if (warmJob.handle?.timer !== undefined) clearTimeout(warmJob.handle.timer);
+        warmJob = null;
+    }
+
+    function guessView() {
+        if (lastRun) return lastRun;
+        if (typeof document === 'undefined' || typeof R.viewSize !== 'function') return null;
+        const stage = document.getElementById('stage');
+        if (!stage?.width || !stage.height) return null;
+        const size = R.viewSize(stage.width, stage.height);
+        return size?.scale > 0 ? { s: size.scale, width: stage.width / size.scale + 48 } : null;
+    }
+
+    function warmCaches(course, scale, width) {
+        stopWarm();
+        const view = scale > 0 ? { s: scale, width: width || 1000 } : guessView();
+        if (!course?.trails?.length || !view) return false;
+        const T = themeOf(course);
+        const s = view.s;
+        const cs = cacheScale(s, 2.5);
+        const startX = course.trails[0][0][0];
+        const first = Math.floor((startX - 200) / CHUNK);
+        const last = Math.floor((startX + view.width + 200) / CHUNK);
+        const jobs = [() => skyCanvas(T, view.width, s)];
+        for (let i = 0; i < LAYERS[T.kind].length; i++) jobs.push(() => layerCanvas(T, i, s));
+        for (let i = first; i <= last + 1; i++) jobs.push(() => chunk(course, T, i, cs, last - first + 3));
+        jobs.push(() => fgSprites(T, s), () => pitStrip(T), () => {
+            // Pickups, enemies and the curled-up hero, drawn once off screen so
+            // their sprite frames exist before the run needs them.
+            const g = makeCanvas(4, 4).getContext('2d');
+            g.setTransform(s, 0, 0, s, -9999 * s, 0);
+            const sb = bucket(s);
+            for (let f = 0; f < 10; f++) A.drawSeed(g, 0, 0, f / 2.4 + .01, sb);
+            A.drawGem(g, 0, 0, 0, sb);
+            for (const kind of ['puff', 'bot', 'hopper']) A.drawEnemy(g, { x: 0, y: 0, kind, face: -1, lift: 0 }, 0, sb, 0);
+            R.drawHero?.(g, 0, 0, { state: 'ball', time: 0, speed: 600, rim: T.heroRim });
+        });
+        const job = { jobs, handle: null };
+        const step = () => {
+            if (warmJob !== job) return;
+            const next = job.jobs.shift();
+            try {
+                next?.();
+            } catch {
+                job.jobs.length = 0;
+            }
+            if (job.jobs.length) job.handle = idle(step);
+            else warmJob = null;
+        };
+        warmJob = job;
+        job.handle = idle(step);
+        return true;
+    }
+
+    // Frees cached canvases for every course but `keepCourse` (null frees all).
+    // Called by the game whenever a stage is left or changed.
+    function releaseCaches(keepCourse = null) {
+        stopWarm();
+        const keepTheme = keepCourse ? themeOf(keepCourse) : null;
+        for (const course of [...chunkStore.keys()]) {
+            if (course !== keepCourse) chunkStore.delete(course);
+        }
+        if (!keepTheme || !layerOwner.startsWith(`${keepTheme.id}@`)) {
+            layerStore.clear();
+            layerOwner = '';
+        }
+        if (!keepTheme || !skyOwner.startsWith(`${keepTheme.id}@`)) {
+            skyStore.clear();
+            skyOwner = '';
+        }
+        logoCache.clear();
+        A.releaseSprites(keepTheme ? [`fgb-${keepTheme.id}@`, `fgt-${keepTheme.id}@`, `pit-${keepTheme.id}@`] : []);
     }
 
     // -------------------------------------------------------------- drawCard
     function drawCard(canvas, course, index) {
         const ctx = canvas.getContext('2d');
         const T = themeOf(course);
-        const presets = {
-            fernfall: { camera: 4170, hero: 4330, state: 'run', speed: 700 },
-            emberglass: { camera: 1990, hero: 2300, state: 'jump', air: 92 },
-            cloudcap: { camera: 5770, hero: 5930, state: 'ball', air: 70 },
-        };
-        const fallback = [{ camera: 1260, hero: 1395, state: 'run', speed: 560 }, { camera: 3690, hero: 3880, state: 'ball', air: 70 }, { camera: 6330, hero: 6440, state: 'dash' }];
         const length = course.length || 2000;
-        let view = presets[course.id] || fallback[index] || { camera: Math.round(length * .3), hero: Math.round(length * .3) + 160, state: 'run', speed: 560 };
-        if (view.camera > length - 400) view = { camera: Math.max(0, length * .3), hero: length * .3 + 160, state: 'run', speed: 560 };
-        const width = 760;
+        // Frame the course's first loop, the hero sprinting in toward it.
+        const loop = (course.loops || []).find((l) => l.x > 600 && l.x < length - 400);
+        const width = loop ? 860 : 760;
         const k = canvas.width / width;
         const visible = canvas.height / k;
+        const fallback = [{ camera: 1260, hero: 1395, state: 'run', speed: 900 }, { camera: 3690, hero: 3880, state: 'ball', air: 70 }, { camera: 6330, hero: 6440, state: 'dash' }];
+        let view = loop
+            ? { camera: loop.x - width * .6, hero: loop.x - loop.r - width * .25, state: 'run', speed: 900 }
+            : fallback[index] || { camera: Math.round(length * .3), hero: Math.round(length * .3) + 160, state: 'run', speed: 900 };
+        if (view.camera > length - 400) view = { camera: Math.max(0, length * .3), hero: length * .3 + 160, state: 'run', speed: 900 };
         const ground = groundAt(course, view.hero) ?? (course.finishY ?? 350);
         const H = course.height || VIEW;
-        const top = clamp(ground - visible * .86, 0, Math.max(0, H - visible));
+        const floor = loop ? Math.max(ground, loop.y) : ground;
+        const top = clamp(floor - visible * (loop ? .85 : .86), 0, Math.max(0, H - visible));
         // Frame the backdrop as if the camera sat where the game would put it.
         const cameraY = clamp(ground - VIEW * .66, 0, Math.max(0, H - VIEW));
         ctx.setTransform(k, 0, 0, k, 0, -(top - cameraY) * k);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         const s = scaleOf(ctx);
-        background(ctx, T, width, view.camera, cameraY, courseFrame(course), 0, s, true);
+        background(ctx, T, width, view.camera, cameraY, courseFrame(course), 0, s, true, { holes: pitSpans(course, view.camera, width), height: (top - cameraY) + visible });
         ctx.setTransform(k, 0, 0, k, -view.camera * k, -top * k);
         const left = view.camera - 80;
         const right = view.camera + width + 80;
-        pitHaze(ctx, T, course, left, right, 0);
+        pitHaze(ctx, T, course, left, right, 0, top + visible);
         drawStatic(ctx, course, T, left, right);
         const fakeRun = { course, checkpoint: 0, finished: false, time: 0 };
         drawObjects(ctx, fakeRun, T, left, right, 0, bucket(s), null);
@@ -2148,6 +2562,8 @@
             if (loop.x + loop.r + 40 >= left && loop.x - loop.r - 40 <= right) A.drawLoopFront(ctx, loop, T.id);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
+        // The player is looking at this stage: get its art ready in idle time.
+        warmCaches(course);
         const shade = ctx.createLinearGradient(0, canvas.height * .55, 0, canvas.height);
         shade.addColorStop(0, '#10061a00');
         shade.addColorStop(1, '#10061a55');
@@ -2173,8 +2589,8 @@
     const TITLE_CYCLE = 7.5;
     // [start, end, startSpeed, endSpeed, state]
     const TITLE_SEGMENTS = [
-        [0, 3, 560, 560, 'run'], [3, 3.35, 560, 0, 'skid'], [3.35, 4.45, 0, 0, 'rev'],
-        [4.45, 6.4, 1500, 720, 'dash'], [6.4, 7.5, 720, 560, 'run'],
+        [0, 3, 800, 800, 'run'], [3, 3.4, 800, 0, 'skid'], [3.4, 4.45, 0, 0, 'rev'],
+        [4.45, 6.4, 1500, 800, 'dash'], [6.4, 7.5, 800, 800, 'run'],
     ];
     const CYCLE_DISTANCE = TITLE_SEGMENTS.reduce((sum, [a, b, v0, v1]) => sum + (b - a) * (v0 + v1) / 2, 0);
 
@@ -2192,27 +2608,77 @@
             distance += t * (v0 + speed) / 2;
             return { distance, speed, state, phase: t / (b - a) };
         }
-        return { distance, speed: 560, state: 'run', phase: 0 };
+        return { distance, speed: 800, state: 'run', phase: 0 };
     }
 
-    let logoCache = null;
+    // Letter canvases per (size, scale, font) key. A small map rather than a
+    // single slot, so a resize or font swap never makes two keys evict each
+    // other every frame.
+    const logoCache = new Map();
+    let logoRatio = null;
     let fontAsked = false;
     let fontReady = false;
     const LOGO_FONT = (size) => `italic 900 ${size}px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`;
+    const LOGO_TEXT = 'RUMBLEJACK';
+
+    function askLogoFont() {
+        if (fontAsked || typeof document === 'undefined' || !document.fonts?.load) return;
+        fontAsked = true;
+        document.fonts.load(LOGO_FONT(80)).then((faces) => {
+            if (faces.length) {
+                fontReady = true;
+                logoCache.clear();
+                logoRatio = null;
+            }
+        }).catch(() => {});
+    }
+
+    // Logo width per pixel of font size, measured once per font state.
+    function logoWidthRatio() {
+        askLogoFont();
+        if (logoRatio?.fontReady === fontReady) return logoRatio.ratio;
+        const measure = makeCanvas(8, 8).getContext('2d');
+        measure.font = LOGO_FONT(100);
+        let width = 0;
+        for (const ch of LOGO_TEXT) width += measure.measureText(ch).width * .94;
+        logoRatio = { fontReady, ratio: width / 100 };
+        return logoRatio.ratio;
+    }
+
+    // The painted part of a letter canvas, so each frame copies only those
+    // pixels instead of the generous padding around the glyph.
+    function trimBox(g, canvas) {
+        const { width, height } = canvas;
+        let data;
+        try {
+            data = g.getImageData(0, 0, width, height).data;
+        } catch {
+            return { x: 0, y: 0, w: width, h: height };
+        }
+        let x0 = width;
+        let y0 = height;
+        let x1 = -1;
+        let y1 = -1;
+        for (let y = 0; y < height; y++) {
+            const row = y * width * 4;
+            for (let x = 0; x < width; x++) {
+                if (data[row + x * 4 + 3] === 0) continue;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                y1 = y;
+            }
+        }
+        if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1 };
+        return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    }
 
     function logoLetters(size, s) {
-        if (!fontAsked && typeof document !== 'undefined' && document.fonts?.load) {
-            fontAsked = true;
-            document.fonts.load(LOGO_FONT(80)).then((faces) => {
-                if (faces.length) {
-                    fontReady = true;
-                    logoCache = null;
-                }
-            }).catch(() => {});
-        }
+        askLogoFont();
         const key = `${size}:${s}:${fontReady}`;
-        if (logoCache?.key === key) return logoCache;
-        const text = 'RUMBLEJACK';
+        const hit = logoCache.get(key);
+        if (hit) return hit;
+        const text = LOGO_TEXT;
         const measure = makeCanvas(8, 8).getContext('2d');
         measure.font = LOGO_FONT(size);
         const letters = [];
@@ -2253,36 +2719,44 @@
             }
             g.fillStyle = grad;
             g.fillText(ch, bx, by);
-            letters.push({ ch, canvas, x, w, pad, jack });
+            letters.push({ ch, canvas, x, w, pad, jack, trim: trimBox(g, canvas) });
             x += w * .94;
         }
-        logoCache = { key, letters, width: x, size };
-        return logoCache;
+        // Keep the two most recent sizes (e.g. across a rotation).
+        while (logoCache.size >= 2) logoCache.delete(logoCache.keys().next().value);
+        const entry = { key, letters, width: x, size };
+        logoCache.set(key, entry);
+        return entry;
     }
 
+    // Letters bob and hop straight up and down (no per-letter rotation or
+    // scaling), so on the usual plain transform each one is a 1:1 pixel copy
+    // of its cached canvas: cheap enough for slow tablets.
     function drawLogo(ctx, width, height, time, top) {
+        const m = ctx.getTransform();
         const s = scaleOf(ctx);
+        const flat = plain(m) && m.a <= 3;
+        const sc = flat ? +m.a.toFixed(4) : Math.min(bucket(s), 2.5);
         let size = Math.min(height * .25, width * .2);
-        const probe = logoLetters(100, 1);
-        size = Math.min(size, width * .88 / (probe.width / 100));
-        size = Math.round(size);
-        const logo = logoLetters(size, Math.min(bucket(s), 2.5));
-        const sc = Math.min(bucket(s), 2.5);
+        size = Math.round(Math.min(size, width * .88 / logoWidthRatio()));
+        const logo = logoLetters(size, sc);
         const x0 = (width - logo.width) / 2;
         const y0 = top ?? height * .06;
         logo.letters.forEach((letter, i) => {
             const bob = Math.sin(time * 3.2 - i * .55) * size * .035;
-            const pop = Math.max(0, Math.sin(time * 1.4 - i * .3)) ** 12 * .08;
-            ctx.save();
-            ctx.translate(x0 + letter.x + letter.w / 2, y0 + size * .75 + bob);
-            ctx.rotate(Math.sin(time * 2 + i) * .02);
-            ctx.scale(1 + pop, 1 + pop);
-            ctx.drawImage(letter.canvas, -letter.w / 2 - letter.pad, -size * .75 - size * .33, letter.canvas.width / sc, letter.canvas.height / sc);
-            ctx.restore();
+            const hop = Math.max(0, Math.sin(time * 1.4 - i * .3)) ** 12 * size * .07;
+            const lx = x0 + letter.x - letter.pad;
+            const ly = y0 + bob - hop - size * .33;
+            const { trim } = letter;
+            if (flat) {
+                deviceBlit(ctx, m, letter.canvas, trim.x, trim.y, trim.w, trim.h, Math.round(m.e + lx * m.a) + trim.x, Math.round(m.f + ly * m.d) + trim.y, trim.w, trim.h);
+            } else {
+                ctx.drawImage(letter.canvas, trim.x, trim.y, trim.w, trim.h, lx + trim.x / sc, ly + trim.y / sc, trim.w / sc, trim.h / sc);
+            }
             if (letter.ch === 'J') {
                 // A skyseed nestled in the hook of the J.
                 const jx = x0 + letter.x + letter.w * .3;
-                const jy = y0 + size * .5 + bob;
+                const jy = y0 + size * .5 + bob - hop;
                 ctx.save();
                 ctx.translate(jx, jy);
                 ctx.scale(size / 80, size / 80);
@@ -2300,16 +2774,97 @@
         ctx.globalAlpha = 1;
     }
 
-    function drawTitleScene(ctx, width, height, time) {
+    // A skyseed eaten by the title hero: its leaf wings flutter off and spin
+    // away with a little leaf confetti and a sparkle (never a ring).
+    function seedGobble(ctx, x, y, t) {
+        const fade = 1 - t;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(x + side * (6 + t * 26), y - 6 - t * 30 + t * t * 26);
+            ctx.rotate(side * (.8 + t * 7));
+            ctx.scale(side, .45 + .55 * Math.abs(Math.cos(t * 9)));
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(6, -10, 17, -12, 21, -4);
+            ctx.bezierCurveTo(16, 1, 7, 3, 0, 0);
+            ink(ctx, side < 0 ? '#fff5b0' : '#ffeb8a', '#7a4a12', 1.6);
+            ctx.restore();
+        }
+        for (let i = 0; i < 4; i++) {
+            const a = -Math.PI / 2 + (i - 1.5) * .7;
+            ctx.save();
+            ctx.translate(x + Math.cos(a) * t * 34, y + Math.sin(a) * t * 30 + t * t * 18);
+            ctx.rotate(i + t * 8);
+            leafPath(ctx, 3.4);
+            ink(ctx, ['#fff5b0', '#b9f23b', '#ffeb8a', '#b9f23b'][i], '#7a5a12', .9);
+            ctx.restore();
+        }
+        twinkle(ctx, x + 2, y - 10 - t * 26, 7 * fade, '#ffffff');
+        ctx.restore();
+    }
+
+    // Layout box of an element in its app's own (untransformed) frame, so the
+    // sum still lines up when the whole app is turned a quarter on phones.
+    function layoutBox(el) {
+        let x = 0;
+        let y = 0;
+        for (let n = el; n; n = n.offsetParent) {
+            x += n.offsetLeft || 0;
+            y += n.offsetTop || 0;
+        }
+        return { x, y, w: el.offsetWidth || 0, h: el.offsetHeight || 0 };
+    }
+
+    // Right edge (css px, canvas frame) of the title menu buttons that reach
+    // below `belowY`, read from the page a few times a second. 0 when there is
+    // no menu in view.
+    const menuProbe = { at: -Infinity, key: '', value: 0 };
+    const MENU_IDS = ['play-button', 'settings-button', 'howto-button'];
+    function titleMenuRight(canvas, belowY) {
+        if (typeof document === 'undefined' || !canvas?.isConnected) return 0;
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const key = `${canvas.clientWidth}x${canvas.clientHeight}:${Math.round(belowY)}`;
+        if (key === menuProbe.key && now - menuProbe.at < 300) return menuProbe.value;
+        menuProbe.at = now;
+        menuProbe.key = key;
+        const base = layoutBox(canvas);
+        let right = 0;
+        for (const id of MENU_IDS) {
+            const el = document.getElementById(id);
+            if (!el || !el.offsetParent) continue;
+            const box = layoutBox(el);
+            if (box.w && box.y + box.h - base.y > belowY) right = Math.max(right, box.x + box.w - base.x);
+        }
+        menuProbe.value = right;
+        return right;
+    }
+
+    // opts.heroLeft (css px): where the free space right of the menu starts.
+    // Without it the scene finds the title menu on the page itself.
+    function drawTitleScene(ctx, width, height, time, opts = {}) {
+        // The title owns the caches while it shows: a pending warm-up for a
+        // course would only evict its layers.
+        if (warmJob) stopWarm();
         const world = titleWorld();
         const T = THEMES.fernfall;
-        // Fit the 450-unit-tall scene by height, but never narrower than ~560
-        // world units: tall (portrait) screens get extra sky above the scene.
-        const k = Math.min(height / VIEW, width / 560);
+        const reduced = A.isReducedMotion();
+        // Landscape: fit the 450-unit-tall scene by height (never narrower than
+        // ~560 world units). Portrait: zoom in to ~360 units wide so the scene
+        // fills the lower ~58% of the screen and the hero stays big.
+        const k = Math.max(Math.min(height / VIEW, width / 560), Math.min(width / 360, height * .58 / VIEW));
         const viewW = width / k;
         const sceneTop = Math.max(0, height - VIEW * k);
         const motion = titleMotion(time);
-        const heroScreen = viewW * .4;
+        // The hero runs clear of the menu: right of its buttons (his scarf
+        // trails ~60 units behind him), further right on short landscape
+        // screens, and never off the right edge.
+        const heroTop = sceneTop + (352 - 125) * k;
+        const freeLeft = Number.isFinite(opts?.heroLeft) ? opts.heroLeft : titleMenuRight(ctx.canvas, heroTop) + 18;
+        let heroScreen = Math.max(viewW * .4, freeLeft > 18 ? freeLeft / k + 62 : 0);
+        if (freeLeft > 18 && height < 500 && width > height) heroScreen = Math.max(heroScreen, viewW * .62);
+        heroScreen = Math.min(heroScreen, viewW - 70);
         const camera = motion.distance;
         const heroX = camera + heroScreen;
         ctx.save();
@@ -2319,7 +2874,11 @@
         ctx.lineJoin = 'round';
         const s = scaleOf(ctx);
         const sb = bucket(s);
-        background(ctx, T, viewW, camera, 0, courseFrame(world), time, s);
+        // The title ground has no gaps: nothing of the backdrop below its
+        // lowest point in view is ever seen, so those rows are not copied.
+        let floor = 0;
+        for (let x = camera - 8; x < camera + viewW + 28; x += 20) floor = Math.max(floor, groundAt(world, x) ?? VIEW);
+        background(ctx, T, viewW, camera, 0, courseFrame(world), time, s, false, { floor: floor + 1 });
         ctx.save();
         ctx.translate(-camera, 0);
         terrain(ctx, world, T, camera - 8, camera + viewW + 8, s, 1, VIEW + 40);
@@ -2333,18 +2892,8 @@
             const local = i - group * 7;
             const y = (groundAt(world, x) ?? 352) - 40 - (arc ? Math.sin(local / 6 * Math.PI) * 60 : 0);
             const behind = heroX - x;
-            if (behind > 0 && behind < 70) {
-                const t = behind / 70;
-                ctx.globalAlpha = 1 - t;
-                ctx.beginPath();
-                ctx.arc(x, y, 8 + t * 22, 0, TAU);
-                ctx.strokeStyle = '#ffe27a';
-                ctx.lineWidth = 3 * (1 - t) + .5;
-                ctx.stroke();
-                twinkle(ctx, x + t * 18, y - t * 20, 6 * (1 - t), '#ffffff');
-                twinkle(ctx, x - t * 16, y - t * 8, 5 * (1 - t), '#fff6b0');
-                ctx.globalAlpha = 1;
-            } else if (behind <= 0) A.drawSeed(ctx, x, y, time * 4 + i * .5, sb);
+            if (behind > 0 && behind < 90) seedGobble(ctx, x, y, behind / 90);
+            else if (behind <= 0) A.drawSeed(ctx, x, y, time * 4 + i * .5, sb);
         }
         const ground = groundAt(world, heroX) ?? 352;
         const g2 = groundAt(world, heroX + 6) ?? ground;
@@ -2356,20 +2905,14 @@
         ctx.globalAlpha = .3;
         fillOval(ctx, heroX, ground + 1, 38, 7, '#12061c');
         ctx.globalAlpha = 1;
-        if (motion.state === 'run' && motion.speed > 300) {
-            for (let i = 0; i < 3; i++) {
-                const t = (time * 2.6 + i / 3) % 1;
-                ctx.globalAlpha = (1 - t) * .7;
-                fillOval(ctx, heroX - 14 - t * 60, ground - 4 - t * 14, 5 + t * 9, 4 + t * 7, T.dust);
-            }
-            ctx.globalAlpha = 1;
-        }
         R.drawHero(ctx, heroX, ground, { ...o, scale: 1.3 });
         ctx.restore();
         foreground(ctx, T, viewW, camera, time, heroScreen, ground - 40, s);
         ctx.restore();
         if (sceneTop > 0) tallSky(ctx, T, width, sceneTop, k, time);
-        drawLogo(ctx, width, height, time, sceneTop > height * .25 ? sceneTop * .42 : height * .06);
+        // Portrait: the logo sits just above the scene; landscape: at the top.
+        const logoSize = Math.min(height * .25, width * .2);
+        drawLogo(ctx, width, height, reduced ? 0 : time, sceneTop > height * .25 ? Math.max(height * .06, sceneTop + 130 * k - logoSize * 1.2) : height * .06);
     }
 
     // Portrait title: open sky above the scene with a sun, clouds and drifting skyseeds.
@@ -2383,9 +2926,9 @@
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, fade);
         ctx.save();
-        ctx.translate(width * .76, sceneTop * .22);
+        ctx.translate(width * .76, sceneTop * .2);
         ctx.scale(k, k);
-        blit(ctx, sunSprite(T, scaleOf(ctx)), 0, 0);
+        paintSun(ctx, T, 0, 0);
         ctx.restore();
         ctx.save();
         ctx.scale(k, k);
@@ -2404,5 +2947,22 @@
         ctx.restore();
     }
 
-    Object.assign(Rumblejack, { burst, advanceParticles, drawRun, drawCard, drawTitleScene });
+    A.drawParticles = drawParticles;
+
+    // Live cache sizes, for tests and memory checks.
+    A.cacheStats = () => {
+        let chunks = 0;
+        let pixels = 0;
+        for (const entry of chunkStore.values()) {
+            for (const c of entry.map.values()) {
+                if (!c) continue;
+                chunks++;
+                pixels += c.canvas.width * c.canvas.height;
+            }
+        }
+        for (const canvas of [...layerStore.values(), ...skyStore.values()]) pixels += canvas.width * canvas.height;
+        return { courses: chunkStore.size, chunks, layers: layerStore.size, skies: skyStore.size, sprites: A.spriteCount(), pixels };
+    };
+
+    Object.assign(Rumblejack, { burst, advanceParticles, drawRun, drawCard, drawTitleScene, releaseCaches, warmCaches });
 })();

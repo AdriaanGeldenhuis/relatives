@@ -22,6 +22,19 @@
 // event), run.settled turns true and the state becomes 'victory'. The timer
 // (run.time) stops at the line. game.js keeps calling update() during its
 // celebration so the run-out plays.
+//
+// createRun(course, { mode }) plays Big Devil ('big', the default: the full
+// game) or Little Devil ('little', ages 4-7: run.tune scales every running
+// and launching speed to 0.82x, a hit costs at most 3 seeds, enemies move
+// at 0.8x and run.nets hangs a safety net { x, w, y } across every pit).
+// Run state for the renderer: run.mode, run.nets ([] in Big Devil) and
+// run.enemyTime, the clock enemies move on (puffPosition(course, i,
+// run.enemyTime) is where enemy i is drawn and collides). Landing in a net
+// fires 'net' { x, y } and flings the hero back out of the pit.
+// run.loose holds seeds knocked loose by a hit { x, y, vx, vy, age, life }:
+// grabbable from 0.6 s, gone at `life` (2.5 s in Big Devil, whose hits spray
+// them high and mostly behind the hero; 3 s in Little Devil).
+// R.features lists what this engine offers the menus.
 (() => {
     const R = globalThis.Rumblejack;
     const { groundAt } = R;
@@ -103,13 +116,46 @@
     const LOOSE_LIFE = 3;
     const LOOSE_GRAVITY = 1100;
     const LOOSE_BOUNCE = 0.5;
+    // Big Devil throws knocked-loose seeds high and mostly back the way the
+    // hero was heading (vx from SPRAY_BACK to SPRAY_ON along the heading, vy
+    // from -SPRAY_LOW to -SPRAY_HIGH), and they last SPRAY_LIFE seconds
+    // (blinking from 2 s): running straight on wins some back, the rest are
+    // a dash back the other way or lost. A hit costs seeds.
+    const SPRAY_BACK = -480;
+    const SPRAY_ON = 380;
+    const SPRAY_LOW = 500;
+    const SPRAY_HIGH = 800;
+    const SPRAY_LIFE = 2.5;
     // Finish run-out.
     const SETTLE_SPEED = 12;
+    // Play modes. Big Devil is the full game. Little Devil (ages 4-7) scales
+    // every running, dashing and launching speed by `speed`, runs the enemies
+    // on a clock `enemies` times as fast (run.enemyTime), loses at most
+    // `scatter` seeds to a hit, and hangs a springy safety net in every pit.
+    // `spray` is how lost seeds fly: Big Devil's wide backward fountain, or
+    // Little Devil's small arc round the hero that running on sweeps up.
+    const MODES = Object.freeze({
+        big: Object.freeze({ speed: 1, enemies: 1, scatter: SCATTER_MAX, nets: false, spray: true }),
+        little: Object.freeze({ speed: 0.82, enemies: 0.8, scatter: 3, nets: true, spray: false }),
+    });
+    // Safety nets hang NET_DROP px below their pit's lower lip (and NET_UNDER
+    // px below any ledge inside the pit). A bounce peaks NET_APEX px above
+    // the floor it heads for and comes down NET_LAND px onto it.
+    const NET_DROP = 64;
+    const NET_UNDER = 40;
+    const NET_APEX = 80;
+    const NET_LAND = 70;
     // Camera: seconds of runway kept visible ahead of the hero, and where the
     // hero may sit across the view (fractions of its width).
     const LOOK_AHEAD = 1.0;
     const FRAME_NEAR = 0.16;
     const FRAME_FAR = 0.38;
+    // In a loop (and the last LOOP_LEAD s before one) the loop's back rim is
+    // kept at least LOOP_MARGIN of the view's width in from the edge, eased
+    // in at LOOP_EASE (the whole set piece in view, never flush to the side).
+    const LOOP_MARGIN = 0.14;
+    const LOOP_LEAD = 0.4;
+    const LOOP_EASE = 5;
     const MIN_VIEW_WIDTH = 880;
     // Vertical camera dead zone (only for courses taller than one screen).
     const FOCUS_UP = 100;
@@ -147,14 +193,57 @@
             variableJump: false, wind: 1, whirl: 0, surge: 0, shield: 0, springCooldown: 0,
             state: 'idle', rev: 0, revving: false, angle: 0, idleTime: 0, hurtTime: 0, speed: 0,
             ball: false, skid: false, loop: null, prevX: x, prevY: y,
-            ko: 0, airWhirl: false, downHeld: false, loopExit: -1, chain: 0,
+            ko: 0, airWhirl: false, downHeld: false, loopExit: -1, chain: 0, netBounce: false,
         };
     }
 
-    function createRun(course) {
+    // The speeds and limits one mode plays with (Big Devil's are the
+    // constants above, unchanged).
+    function tuning(name) {
+        const mode = MODES[name];
+        const k = mode.speed;
+        return Object.freeze({
+            run: RUN_SPEED * k, max: MAX_SPEED * k, whirl: WHIRL_SPEED * k, rev: REV_MIN * k, boost: BOOST_SPEED * k,
+            loop: LOOP_ENTRY * k, loopAir: LOOP_AIR_MIN * k, enemies: mode.enemies, scatter: mode.scatter,
+            spray: mode.spray,
+        });
+    }
+
+    const TUNING = Object.freeze({ big: tuning('big'), little: tuning('little') });
+
+    function tune(run) {
+        return run.tune ?? TUNING.big;
+    }
+
+    // Little Devil's safety nets { x, w, y }: one across every pit (every gap
+    // between trails, the only places a hero can fall out of the world),
+    // post to post from lip to lip.
+    function netsFor(course) {
+        const nets = [];
+        const { trails } = course;
+        for (let index = 0; index < trails.length - 1; index++) {
+            const [from, fromY] = trails[index].at(-1);
+            const [to, toY] = trails[index + 1][0];
+            if (to <= from) continue;
+            let y = Math.max(fromY, toY) + NET_DROP;
+            for (const ledge of course.ledges) {
+                if (ledge.x < to && ledge.x + ledge.width > from) y = Math.max(y, ledge.y + NET_UNDER);
+            }
+            nets.push({ x: from, w: to - from, y: Math.min(y, deathY(course) - 40) });
+        }
+        return nets;
+    }
+
+    // createRun(course, { mode: 'big' | 'little' }): Big Devil unless asked.
+    function createRun(course, options = null) {
+        const mode = options && options.mode === 'little' ? 'little' : 'big';
         const y = surfaceAt(course, START);
         return {
             course,
+            mode,
+            tune: TUNING[mode],
+            nets: MODES[mode].nets ? netsFor(course) : [],
+            enemyTime: 0,
             player: newPlayer(START, y),
             seeds: new Set(),
             seedCount: 0,
@@ -321,7 +410,8 @@
     function release(run) {
         const p = run.player;
         const charge = p.rev;
-        p.vx = p.face * (REV_MIN + (MAX_SPEED * 0.95 - REV_MIN) * charge);
+        const { rev, max } = tune(run);
+        p.vx = p.face * (rev + (max * 0.95 - rev) * charge);
         p.revving = false;
         p.rev = 0;
         p.ball = true;
@@ -332,6 +422,7 @@
 
     function groundRun(run, direction, input, downEdge) {
         const p = run.player;
+        const limits = tune(run);
         const onTrail = p.floor === 'trail';
         // Ramps are launchers: they lift the hero without stealing speed, so
         // slope physics reads the trail underneath, not the ramp's top.
@@ -363,7 +454,7 @@
             const brake = direction !== 0 && direction !== moving ? ROLL_BRAKE : ROLL_FRICTION;
             p.vx = approach(p.vx, 0, brake * STEP);
             const speed = Math.abs(p.vx);
-            if (speed < ROLL_MIN || (!input.down && direction === Math.sign(p.vx) && speed < RUN_SPEED * 0.8)) p.ball = false;
+            if (speed < ROLL_MIN || (!input.down && direction === Math.sign(p.vx) && speed < limits.run * 0.8)) p.ball = false;
             return;
         }
 
@@ -381,16 +472,16 @@
         } else {
             p.skid = false;
             const uphill = Math.max(0, -sin * direction);
-            const top = RUN_SPEED * (1 - UPHILL_DRAG * uphill);
+            const top = limits.run * (1 - UPHILL_DRAG * uphill);
             const speed = Math.abs(p.vx);
             const rate = speed >= top ? OVERSPEED_DECAY : speed < ACCEL_SPLIT ? ACCEL_LOW : ACCEL_HIGH;
             p.vx = approach(p.vx, direction * top, rate * STEP);
         }
     }
 
-    function airMove(p, direction) {
+    function airMove(p, direction, runSpeed) {
         if (direction === 0) p.vx = approach(p.vx, 0, AIR_DRAG * STEP);
-        else if (p.vx * direction < RUN_SPEED) p.vx = approach(p.vx, direction * RUN_SPEED, AIR_ACCEL * STEP);
+        else if (p.vx * direction < runSpeed) p.vx = approach(p.vx, direction * runSpeed, AIR_ACCEL * STEP);
     }
 
     // Anything that throws the hero into the air afresh (springs, ramps,
@@ -432,8 +523,9 @@
             p.vy = -rampLift(ramp, p.vx, top);
             airborne(p);
             p.ball = false;
-            signal(run, 'ramp', tip, top, { power: Math.min(1, p.vx / MAX_SPEED) });
-            shake(run, 0.12 + 0.25 * Math.min(1, p.vx / MAX_SPEED), tip, top);
+            const power = Math.min(1, p.vx / tune(run).max);
+            signal(run, 'ramp', tip, top, { power });
+            shake(run, 0.12 + 0.25 * power, tip, top);
             return;
         }
     }
@@ -532,7 +624,8 @@
                     // Landing on a slope turns some of the fall into speed
                     // along it (or bleeds speed landing against it).
                     const angle = Math.atan(slopeOf(groundAt, course, p.x));
-                    p.vx = clamp(p.vx + p.vy * Math.sin(angle) * Math.cos(angle), -MAX_SPEED, MAX_SPEED);
+                    const { max } = tune(run);
+                    p.vx = clamp(p.vx + p.vy * Math.sin(angle) * Math.cos(angle), -max, max);
                 }
                 if (p.vy > 1000) shake(run, 0.15, p.x, surface);
                 p.ball = false;
@@ -542,12 +635,14 @@
             p.y = surface;
             p.vy = 0;
             p.variableJump = false;
+            p.netBounce = false;
         }
         p.floor = floor;
     }
 
     function move(run, input) {
         const { player: p, course } = run;
+        const limits = tune(run);
         const hurt = p.hurtTime > 0 || run.finished;
         const direction = hurt ? 0 : Number(input.right) - Number(input.left);
         const downEdge = input.down && !p.downHeld;
@@ -598,7 +693,7 @@
             p.wind -= WHIRL_COST;
             p.whirl = WHIRL_TIME;
             p.face = heading;
-            p.vx = heading * Math.min(MAX_SPEED, Math.max(WHIRL_SPEED, Math.max(0, p.vx * heading) + 160));
+            p.vx = heading * Math.min(limits.max, Math.max(limits.whirl, Math.max(0, p.vx * heading) + 160));
             if (!grounded) {
                 p.vy = Math.min(p.vy, WHIRL_FLOAT);
                 p.airWhirl = true;
@@ -614,8 +709,8 @@
         else if (hurt) {
             if (grounded) p.vx = approach(p.vx, 0, FRICTION * STEP);
         } else if (grounded) groundRun(run, direction, input, downEdge);
-        else airMove(p, direction);
-        p.vx = clamp(p.vx, -MAX_SPEED, MAX_SPEED);
+        else airMove(p, direction, limits.run);
+        p.vx = clamp(p.vx, -limits.max, limits.max);
 
         if (!hurt && !p.revving && p.jumpBuffer > 0 && p.coyote > 0) {
             // Jumping off a ramp's slope gets the ramp's throw too, so an
@@ -629,7 +724,7 @@
             signal(run, 'jump');
             if (lift > JUMP_SPEED) {
                 p.variableJump = false;
-                signal(run, 'ramp', p.x, p.y, { power: Math.min(1, p.vx / MAX_SPEED) });
+                signal(run, 'ramp', p.x, p.y, { power: Math.min(1, p.vx / limits.max) });
             }
         }
         if (p.variableJump && !input.jump && p.vy < -JUMP_CUT) {
@@ -653,10 +748,14 @@
             const outside = here === null || p.y - here <= limit;
             const lip = p.y - ahead <= POP_UP && p.vy >= -100;
             if (outside && !lip) {
-                if (Math.abs(p.vx) > 300) signal(run, 'bump', p.x, p.y - BODY);
+                // Flung up out of a safety net, the hero slides up the pit's
+                // wall and carries on over the lip once clear of it.
+                if (!p.netBounce) {
+                    if (Math.abs(p.vx) > 300) signal(run, 'bump', p.x, p.y - BODY);
+                    p.vx = 0;
+                    p.ball = false;
+                }
                 x = p.x;
-                p.vx = 0;
-                p.ball = false;
             }
         }
         p.x = x;
@@ -670,6 +769,63 @@
             p.vy = 0;
         }
         settle(run, previousX, previousY);
+        if (p.floor === null && p.vy > 0 && run.nets?.length) catchNet(run, previousY);
+    }
+
+    // The floor a hero bouncing out of `net` at x can land on going `side`
+    // (+1 right, -1 left): the trail past the pit's lip, or a ledge in the
+    // pit (stepping stones, a gem ledge). Returns { distance, y } for the
+    // nearest, or null.
+    function netFloor(run, net, x, side) {
+        const { course } = run;
+        const lipY = Math.min(groundAt(course, net.x) ?? net.y, groundAt(course, net.x + net.w) ?? net.y);
+        let best = null;
+        const consider = (from, to, y) => {
+            if (side > 0 ? to < x + NET_LAND : from > x - NET_LAND) return;
+            const near = side > 0 ? Math.max(from, x) : Math.min(to, x);
+            const distance = Math.abs(near - x);
+            if (!best || distance < best.distance) best = { distance, y };
+        };
+        const right = net.x + net.w;
+        consider(right, Infinity, Math.min(groundAt(course, right) ?? net.y, groundAt(course, right + NET_LAND) ?? net.y));
+        consider(-Infinity, net.x, Math.min(groundAt(course, net.x) ?? net.y, groundAt(course, net.x - NET_LAND) ?? net.y));
+        for (const ledge of course.ledges) {
+            if (ledge.x >= right || ledge.x + ledge.width <= net.x || ledge.y >= net.y - 10 || ledge.y < lipY - 40) continue;
+            consider(ledge.x, ledge.x + ledge.width, ledge.y);
+        }
+        return best;
+    }
+
+    // Little Devil: landing in a pit's safety net flings the hero back up,
+    // high over the nearest floor ahead (or, if that is out of reach, the
+    // nearest behind), to come down NET_LAND px onto it. Never a fall.
+    function catchNet(run, previousY) {
+        const p = run.player;
+        const net = run.nets.find((entry) => p.x >= entry.x && p.x <= entry.x + entry.w && previousY <= entry.y && p.y >= entry.y);
+        if (!net) return;
+        const heading = Math.abs(p.vx) >= 60 ? Math.sign(p.vx) : p.face < 0 ? -1 : 1;
+        const reach = tune(run).run;
+        const plan = (side) => {
+            const floor = netFloor(run, net, p.x, side);
+            if (!floor) return null;
+            const rise = Math.sqrt(2 * GRAVITY * (net.y - floor.y + NET_APEX));
+            const airtime = (rise + Math.sqrt(2 * GRAVITY * NET_APEX)) / GRAVITY;
+            return { side, rise, speed: (floor.distance + NET_LAND) / airtime };
+        };
+        const ahead = plan(heading);
+        const behind = plan(-heading);
+        let pick = ahead && ahead.speed <= reach ? ahead : behind && behind.speed <= reach ? behind : null;
+        // Nothing in reach (a very wide pit): head for the nearer side; the
+        // next bounce lands closer.
+        pick ??= [ahead, behind].filter(Boolean).sort((a, b) => a.speed - b.speed)[0]
+            ?? { side: heading, rise: Math.sqrt(2 * GRAVITY * (NET_DROP + NET_APEX)), speed: 0 };
+        airborne(p);
+        Object.assign(p, {
+            y: net.y, vy: -pick.rise, vx: pick.side * Math.min(reach, pick.speed), ball: true, whirl: 0,
+            revving: false, rev: 0, netBounce: true,
+        });
+        if (p.hurtTime === 0) p.face = pick.side;
+        signal(run, 'net', p.x, net.y);
     }
 
     function loopSpeed(loop, ring) {
@@ -693,14 +849,15 @@
     function enterLoop(run, index, theta, entry) {
         const p = run.player;
         const ring = run.course.loops[index];
-        p.loop = { index, theta, entry: Math.min(MAX_SPEED, entry), speed: entry, ball: p.ball, jump: false };
+        const { max } = tune(run);
+        p.loop = { index, theta, entry: Math.min(max, entry), speed: entry, ball: p.ball, jump: false };
         p.skid = false;
         p.floor = 'trail';
         p.whirl = 0;
         p.airWhirl = false;
         p.variableJump = false;
         placeInLoop(p, ring);
-        signal(run, 'loop', ring.x, ring.y - ring.r, { power: Math.min(1, p.loop.entry / MAX_SPEED) });
+        signal(run, 'loop', ring.x, ring.y - ring.r, { power: Math.min(1, p.loop.entry / max) });
     }
 
     // Scripted loop: the hero travels the circle, slowed a little by gravity
@@ -750,8 +907,9 @@
             const along = p.vx * Math.cos(theta) - p.vy * Math.sin(theta);
             // Meeting the wall low down or side-on, the speed turns to run
             // along it; only up in the ceiling part does a hero bounce off.
-            if (p.vx >= LOOP_AIR_MIN && (along >= LOOP_MIN || theta < Math.PI * 0.7)) {
-                const speed = clamp(Math.max(along, 0.8 * Math.hypot(p.vx, p.vy)), LOOP_MIN, MAX_SPEED);
+            const limits = tune(run);
+            if (p.vx >= limits.loopAir && (along >= LOOP_MIN || theta < Math.PI * 0.7)) {
+                const speed = clamp(Math.max(along, 0.8 * Math.hypot(p.vx, p.vy)), LOOP_MIN, limits.max);
                 const entry = Math.sqrt(speed * speed + 2 * LOOP_GRAVITY * ring.r * (1 - Math.cos(theta)));
                 enterLoop(run, index, theta, entry);
                 return;
@@ -794,7 +952,7 @@
             for (const pad of course.pads) {
                 if (p.x < pad || p.x > pad + 70) continue;
                 const heading = Math.abs(p.vx) >= 60 ? Math.sign(p.vx) : p.face;
-                p.vx = heading * Math.min(MAX_SPEED, Math.max(BOOST_SPEED, Math.abs(p.vx)));
+                p.vx = heading * Math.min(tune(run).max, Math.max(tune(run).boost, Math.abs(p.vx)));
                 p.wind = Math.min(1, p.wind + 0.3);
                 p.surge = 0.65;
                 p.skid = false;
@@ -803,7 +961,7 @@
             }
         }
 
-        if (p.vx < LOOP_ENTRY) return;
+        if (p.vx < tune(run).loop) return;
         for (let index = 0; index < (course.loops ?? []).length; index++) {
             const ring = course.loops[index];
             if (previousX >= ring.x || p.x < ring.x || Math.abs(p.y - ring.y) > 16) continue;
@@ -844,15 +1002,30 @@
         }
     }
 
-    // Seeds knocked loose by a hit fan out, bounce along the ground and can be
-    // grabbed back after LOOSE_GRAB seconds, until they fade at LOOSE_LIFE.
-    function scatter(run, count, x, y) {
+    // Seeds knocked loose by a hit fly off, bounce along the ground and can be
+    // grabbed back after LOOSE_GRAB seconds, until they fade at seed.life.
+    // Big Devil sprays them high and mostly behind the hero's heading;
+    // Little Devil fans its few out round the hero, easy to sweep back up.
+    function scatter(run, count, x, y, heading) {
+        const spray = tune(run).spray;
         for (let index = 0; index < count; index++) {
+            if (spray) {
+                // Spread evenly across the fan whatever the count, heights
+                // shuffled so the fountain reads as a burst, not a line; the
+                // seeds thrown furthest back fly highest.
+                const across = (index + 0.5) / count;
+                const up = 0.5 * (1 - across) + 0.5 * ((index * 0.618034 + 0.25) % 1);
+                run.loose.push({
+                    x, y, vx: heading * (SPRAY_BACK + (SPRAY_ON - SPRAY_BACK) * across),
+                    vy: -(SPRAY_LOW + (SPRAY_HIGH - SPRAY_LOW) * up), age: 0, life: SPRAY_LIFE,
+                });
+                continue;
+            }
             const outer = index < 10;
             const slot = (index % 10 + 0.5) / 10;
             const angle = -Math.PI * (0.1 + 0.8 * slot);
             const speed = outer ? 360 : 240;
-            run.loose.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 60, age: 0 });
+            run.loose.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 60, age: 0, life: LOOSE_LIFE });
         }
     }
 
@@ -889,7 +1062,7 @@
                     seed.vx *= 0.82;
                 }
             }
-            if (seed.age >= LOOSE_LIFE || seed.y > bottom) {
+            if (seed.age >= (seed.life ?? LOOSE_LIFE) || seed.y > bottom) {
                 loose.splice(index, 1);
             } else if (p.ko === 0 && seed.age >= LOOSE_GRAB && Math.abs(seed.x - center.x) <= 32 && Math.abs(seed.y - center.y) <= 34) {
                 loose.splice(index, 1);
@@ -900,12 +1073,14 @@
     }
 
     // A hit knocks the hero back and scatters half the seeds they hold (at
-    // most SCATTER_MAX), so a kid keeps most of a big haul. A hit with none
-    // knocks them out: a short tumble, then back to the last checkpoint.
+    // most SCATTER_MAX, or 3 for a Little Devil), so a kid keeps most of a
+    // big haul. A hit with none knocks them out: a short tumble, then back
+    // to the last checkpoint.
     function hit(run, fromX) {
         const p = run.player;
         const center = body(p);
         const away = p.x <= fromX ? -1 : 1;
+        const heading = Math.abs(p.vx) >= 60 ? Math.sign(p.vx) : p.face < 0 ? -1 : 1;
         const reset = {
             floor: null, coyote: 0, jumpBuffer: 0, variableJump: false, ball: false, whirl: 0,
             revving: false, rev: 0, skid: false, airWhirl: false,
@@ -916,9 +1091,9 @@
             shake(run, 0.5, center.x, center.y);
             return;
         }
-        const count = Math.min(SCATTER_MAX, Math.max(1, Math.ceil(run.seedCount / 2)));
+        const count = Math.min(tune(run).scatter, Math.max(1, Math.ceil(run.seedCount / 2)));
         run.seedCount -= count;
-        scatter(run, count, center.x, center.y);
+        scatter(run, count, center.x, center.y, heading);
         Object.assign(p, reset, { vx: away * 340, vy: -460, hurtTime: HURT_TIME, shield: HIT_SHIELD });
         signal(run, 'hurt', center.x, center.y, { ko: false });
         signal(run, 'scatter', center.x, center.y, { count, left: run.seedCount });
@@ -930,7 +1105,7 @@
         if (p.loop || p.ko > 0 || run.finished) return;
         for (let index = 0; index < course.puffs.length; index++) {
             if (run.popped.has(index)) continue;
-            const puff = puffPosition(course, index, run.time);
+            const puff = puffPosition(course, index, run.enemyTime ?? run.time);
             if (Math.abs(p.x - puff.x) > 38 || p.y < puff.y - 38 || p.y > puff.y + 54) continue;
             const stomp = p.vy > 0 && p.prevY <= puff.y - 27;
             if (p.ball || p.whirl > 0 || p.revving || stomp) {
@@ -1002,19 +1177,37 @@
         return clamp(y, 0, height - viewHeight);
     }
 
+    // What the camera follows: { x, speed, side } plus, in a loop or in the
+    // last LOOP_LEAD s before one, `loop`: that loop's radius.
     function cameraAnchor(run) {
         const { player: p, course } = run;
         const ring = p.loop ? course.loops[p.loop.index] : null;
         const velocity = ring ? p.loop.entry : p.vx;
         const side = Math.abs(velocity) >= 60 ? Math.sign(velocity) : p.face < 0 ? -1 : 1;
-        return { x: ring ? ring.x : p.x, speed: Math.abs(velocity), side };
+        let loop = ring ? { r: ring.r } : null;
+        if (!loop && p.vx > 0 && p.loopExit < 0) {
+            for (const next of course.loops ?? []) {
+                const ahead = next.x - p.x;
+                if (ahead >= 0 && ahead <= p.vx * LOOP_LEAD) loop = { r: next.r };
+            }
+        }
+        return { x: ring ? ring.x : p.x, speed: Math.abs(velocity), side, loop };
+    }
+
+    // How far from the trailing edge the anchor sits: the speed framing, or
+    // in (and coming up to) a loop far enough in that the loop's back rim
+    // stays LOOP_MARGIN of the view in from the edge.
+    function anchorBack(anchor, viewWidth) {
+        const back = framing(anchor.speed, viewWidth);
+        if (!anchor.loop || anchor.side < 0) return back;
+        return Math.min(viewWidth * 0.5, Math.max(back, anchor.loop.r + LOOP_MARGIN * viewWidth));
     }
 
     // Where the camera wants to be right now: { x, y } of the view's top-left
     // corner in world space. Inside a loop it holds still on the loop.
     function cameraTarget(run, viewWidth = 960, viewHeight = VIEW_HEIGHT) {
         const anchor = cameraAnchor(run);
-        const back = framing(anchor.speed, viewWidth);
+        const back = anchorBack(anchor, viewWidth);
         const screen = anchor.side > 0 ? back : viewWidth - back;
         const x = clamp(anchor.x - screen, 0, Math.max(0, run.course.length - viewWidth));
         return { x, y: cameraY(run, viewHeight) };
@@ -1026,14 +1219,15 @@
     // result (or null) and the frame time in seconds; returns { x, y, ... }.
     function followCamera(camera, run, viewWidth = 960, viewHeight = VIEW_HEIGHT, dt = 1 / 60) {
         const anchor = cameraAnchor(run);
-        const back = framing(anchor.speed, viewWidth);
+        const back = anchorBack(anchor, viewWidth);
         const targetY = cameraY(run, viewHeight);
         const fresh = !camera || !Number.isFinite(camera.x) || camera.width !== viewWidth
             || Math.abs(anchor.x - camera.anchor) > viewWidth || Math.abs(targetY - camera.y) > viewHeight;
         const state = fresh ? { back, side: anchor.side, y: targetY } : camera;
         const ease = (rate) => 1 - Math.exp(-Math.max(0, dt) * rate);
-        // Speeding up opens the runway quickly; slowing down closes it gently.
-        state.back += (back - state.back) * ease(back < state.back ? 4 : 2);
+        // Speeding up opens the runway quickly; slowing down closes it gently,
+        // a loop a little faster so its back rim never touches the edge.
+        state.back += (back - state.back) * ease(back < state.back ? 4 : anchor.loop ? LOOP_EASE : 2);
         state.side += (anchor.side - state.side) * ease(3);
         state.y += (targetY - state.y) * ease(7);
         const screen = viewWidth / 2 - state.side * (viewWidth / 2 - state.back);
@@ -1066,7 +1260,7 @@
             p.angle += (target - p.angle) * (1 - Math.exp(-STEP * rate));
             if (Math.abs(p.angle) < 1e-4) p.angle = 0;
         }
-        p.speed = p.loop ? p.loop.speed : grounded ? Math.abs(p.vx) : Math.min(MAX_SPEED, Math.hypot(p.vx, p.vy));
+        p.speed = p.loop ? p.loop.speed : grounded ? Math.abs(p.vx) : Math.min(tune(run).max, Math.hypot(p.vx, p.vy));
         let state;
         if (run.settled) state = 'victory';
         else if (p.hurtTime > 0) state = 'hurt';
@@ -1126,6 +1320,7 @@
             return;
         }
         run.time += STEP;
+        run.enemyTime = run.time * tune(run).enemies;
 
         let p = run.player;
         tickTimers(p);
@@ -1180,9 +1375,13 @@
         finalize(run);
     }
 
+    // What this engine does, for the menus (game.js): play modes (Little and
+    // Big Devil), Rev-Whirl, loops, launch ramps and Little Devil's nets.
+    const features = Object.freeze(['modes', 'rev', 'loops', 'ramps', 'nets']);
+
     const api = {
         STEP, VIEW_HEIGHT, WHIRL_COST, RUN_SPEED, MAX_SPEED, JUMP_SPEED, GRAVITY, REV_TIME, LOOP_ENTRY,
-        SPRING_POWER, MIN_VIEW_WIDTH, LOOK_AHEAD, BODY, HOP_HEIGHT, AIR_ACCEL, CEILING,
+        SPRING_POWER, MIN_VIEW_WIDTH, LOOK_AHEAD, BODY, HOP_HEIGHT, AIR_ACCEL, CEILING, MODES, features,
         bitCount, createRun, update, puffPosition, moverPosition, cameraTarget, followCamera, viewSize,
     };
     Object.assign(R, api);

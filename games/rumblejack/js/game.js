@@ -3,8 +3,209 @@
 // Rumblejack: the run loop, camera and screen effects, progress and unlocks,
 // settings, music and the offline / upload status. js/ui.js owns the screens
 // and calls back through the `host` object below; the engine, renderer and
-// audio are feature-detected so newer versions slot in without changes here.
+// audio are feature-detected so older or newer versions still run.
+
+// Dynamic resolution: when play frames run long, draw fewer pixels. Kept free
+// of the page (Rumblejack.createResolutionGovernor) so tests can drive it.
+//
+// Frame times snap to whole display refreshes (16.7, 33.3, 50 ms), so each
+// window of about a second and a half is judged three ways: its trimmed mean,
+// the share of frames that missed a 60 Hz refresh (over 25 ms) and the share
+// that missed two (over 42 ms). The limits sit between refreshes, so timer
+// jitter never flips a frame from one side to the other.
+//   - Two slow windows in a row step the scale down a level (1, .75, .5;
+//     touch screens stop at .75, where art is still sharp). A very slow
+//     window (mean over 38 ms) drops two levels at once, so a slow device
+//     pays for one cache rebuild instead of two.
+//   - Every change rebuilds the renderer's caches (a visible hitch on a slow
+//     device), so changes favour natural breaks: the act card (the run is
+//     drawn behind it, and one clearly slow window there is enough), a
+//     respawn or a pause (which take a step already leaning due). The scale
+//     never steps back up during a run; steps up wait for the start of a
+//     run, after a whole run that was smooth. The scale reached is kept for
+//     the next visit (game.js), so a slow device pays for it once.
+//   - A step that did not help (a screen held at 30 Hz, or a device slowed by
+//     something other than pixels) waits about six seconds before the next.
+//     When two steps in a row did not help, the next run goes back to where
+//     the misses began and the scale is left alone for three runs, then
+//     judged afresh: nothing is locked for good.
 (() => {
+    const R = (globalThis.Rumblejack ??= {});
+    const LEVELS = [1, .75, .5];
+    const WINDOW_MS = 1500;
+    const WINDOW_FRAMES = 20;
+
+    function summarize(samples) {
+        const sorted = samples.slice().sort((a, b) => a - b);
+        const trim = Math.floor(sorted.length * .1);
+        const kept = sorted.slice(trim, sorted.length - trim);
+        const mean = kept.reduce((sum, value) => sum + value, 0) / Math.max(1, kept.length);
+        const share = (limit) => samples.filter((value) => value > limit).length / samples.length;
+        return { mean, slow: share(25), verySlow: share(42), median: sorted[Math.floor(sorted.length / 2)] };
+    }
+
+    function createResolutionGovernor(options = {}) {
+        const floor = LEVELS.includes(options.floor) ? options.floor : .5;
+        const levels = LEVELS.filter((level) => level >= floor);
+        const snap = (value) => levels.find((level) => level <= value + 1e-6) ?? floor;
+        let scale = snap(Number.isFinite(options.scale) ? options.scale : 1);
+        let samples = [];
+        let time = 0;
+        let slowStreak = 0;
+        let skip = 0;
+        let probe = null;
+        let wait = 0;
+        let misses = 0;
+        let missedFrom = null;
+        let revertTo = null;
+        let leaveRuns = 0;
+        let stepped = false;
+        let intro = { samples: [], time: 0, done: false };
+        let windows = 0;
+        let fastWindows = 0;
+        let fastRuns = 0;
+        // Levels found too slow this session: stepping back up to one of
+        // them takes three smooth runs in a row rather than one.
+        const slowAt = new Set();
+        let last = null;
+
+        function change(next, reason) {
+            const from = scale;
+            scale = next;
+            samples = [];
+            time = 0;
+            slowStreak = 0;
+            return { scale, from, reason };
+        }
+
+        // `steep`: the mean above which two levels go at once (play frames
+        // cost more than the act card's, so the card's limit is lower).
+        function stepDown(window, reason, steep = 38) {
+            const index = levels.indexOf(scale);
+            const drop = window && window.mean > steep ? 2 : 1;
+            const next = levels[Math.min(levels.length - 1, index + drop)];
+            if (next === undefined || next >= scale) return null;
+            slowAt.add(scale);
+            // Play windows after the step are judged against the one before it
+            // (act-card frames cost less than play, so they are no yardstick).
+            probe = reason === 'intro' ? null : { ...(window ?? last), from: scale };
+            skip = 1;
+            stepped = true;
+            return change(next, reason);
+        }
+
+        return {
+            get scale() { return scale; },
+            get floor() { return floor; },
+            // True while steps down are on hold (after a step that did not help).
+            get held() { return wait > 0 || leaveRuns > 0 || revertTo !== null; },
+            get last() { return last; },
+            // One play frame of `ms` milliseconds. Returns { scale, from,
+            // reason } when the scale should change now, else null.
+            frame(ms) {
+                if (!(ms > 0) || !Number.isFinite(ms)) return null;
+                samples.push(ms);
+                time += ms;
+                if (time < WINDOW_MS || samples.length < WINDOW_FRAMES) return null;
+                const window = summarize(samples);
+                samples = [];
+                time = 0;
+                // The window after a change pays for the rebuilt caches.
+                if (skip > 0) {
+                    skip--;
+                    return null;
+                }
+                last = window;
+                windows++;
+                const slow = window.mean > 20 || window.slow > .35;
+                if (!slow && window.mean < 17.8 && window.slow < .1) fastWindows++;
+                if (wait > 0) wait--;
+                if (probe) {
+                    const gain = window.mean <= probe.mean * .92 || window.slow <= probe.slow - .12 || window.verySlow <= probe.verySlow - .15;
+                    if (gain) {
+                        misses = 0;
+                        missedFrom = null;
+                    } else {
+                        if (misses === 0) missedFrom = probe.from;
+                        misses++;
+                        wait = 4;
+                        if (misses >= 2) revertTo = missedFrom;
+                    }
+                    probe = null;
+                }
+                if (!slow) {
+                    slowStreak = 0;
+                    return null;
+                }
+                slowStreak++;
+                if (wait > 0 || leaveRuns > 0 || revertTo !== null || scale <= floor || slowStreak < 2) return null;
+                return stepDown(window, 'slow');
+            },
+            // A frame of the act card, with the run drawn behind it: one
+            // window there, and a clearly slow device steps down at once,
+            // hidden by the card.
+            intro(ms) {
+                if (intro.done || !(ms > 0) || !Number.isFinite(ms)) return null;
+                intro.samples.push(ms);
+                intro.time += ms;
+                if (intro.time < 1200 || intro.samples.length < 15) return null;
+                intro.done = true;
+                const window = summarize(intro.samples);
+                last = window;
+                if (leaveRuns > 0 || revertTo !== null || scale <= floor || !(window.mean > 26 || window.slow > .5)) return null;
+                return stepDown(window, 'intro', 30);
+            },
+            // Frames that are not play (a pause, a menu): the half-made
+            // window is dropped, the streak is kept.
+            idle() {
+                samples = [];
+                time = 0;
+            },
+            // A respawn or a pause: a good moment for a step already leaning due.
+            pause() {
+                if (wait > 0 || leaveRuns > 0 || revertTo !== null || scale <= floor || slowStreak < 1) return null;
+                return stepDown(last, 'break');
+            },
+            // The start of a run (behind the act card): steps up a level after
+            // a whole smooth run, then starts the run's bookkeeping afresh.
+            beginRun() {
+                let result = null;
+                const smooth = windows >= 5 && !stepped && fastWindows / windows >= .8;
+                fastRuns = smooth ? fastRuns + 1 : windows >= 5 || stepped ? 0 : fastRuns;
+                const index = levels.indexOf(scale);
+                if (revertTo !== null) {
+                    // Fewer pixels did not help: back to where that began.
+                    if (revertTo > scale) result = change(snap(revertTo), 'revert');
+                    revertTo = null;
+                    leaveRuns = 3;
+                } else if (leaveRuns > 0) {
+                    leaveRuns--;
+                } else if (index > 0 && fastRuns >= (slowAt.has(levels[index - 1]) ? 3 : 1)) {
+                    fastRuns = 0;
+                    result = change(levels[index - 1], 'smooth');
+                }
+                samples = [];
+                time = 0;
+                intro = { samples: [], time: 0, done: false };
+                slowStreak = 0;
+                skip = 0;
+                probe = null;
+                wait = 0;
+                misses = 0;
+                missedFrom = null;
+                stepped = false;
+                windows = 0;
+                fastWindows = 0;
+                return result;
+            },
+        };
+    }
+
+    R.createResolutionGovernor = createResolutionGovernor;
+})();
+
+(() => {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
     const R = globalThis.Rumblejack;
     const $ = (id) => document.getElementById(id);
     const app = $('app');
@@ -25,18 +226,47 @@
     const touchScreen = matchMedia('(pointer: coarse)');
     const portrait = matchMedia('(orientation: portrait)');
     const standalone = matchMedia('(display-mode: standalone)');
-    const MIN_VIEW_WIDTH = 600;
+    // At least this much course stays in view across the screen, so narrow
+    // screens zoom out instead of hiding the runway ahead (engine.js agrees).
+    const MIN_VIEW_WIDTH = Number.isFinite(R.MIN_VIEW_WIDTH) ? R.MIN_VIEW_WIDTH : 880;
     // Canvas backing-store budget: drawing cost follows pixel count, so the
     // canvas is capped (and scaled up by CSS) rather than matching 2x screens.
     const MAX_PIXELS = 2.2e6;
     const MAX_PIXELS_TOUCH = 1.3e6;
     const TOUCH_RATIO_CAP = 1.5;
+    // The animated title scene costs about 30 ms per megapixel each frame in
+    // software rendering (28 ms at 1280x720, measured), so it gets a smaller
+    // canvas and is redrawn at most TITLE_FPS times a second.
+    const MAX_TITLE_PIXELS = .75e6;
+    const TITLE_FPS = 30;
     // Lowest ground the courses run on: on touch screens this line is kept
     // just above the thumb buttons.
     const FLOOR_LINE = 382;
     const MAX_TOUCH_EXTRA = 170;
+    // Boxier touch screens (a 4:3 tablet) zoom out further, to this much
+    // world across at 4:3, so a fast hero still sees about 0.6 s of course
+    // ahead. The height that brings in is shown rather than letterboxed: the
+    // camera frames the run above the buttons and a strip under them shows
+    // what lies below. From an aspect of 1.6 up (phones held sideways) the
+    // usual MIN_VIEW_WIDTH holds.
+    const TOUCH_WIDE_VIEW = 1080;
+    const MAX_TOUCH_EXTRA_WIDE = 300;
+    // The finish: the windmill and the settled hero are eased to about this
+    // far across the screen over VICTORY_EASE seconds.
+    const VICTORY_SPOT = .5;
+    const VICTORY_EASE = .5;
+    // World height the renderer paints a view for; a taller screen (a narrow
+    // portrait window) is letterboxed rather than shown half drawn.
+    const MAX_VIEW_HEIGHT = VIEW_HEIGHT + MAX_TOUCH_EXTRA;
     const HIT_STOP = .06;
+    // After the finish line the hero skids to a stop and poses: the results
+    // come once they have settled (and held the pose a moment), never sooner
+    // than CELEBRATE and never later than RUN_OUT seconds after the line.
     const CELEBRATE = .9;
+    const VICTORY_HOLD = .5;
+    const RUN_OUT = 1.5;
+    // A hint stays up at least this long once shown, so slow readers finish it.
+    const HINT_MIN = 2.5;
     const SKY = { fernfall: '#362762', emberglass: '#2d2047', cloudcap: '#464083' };
     const WORLD_INFO = [
         { id: 'fernfall', title: 'Fernfall Forest', color: '#8fd16a', deep: '#3d7a4a', kind: 0 },
@@ -53,7 +283,9 @@
         covered: 'Your best score on this stage is already waiting to upload',
         full: 'Too many scores are waiting — go online to upload them first',
     };
-    const notices = { checkpoint: ['Checkpoint!', 1.2], respawn: ['Try again!', 1.3], gem: ['Wind gem!', 1.2], loop: ['Loop-de-loop!', 1] };
+    const notices = { checkpoint: ['Checkpoint!', 1.2], gem: ['Wind gem!', 1.2], loop: ['Loop-de-loop!', 1], net: ['Boing! Safety net!', 1.1] };
+    // Back at a checkpoint: what to say depends on what sent the hero there.
+    const respawnNotices = { fall: ['Try that jump again!', 1.6], hit: ['Oof! Hold skyseeds to stay safe!', 2] };
 
     storage.init(page.account, page.playerName);
     const features = probeEngine();
@@ -75,8 +307,13 @@
     let pendingResults = null;
     let hitStop = 0;
     let shakePower = 0;
+    let settledAt = null;
+    let hint = { text: null, since: 0 };
     let camera = { x: 0, y: 0 };
+    // The engine's smoothed camera state (Rumblejack.followCamera), when it has one.
+    let follow = null;
     let nativeCamera = false;
+    let letterbox = 0;
     let dpr = 1;
     let cssWidth = 960;
     let cssHeight = 540;
@@ -86,13 +323,30 @@
     let needsPaint = true;
     let touchTarget = 0;
     let touchExtra = 0;
+    // 0..1: how far the boxy-screen zoom-out (touchViewWidth) has eased in.
+    let wideBlend = 0;
     let touchBand = 0;
     let touchLeft = 0;
+    // How much of the move-pad clearance applies: all of it while slow (and
+    // at the start line), none at full speed, eased so a sudden stop never
+    // jolts the view.
+    let padEase = 1;
+    // The hint bubble's box in the app's frame (measured once per hint), and
+    // whether it is faded because the hero is behind it.
+    let hintBox = null;
+    let hintFaded = false;
     let coverCache = null;
+    let titlePaintedAt = -1;
     const extendedCourses = new WeakMap();
     const groundShades = new Map();
-    const quality = { scale: 1, samples: [], probe: null, calm: 0, ups: 0, locked: false };
+    // The resolution this device settled on, kept between visits so a slow
+    // device does not pay for the same steps down every time it plays.
+    const QUALITY_KEY = 'relatives:rumblejack:render-scale';
+    const quality = R.createResolutionGovernor({ floor: coarsePointer.matches ? .75 : .5, scale: readQuality() });
+    canvas.dataset.scale = String(quality.scale);
     let musicName = null;
+    // Music held where it is (paused), to carry on from there on resume.
+    let musicHeld = false;
     let autoFullscreen = false;
     let leavingFullscreen = false;
     let playedOnce = false;
@@ -102,6 +356,7 @@
     let resultStored = false;
     const uploaded = new Set();
     const refused = new Set();
+    const hintElement = $('hint');
     const cover = new Image();
     cover.decoding = 'async';
     cover.src = '/games/rumblejack/img/cover.webp';
@@ -219,8 +474,14 @@
         return settings.reducedEffects ?? reducedMotion.matches;
     }
 
+    // The menus (CSS), the sprites and the renderer all follow one switch:
+    // no full-screen streaks or flashes, gentler motion, no camera shake.
     function applyReduced() {
-        app.toggleAttribute('data-reduced', reduced());
+        const on = reduced();
+        app.toggleAttribute('data-reduced', on);
+        if (on) shakePower = 0;
+        try { R.setReducedMotion?.(on); } catch { /* Drawing keeps its defaults. */ }
+        needsPaint = true;
     }
 
     function setSetting(key, value) {
@@ -375,27 +636,51 @@
 
     // --- audio ----------------------------------------------------------------------
 
-    function sfx(type) {
-        if (settings.sfx) audio.sound(type);
+    // Engine events carry extras (power, count, cause...) the effects use.
+    function sfx(type, event) {
+        if (!settings.sfx) return;
+        try { audio.sound(type, event); } catch { /* Sound is optional. */ }
     }
 
     function fallbackTune() {
         return current && musicName === current.music ? current.tune : null;
     }
 
-    function applyMusic(restart) {
+    function applyMusic(restart = false) {
         const on = Boolean(settings.music && musicName);
         if (typeof audio.music === 'function') {
-            try { audio.music(on ? musicName : null); } catch { /* Music is optional. */ }
+            try {
+                if (on && !musicHeld) audio.music(musicName, restart ? { restart: true } : undefined);
+                // Paused: the tune keeps its place for the resume.
+                else if (on) audio.play(false);
+                else audio.music(null);
+            } catch {
+                // Music is optional.
+            }
             return;
         }
-        audio.play(on && fallbackTune() !== null, restart);
+        audio.play(on && !musicHeld && fallbackTune() !== null, restart);
     }
 
     function setMusic(name, restart = false) {
-        if (name === musicName && !restart) return;
+        if (name === musicName && !restart && !musicHeld) return;
         musicName = name;
+        musicHeld = false;
         applyMusic(restart);
+    }
+
+    function holdMusic() {
+        if (musicHeld) return;
+        musicHeld = true;
+        applyMusic(false);
+    }
+
+    // Browsers only start sound inside a user gesture (and touch screens only
+    // on the tap's end), and can suspend it again later, so every gesture
+    // nudges it awake. It costs nothing once it is running.
+    function wakeAudio() {
+        if (!settings.music && !settings.sfx) return;
+        try { audio.wake(); } catch { /* Sound is optional. */ }
     }
 
     // --- input ------------------------------------------------------------------------
@@ -519,7 +804,9 @@
 
     function syncTouch() {
         const show = Boolean(ui && ui.screen === 'playing' && mode === 'playing' && touchMode());
-        try { input.setTouchVisible?.(show); } catch { /* Controls stay as they are. */ }
+        // Paused, the pads hide but a thumb still on one stays held for the resume.
+        try { input.setTouchVisible?.(show, { keepHeld: mode === 'paused' }); } catch { /* Controls stay as they are. */ }
+        if (app.hasAttribute('data-touch-visible') !== show) hintBox = null;
         app.toggleAttribute('data-touch-visible', show);
         app.toggleAttribute('data-touch', touchCapable());
         // Prompts and control hints follow what the player last used.
@@ -542,7 +829,8 @@
     function renderRatio() {
         const coarse = coarsePointer.matches;
         const device = window.devicePixelRatio || 1;
-        const budget = Math.sqrt((coarse ? MAX_PIXELS_TOUCH : MAX_PIXELS) / Math.max(1, cssWidth * cssHeight));
+        const pixels = Math.min(coarse ? MAX_PIXELS_TOUCH : MAX_PIXELS, backdrop === 'title' ? MAX_TITLE_PIXELS : Infinity);
+        const budget = Math.sqrt(pixels / Math.max(1, cssWidth * cssHeight));
         return Math.max(.5, Math.min(device, coarse ? TOUCH_RATIO_CAP : 2, budget) * quality.scale);
     }
 
@@ -552,13 +840,16 @@
         if (!width || !height) return;
         cssWidth = width;
         cssHeight = height;
+        hintBox = null;
         measureTouch();
         touchTarget = backdrop === 'run' && touchMode() ? touchReserve() : 0;
-        touchExtra = touchTarget;
+        snapTouchFrame();
         applyResolution();
     }
 
-    function applyResolution() {
+    // `keepCamera`: a resolution step keeps the camera where it is (the view
+    // shows the same world, only with fewer pixels); a resize starts it afresh.
+    function applyResolution(keepCamera = false) {
         const ratio = renderRatio();
         const pixelWidth = Math.max(1, Math.round(cssWidth * ratio));
         const pixelHeight = Math.max(1, Math.round(cssHeight * ratio));
@@ -569,18 +860,36 @@
         }
         dpr = pixelWidth / cssWidth;
         computeView();
-        if (run) camera = cameraGoal();
+        if (run) aimCamera(0, !keepCamera);
         needsPaint = true;
         paint();
     }
 
-    // World units shown on screen. On touch screens the view widens a little
-    // (touchExtra more world units below the floor) so the running lane sits
-    // above the thumb buttons instead of under them.
+    // World units shown on screen: the full VIEW_HEIGHT of world, zoomed out
+    // on narrow screens so at least MIN_VIEW_WIDTH of course stays in view
+    // (Rumblejack.viewSize). On touch screens the view also takes touchExtra
+    // more world units below, so the running lane sits above the thumb
+    // buttons instead of under them. A screen taller than that is letterboxed.
     function computeView() {
-        scale = Math.min(canvas.height / (VIEW_HEIGHT + touchExtra), canvas.width / MIN_VIEW_WIDTH);
+        let fit = Math.min(canvas.height / VIEW_HEIGHT, canvas.width / MIN_VIEW_WIDTH);
+        if (typeof R.viewSize === 'function') {
+            try {
+                const size = R.viewSize(canvas.width, canvas.height);
+                if (Number.isFinite(size?.scale) && size.scale > 0) fit = size.scale;
+            } catch {
+                // Keep the fit above.
+            }
+        }
+        // Touch play on a boxy screen: wider still (see TOUCH_WIDE_VIEW).
+        const wide = MIN_VIEW_WIDTH + (touchViewWidth() - MIN_VIEW_WIDTH) * wideBlend;
+        if (wide > MIN_VIEW_WIDTH + .5) fit = Math.min(fit, canvas.width / wide);
+        scale = Math.min(fit, canvas.height / (VIEW_HEIGHT + touchExtra));
         viewWidth = canvas.width / scale;
-        viewHeight = canvas.height / scale;
+        // With touch framing the whole height is shown (the renderer draws
+        // views up to 2.5 x VIEW_HEIGHT); otherwise a taller window is letterboxed.
+        const tallest = touchExtra > 0 ? VIEW_HEIGHT * 2.4 : Math.max(MAX_VIEW_HEIGHT, VIEW_HEIGHT + touchExtra);
+        viewHeight = Math.min(canvas.height / scale, tallest);
+        letterbox = Math.max(0, Math.floor((canvas.height - viewHeight * scale) / 2));
     }
 
     // Where the touch buttons are, in the app's own (possibly turned) frame.
@@ -613,17 +922,103 @@
     function touchReserve() {
         if (!touchBand || !cssHeight) return 0;
         const fit = Math.min(cssHeight / VIEW_HEIGHT, (cssHeight - touchBand * .8) / FLOOR_LINE);
-        return clamp(cssHeight / fit - VIEW_HEIGHT, 0, MAX_TOUCH_EXTRA);
+        const extra = clamp(cssHeight / fit - VIEW_HEIGHT, 0, MAX_TOUCH_EXTRA);
+        // A screen too boxy to be filled by VIEW_HEIGHT at its view width (a
+        // tablet) shows more than that tall: the frame the camera keeps the
+        // run in ends a little under the top of the buttons, so the running
+        // lane stays above them however tall the view is.
+        const k = Math.min(cssHeight / VIEW_HEIGHT, cssWidth / touchViewWidth());
+        if (cssHeight / k <= VIEW_HEIGHT + extra + .5) return extra;
+        return clamp(touchBand * .85 / k, extra, MAX_TOUCH_EXTRA_WIDE);
     }
 
-    // The engine's camera when it has one (it follows height too), else the
-    // original side-scrolling camera with the world's floor on the screen's.
+    // World units across a touch screen: MIN_VIEW_WIDTH from an aspect of
+    // 1.6 up, rising to TOUCH_WIDE_VIEW at 4:3.
+    function touchViewWidth() {
+        const aspect = cssWidth / Math.max(1, cssHeight);
+        const boxy = clamp((1.6 - aspect) / (1.6 - 4 / 3), 0, 1);
+        return MIN_VIEW_WIDTH + boxy * (TOUCH_WIDE_VIEW - MIN_VIEW_WIDTH);
+    }
+
+    // Height of the view the camera frames the run in: everything above the
+    // thumb buttons. The touchExtra world units below show what lies under.
+    function frameHeight() {
+        return Math.max(1, viewHeight - touchExtra);
+    }
+
+    // Keeps the hero clear of the move buttons (the start line included).
+    // At speed the hero runs well above the buttons, so the clearance eases
+    // away and the engine's framing gives the runway ahead back.
+    function clearOfPad(x) {
+        if (!(touchExtra > 0 && touchLeft > 0) || !run) return x;
+        return Math.min(x, run.player.x - padEase * (touchLeft + 34) / (scale / dpr));
+    }
+
+    function padTarget() {
+        const speed = Math.abs(run?.player?.vx ?? 0);
+        return 1 - padRoom() * clamp((speed - 450) / 500, 0, 1);
+    }
+
+    // How much of the pad clearance may ease off at speed: only where the
+    // running lane (the camera keeps the hero about two thirds down its
+    // frame) sits well above the buttons, as on a tablet. On a phone the lane
+    // runs just over them, where a thumb on ▶ would hide a hero passing by.
+    function padRoom() {
+        if (!(touchExtra > 0) || !touchBand) return 0;
+        const lane = (letterbox + frameHeight() * .66 * scale) / dpr;
+        return clamp((cssHeight - touchBand - lane - 60) / 80, 0, 1);
+    }
+
+    // After the line: the windmill and the settled hero eased toward the
+    // middle of the screen (cut straight there with reduced motion).
+    function victoryX(x) {
+        if (!run?.finished || !Number.isFinite(run.course.finish)) return x;
+        const mill = run.course.finish - 108;
+        const goal = clamp((mill + run.player.x) / 2 - viewWidth * VICTORY_SPOT, 0, Math.max(0, run.course.length - viewWidth));
+        const blend = reduced() ? 1 : (() => {
+            const t = clamp(celebrate / VICTORY_EASE, 0, 1);
+            return t * t * (3 - 2 * t);
+        })();
+        return x + (goal - x) * blend;
+    }
+
+    // Moves the camera one frame on: the engine's smoothed follow camera when
+    // it has one (it widens the runway ahead with speed, holds still in loops
+    // and follows height on tall courses), else the original eased camera.
+    // `snap` starts the follow afresh (a new run, a respawn, a resize).
+    function aimCamera(elapsed, snap = false) {
+        const pad = padTarget();
+        padEase = snap ? pad : padEase + (pad - padEase) * (1 - Math.exp(-elapsed * (pad > padEase ? 2.5 : 4)));
+        if (typeof R.followCamera === 'function') {
+            try {
+                follow = R.followCamera(snap ? null : follow, run, viewWidth, frameHeight(), elapsed);
+                if (follow && Number.isFinite(follow.x) && Number.isFinite(follow.y)) {
+                    nativeCamera = true;
+                    camera = { x: victoryX(clearOfPad(follow.x)), y: follow.y };
+                    return;
+                }
+            } catch {
+                // Fall back to the camera below.
+            }
+            follow = null;
+        }
+        const goal = cameraGoal();
+        if (snap) {
+            camera = goal;
+            return;
+        }
+        camera.x += (goal.x - camera.x) * (1 - Math.exp(-elapsed * 10));
+        camera.y += (goal.y - camera.y) * (1 - Math.exp(-elapsed * 7));
+    }
+
+    // The engine's camera target when it has one (it follows height too), else
+    // the original side-scrolling camera with the world's floor on the screen's.
     function cameraGoal() {
         const floor = run.course.height ?? VIEW_HEIGHT;
         let goal = null;
         if (typeof R.cameraTarget === 'function') {
             try {
-                const target = R.cameraTarget(run, viewWidth, viewHeight - touchExtra);
+                const target = R.cameraTarget(run, viewWidth, frameHeight());
                 if (target && Number.isFinite(target.x)) goal = { x: target.x, y: Number.isFinite(target.y) ? target.y : floor - viewHeight + touchExtra };
             } catch {
                 // Fall back to the camera below.
@@ -638,68 +1033,61 @@
                 y: floor - viewHeight + touchExtra,
             };
         }
-        // Keep the hero clear of the move buttons (the start line included).
-        if (touchExtra > 0 && touchLeft > 0) {
-            const clear = (touchLeft + 34) / (scale / dpr);
-            goal.x = Math.min(goal.x, run.player.x - clear);
-        }
+        goal.x = victoryX(clearOfPad(goal.x));
         return goal;
     }
 
     // Eases the touch framing in and out (a keyboard plugged in mid-run, or a
     // first touch), so the view never jumps.
     function easeTouchFrame(elapsed) {
-        if (Math.abs(touchTarget - touchExtra) < .5) {
-            if (touchExtra === touchTarget) return;
-            touchExtra = touchTarget;
+        const wide = touchTarget > 0 ? 1 : 0;
+        if (Math.abs(touchTarget - touchExtra) < .5 && Math.abs(wide - wideBlend) < .002) {
+            if (touchExtra === touchTarget && wideBlend === wide) return;
+            snapTouchFrame();
         } else {
-            touchExtra += (touchTarget - touchExtra) * (1 - Math.exp(-elapsed * 5));
+            const ease = 1 - Math.exp(-elapsed * 5);
+            touchExtra += (touchTarget - touchExtra) * ease;
+            wideBlend += (wide - wideBlend) * ease;
         }
         computeView();
     }
 
-    // Dynamic resolution: when frames run long, draw fewer pixels. Frame
-    // times snap to whole display refreshes, so steps are judged on a trimmed
-    // mean. A step that does not help (a screen capped at 30 Hz, say) is
-    // undone and the scale is left alone from then on.
-    function trackFrame(elapsed) {
-        if (quality.locked || elapsed <= 0 || elapsed > .1) return;
-        quality.samples.push(elapsed * 1000);
-        if (quality.samples.length < 50) return;
-        const sorted = quality.samples.sort((a, b) => a - b).slice(4, -6);
-        quality.samples.length = 0;
-        const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
-        if (quality.probe) {
-            const { before, scale: previous } = quality.probe;
-            quality.probe = null;
-            if (mean > before * .95) {
-                quality.scale = previous;
-                quality.locked = true;
-                applyResolution();
-            }
-            return;
-        }
-        if (mean > 20 && quality.scale > .51) {
-            quality.probe = { before: mean, scale: quality.scale };
-            quality.calm = 0;
-            quality.scale = Math.max(.5, quality.scale - .2);
-            applyResolution();
-        } else if (mean < 17.5 && quality.scale < 1 && quality.ups < 2 && ++quality.calm >= 8) {
-            quality.calm = 0;
-            quality.ups++;
-            quality.scale = Math.min(1, quality.scale + .2);
-            applyResolution();
+    function snapTouchFrame() {
+        touchExtra = touchTarget;
+        wideBlend = touchTarget > 0 ? 1 : 0;
+    }
+
+    function readQuality() {
+        try {
+            const value = Number(globalThis.localStorage?.getItem(QUALITY_KEY));
+            return value > 0 && value <= 1 ? value : 1;
+        } catch {
+            return 1;
         }
     }
 
+    // A resolution step from the governor (see createResolutionGovernor).
+    function applyQuality(step) {
+        if (!step) return;
+        canvas.dataset.scale = String(step.scale);
+        try { globalThis.localStorage?.setItem(QUALITY_KEY, String(step.scale)); } catch { /* Kept for this visit only. */ }
+        applyResolution(true);
+    }
+
+    function trackFrame(elapsed) {
+        applyQuality(quality.frame(elapsed * 1000));
+    }
+
+    // Screen shake from the engine's 'shake' events (power 0..1): a short,
+    // decaying jolt of the whole view. Never with reduced motion.
     function shake(power) {
-        if (reduced()) return;
+        if (reduced() || !(power > 0)) return;
         shakePower = Math.min(1, Math.max(shakePower, power));
     }
 
     function shakeOffset() {
         if (shakePower <= 0) return [0, 0];
-        const amount = shakePower * shakePower * 11;
+        const amount = shakePower * 10;
         return [(Math.random() * 2 - 1) * amount, (Math.random() * 2 - 1) * amount * .6];
     }
 
@@ -713,7 +1101,7 @@
         const margin = 24;
         const left = camera.x - margin;
         const shown = left < 0 ? withStartGround(run) : run;
-        ctx.setTransform(scale, 0, 0, scale, (sx - margin) * scale, sy * scale);
+        ctx.setTransform(scale, 0, 0, scale, Math.round((sx - margin) * scale), Math.round(letterbox + sy * scale));
         if (nativeCamera) {
             drawRun(ctx, shown, viewWidth + margin * 2, left, visualTime, particles, camera.y);
         } else {
@@ -727,6 +1115,12 @@
             if (nativeCamera) ctx.translate(0, -camera.y);
             paintUnderground(shown.course, left, viewWidth + margin * 2, floor, bottom);
             ctx.restore();
+        }
+        if (letterbox > 0) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.fillStyle = '#120a1d';
+            ctx.fillRect(0, 0, canvas.width, letterbox);
+            ctx.fillRect(0, canvas.height - letterbox, canvas.width, letterbox);
         }
     }
 
@@ -782,8 +1176,10 @@
             const sample = (x) => {
                 const fake = createRun(course, { mode: playMode() });
                 fake.player.x = -99999;
+                // The view as it stands at the bottom of a tall world.
+                const floor = course.height ?? VIEW_HEIGHT;
                 art.setTransform(1, 0, 0, 1, 0, -(VIEW_HEIGHT - 3));
-                drawRun(art, fake, 4, x - 2, 0, []);
+                drawRun(art, fake, 4, x - 2, 0, [], Math.max(0, floor - VIEW_HEIGHT));
                 const [r, g, b] = art.getImageData(2, 1, 1, 1).data;
                 return `rgb(${r}, ${g}, ${b})`;
             };
@@ -918,9 +1314,20 @@
         ctx.globalAlpha = 1;
     }
 
+    // The title, the map (drawn by the page, over the last frame) or the run
+    // behind the menus; each has its own canvas budget.
+    function setBackdrop(name) {
+        if (backdrop === name) return;
+        backdrop = name;
+        needsPaint = true;
+        if (cssWidth && cssHeight) applyResolution();
+    }
+
     function paint() {
-        if (backdrop === 'title') paintTitle();
-        else if (backdrop === 'run' && run) paintRun();
+        if (backdrop === 'title') {
+            titlePaintedAt = visualTime;
+            paintTitle();
+        } else if (backdrop === 'run' && run) paintRun();
         needsPaint = false;
     }
 
@@ -999,19 +1406,30 @@
     // --- run lifecycle -------------------------------------------------------------------
 
     function beginStage(stage) {
+        // Only this course's cached art is worth keeping now.
+        try { R.releaseCaches?.(stage.course); } catch { /* The renderer manages its own memory. */ }
         current = stage;
+        // Behind the act card: the one place the resolution steps back up.
+        const step = quality.beginRun();
+        if (step) {
+            canvas.dataset.scale = String(step.scale);
+            try { globalThis.localStorage?.setItem(QUALITY_KEY, String(step.scale)); } catch { /* Kept for this visit only. */ }
+        }
         run = createRun(stage.course, { mode: playMode() });
         particles = [];
         accumulator = 0;
         hitStop = 0;
         shakePower = 0;
         celebrate = 0;
+        settledAt = null;
+        hint = { text: null, since: 0 };
         pendingResults = null;
-        backdrop = 'run';
+        setBackdrop('run');
         touchTarget = touchMode() ? touchReserve() : 0;
-        touchExtra = touchTarget;
+        snapTouchFrame();
+        if (step) applyResolution();
         computeView();
-        camera = cameraGoal();
+        aimCamera(0, true);
         mode = 'intro';
         input.clear?.();
         canvas.setAttribute('aria-label', `${stage.title} playfield`);
@@ -1021,9 +1439,10 @@
 
     function endRun() {
         run = null;
+        follow = null;
         mode = 'idle';
         touchTarget = 0;
-        touchExtra = 0;
+        snapTouchFrame();
         computeView();
         hitStop = 0;
         shakePower = 0;
@@ -1035,21 +1454,28 @@
         if (mode === 'playing' && ui?.screen === 'playing') void ui.go('pause');
     }
 
+    // The engine's events become sounds, particles, shake and HUD messages.
+    // The engine sends its own 'shake' events (hits, hard landings, ramps,
+    // loops, Rev-Whirl launches), so nothing here doubles them.
     function handleEvents() {
         for (const event of run.events) {
-            sfx(event.type);
+            sfx(event.type, event);
             try { burst(particles, event, reduced()); } catch { /* Unknown effects draw nothing. */ }
             switch (event.type) {
-                case 'respawn':
-                    camera = cameraGoal();
+                case 'respawn': {
+                    // A natural break: a resolution step leaning due goes now.
+                    applyQuality(quality.pause());
+                    aimCamera(0, true);
+                    const [text, seconds] = respawnNotices[event.cause] ?? respawnNotices.fall;
+                    ui.hud.notice(text, seconds);
                     break;
+                }
                 case 'shake':
                     shake(Number.isFinite(event.power) ? event.power : .5);
                     break;
                 case 'hurt':
                 case 'bump':
                     hitStop = HIT_STOP;
-                    shake(.4);
                     break;
                 case 'boss-hit':
                 case 'bossHit':
@@ -1058,11 +1484,7 @@
                     shake(.7);
                     break;
                 case 'scatter':
-                    ui.hud.scatter();
-                    shake(.5);
-                    break;
-                case 'land':
-                    if (Number.isFinite(event.power)) shake(event.power * .4);
+                    ui.hud.scatter(Number.isFinite(event.count) ? event.count : 0, Number.isFinite(event.left) ? event.left : seedCount(run));
                     break;
                 default:
                     break;
@@ -1076,8 +1498,12 @@
     function updateHUD() {
         if (!run) return;
         const p = run.player;
+        const seeds = seedCount(run);
         ui?.hud.update({
-            seeds: seedCount(run),
+            seeds,
+            // Holding no seeds means the next bump sends the hero back: a
+            // gentle warning once the run is under way.
+            empty: seeds === 0 && run.time > 1 && !run.finished,
             gems: bitCount(run.gemMask),
             gemTotal: run.course.gems.length,
             time: run.time,
@@ -1085,9 +1511,50 @@
             wind: p.wind ?? 0,
             ready: (p.wind ?? 0) >= WHIRL_COST,
         });
-        if (mode === 'playing') {
-            const tip = run.course.hints?.find(([from, to]) => p.x >= from && p.x <= to);
-            ui?.hud.hint(tip ? tip[2] : null);
+        if (mode === 'playing') updateHint(p);
+    }
+
+    // The hint for where the hero is, kept up HINT_MIN seconds once shown
+    // even when a fast hero has already run past its stretch of course.
+    function updateHint(p) {
+        const tip = run.course.hints?.find(([from, to]) => p.x >= from && p.x <= to);
+        const text = tip ? ((playMode() === 'little' && tip[3]) || tip[2]) : null;
+        if (text && text !== hint.text) {
+            hint = { text, since: visualTime };
+            hintBox = null;
+        }
+        else if (!text && hint.text && visualTime - hint.since >= HINT_MIN) hint = { text: null, since: 0 };
+        ui?.hud.hint(hint.text);
+    }
+
+    // The hint bubble fades to see-through while the hero is behind it (a
+    // spring or loop can carry him up into it), and comes back once clear.
+    function fadeHint() {
+        const element = hintElement;
+        const shown = Boolean(element && !element.hidden && hint.text && mode === 'playing' && run);
+        let fade = false;
+        if (shown) {
+            if (!hintBox) {
+                const box = rectInApp(element);
+                // Centred with `translate: -50% 0` (rumblejack.css), which the offsets leave out.
+                const left = box.left - box.width / 2;
+                hintBox = { left, top: box.top, right: left + box.width, bottom: box.top + box.height };
+            }
+            const p = run.player;
+            const k = scale / dpr;
+            // The hero's body: about 60 x 84 world units above his feet.
+            const left = (p.x - 30 - camera.x) * k;
+            const top = (letterbox + (p.y - 84 - camera.y) * scale) / dpr;
+            const width = 60 * k;
+            const height = 84 * k;
+            const across = Math.min(left + width, hintBox.right) - Math.max(left, hintBox.left);
+            const down = Math.min(top + height, hintBox.bottom) - Math.max(top, hintBox.top);
+            const covered = across > 0 && down > 0 ? (across * down) / (width * height) : 0;
+            fade = hintFaded ? covered > .05 : covered > .15;
+        }
+        if (fade !== hintFaded && element) {
+            hintFaded = fade;
+            element.toggleAttribute('data-faded', fade);
         }
     }
 
@@ -1098,6 +1565,7 @@
         }
         accumulator += elapsed;
         while (accumulator >= STEP && !run.finished) {
+            // Held whirl or down charges a Rev-Whirl; edges jump and dash.
             const controls = readControls();
             if (controls.pausePressed) {
                 accumulator = 0;
@@ -1113,6 +1581,24 @@
             }
         }
         if (run.finished) finishRun();
+    }
+
+    // The run-out after the finish line: no input, the engine lands the hero,
+    // skids them to a stop and strikes the victory pose (run.settled).
+    function runOut(elapsed) {
+        accumulator += elapsed;
+        while (accumulator >= STEP && !run.settled) {
+            update(run, {});
+            accumulator -= STEP;
+            if (run.events.length) handleEvents();
+        }
+        if (run.settled) accumulator = 0;
+        if (run.settled && settledAt === null) settledAt = celebrate;
+    }
+
+    function resultsDue() {
+        const posed = settledAt === null ? Infinity : settledAt + VICTORY_HOLD;
+        return celebrate >= Math.min(RUN_OUT, Math.max(CELEBRATE, posed));
     }
 
     // --- results ----------------------------------------------------------------------------
@@ -1158,7 +1644,7 @@
                 gems,
                 time_ms: timeMs,
                 played_at: Date.now(),
-                mode: playMode(),
+                mode: run.mode === 'little' || run.mode === 'big' ? run.mode : playMode(),
                 ...(score === null ? {} : { score }),
             });
             if (queued.error === 'queue_full') {
@@ -1178,6 +1664,13 @@
         return { best, bestScore: Boolean(outcome.bestScore && outcome.previous.bestScore > 0), score, sync, seeds, gems, timeMs };
     }
 
+    // The seed count that earns full seed points (the stage table's cap), else
+    // every seed on the course.
+    function seedCap(stageId) {
+        const cap = R.scoring?.STAGES?.[stageId]?.maxSeeds;
+        return Number.isInteger(cap) && cap > 0 ? cap : run.course.seeds.length;
+    }
+
     function finishRun() {
         const saved = saveRun();
         const next = nextStage();
@@ -1187,7 +1680,7 @@
             kicker: `${current.title} · ${current.actLabel}`,
             title: last ? 'Windmills awake!' : current.isBoss ? 'Boss beaten!' : 'Course clear!',
             seeds: saved.seeds,
-            maxSeeds: run.course.seeds.length,
+            maxSeeds: seedCap(current.id),
             gems: saved.gems,
             gemTotal: run.course.gems.length,
             time: run.time,
@@ -1200,9 +1693,14 @@
         };
         mode = 'celebrating';
         celebrate = 0;
+        settledAt = null;
+        accumulator = 0;
         input.clear?.();
         ui.hud.clearMessages();
-        setMusic(null);
+        // The results jingle, named now: right after the finish sting the
+        // audio holds it back until the sting has rung out, and the results
+        // screen asking for the same tune later does not start it again.
+        setMusic('results');
         syncTouch();
     }
 
@@ -1218,7 +1716,8 @@
         if (mode === 'playing') simulate(elapsed);
         if (mode === 'celebrating') {
             celebrate += elapsed;
-            if (celebrate >= CELEBRATE && pendingResults) {
+            runOut(elapsed);
+            if (resultsDue() && pendingResults) {
                 const data = pendingResults;
                 mode = 'done';
                 void ui.go('results', data);
@@ -1232,21 +1731,22 @@
         const live = mode === 'intro' || mode === 'playing' || mode === 'celebrating';
         if (run && live) {
             easeTouchFrame(elapsed);
-            const goal = cameraGoal();
-            const follow = 1 - Math.exp(-elapsed * 10);
-            camera.x += (goal.x - camera.x) * follow;
-            camera.y += (goal.y - camera.y) * (1 - Math.exp(-elapsed * 7));
+            aimCamera(elapsed);
             advanceParticles(particles, elapsed);
             shakePower = Math.max(0, shakePower - elapsed * 2.6);
             updateHUD();
+            fadeHint();
         }
         // The title keeps moving unless an overlay (settings, how to play)
         // covers it; a paused or finished run is drawn once.
         const covered = Boolean(app.dataset.under);
         const animating = (backdrop === 'title' && !covered) || (backdrop === 'run' && live);
-        if (animating || needsPaint) paint();
-        if (animating && !reduced()) trackFrame(elapsed);
-        else quality.samples.length = 0;
+        const due = backdrop !== 'title' || visualTime - titlePaintedAt >= 1 / TITLE_FPS - .004;
+        if (needsPaint || (animating && due)) paint();
+        // Resolution steps follow how play runs; the title has its own budget.
+        if (animating && backdrop === 'run' && mode === 'playing') trackFrame(elapsed);
+        else if (animating && backdrop === 'run' && mode === 'intro') applyQuality(quality.intro(elapsed * 1000));
+        else quality.idle();
     }
 
     // --- the screens' host -------------------------------------------------------------------
@@ -1256,13 +1756,17 @@
             case 'title':
             case 'difficulty':
                 endRun();
-                backdrop = 'title';
+                if (next === 'title' && previous !== 'boot') {
+                    // Back at the title: no course art is needed any more.
+                    try { R.releaseCaches?.(null); } catch { /* The renderer manages its own memory. */ }
+                }
+                setBackdrop('title');
                 setMusic('title');
                 updatePlayer();
                 break;
             case 'map':
                 endRun();
-                backdrop = 'none';
+                setBackdrop('none');
                 setMusic('map');
                 break;
             case 'intro':
@@ -1277,23 +1781,29 @@
                     if (document.hidden) requestPause();
                 } else if (mode === 'paused') {
                     mode = 'playing';
-                    input.clear?.();
+                    // Keys and fingers held through the pause keep the hero
+                    // going; only presses not yet read are dropped.
+                    input.clear?.({ keepHeld: true });
                     accumulator = 0;
-                    audio.wake();
+                    wakeAudio();
+                    // Carries on from where the pause left the tune.
                     setMusic(current?.music ?? null);
                 }
                 break;
             case 'pause':
                 if (mode === 'playing') {
                     mode = 'paused';
-                    input.clear?.();
-                    setMusic(null);
+                    input.clear?.({ keepHeld: true });
+                    holdMusic();
+                    // Behind the pause panel a resolution step costs nothing.
+                    applyQuality(quality.pause());
                     ui.hud.clearMessages();
                     setText($('pause-course'), current ? `${current.title} · ${current.actLabel}` : '');
                     needsPaint = true;
                 }
                 break;
             case 'results':
+                // Already named at the finish line, so it plays exactly once.
                 setMusic('results');
                 needsPaint = true;
                 break;
@@ -1326,8 +1836,8 @@
         drawStageArt,
         drawHero,
         firstInteraction() {
-            audio.wake();
-            applyMusic(true);
+            wakeAudio();
+            applyMusic(false);
         },
         autoFullscreen() {
             if (playedOnce) return;
@@ -1466,6 +1976,10 @@
         }
     });
     reducedMotion.addEventListener?.('change', applyReduced);
+    // Sound can only start inside a gesture: each one makes sure it is awake.
+    for (const type of ['pointerup', 'keydown', 'click', 'touchend']) {
+        document.addEventListener(type, wakeAudio, { capture: true, passive: true });
+    }
     coarsePointer.addEventListener?.('change', syncTouch);
     new ResizeObserver(sizeCanvas).observe(canvas);
     if (typeof R.drawTitleScene === 'function') app.setAttribute('data-canvas-logo', '');

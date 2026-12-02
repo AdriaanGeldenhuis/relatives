@@ -8,12 +8,20 @@
     const Rumblejack = (globalThis.Rumblejack ??= {});
 
     // Stage IDs are permanent: saved progress and recorded scores refer to them.
-    // parMs is about 1.15x a scripted competent clear and minMs about 0.55x;
-    // a clear faster than minMs is recorded but kept off the leaderboards.
+    // maxSeeds and gems are what the course holds. parMs is 1.3x the golden
+    // Big Devil autopilot clear (tests/rumblejack-autopilot.cjs), to the
+    // nearest 500 ms. minMs is 90% of the time to run from the start to the
+    // finish line at top speed the whole way, rounded down to 100 ms: a clear
+    // faster than that is recorded but kept off the leaderboards.
+    // tests/rumblejack-scoring.test.cjs recomputes all of these from the
+    // courses and the engine.
     const STAGES = Object.freeze({
-        'fernfall-1': Object.freeze({ world: 1, act: 1, maxSeeds: 114, gems: 3, parMs: 14000, minMs: 6500 }),
-        'emberglass-1': Object.freeze({ world: 2, act: 1, maxSeeds: 146, gems: 3, parMs: 15500, minMs: 7500 }),
-        'cloudcap-1': Object.freeze({ world: 3, act: 1, maxSeeds: 184, gems: 3, parMs: 17000, minMs: 8000 }),
+        'fernfall-1': Object.freeze({ world: 1, act: 1, maxSeeds: 510, gems: 3, parMs: 64500, minMs: 26900 }),
+        'emberglass-1': Object.freeze({ world: 2, act: 1, maxSeeds: 648, gems: 3, parMs: 79000, minMs: 32300 }),
+        'cloudcap-1': Object.freeze({ world: 3, act: 1, maxSeeds: 658, gems: 3, parMs: 80000, minMs: 32800 }),
+        'fernfall-2': Object.freeze({ world: 1, act: 2, maxSeeds: 613, gems: 3, parMs: 79000, minMs: 32300 }),
+        'emberglass-2': Object.freeze({ world: 2, act: 2, maxSeeds: 544, gems: 3, parMs: 73500, minMs: 29800 }),
+        'cloudcap-2': Object.freeze({ world: 3, act: 2, maxSeeds: 644, gems: 3, parMs: 81000, minMs: 32900 }),
     });
 
     const BASE_POINTS = 600;

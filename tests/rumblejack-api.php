@@ -50,7 +50,7 @@ function run(array $changes = []): array
         'stage_id' => 'fernfall-1',
         'seeds' => 52,
         'gems' => 2,
-        'time_ms' => 12170,
+        'time_ms' => 52000,
         'played_at' => $playedAt,
         'mode' => 'big',
     ], $changes);
@@ -65,9 +65,10 @@ $stages = rumblejack_stages();
 $now = $playedAt;
 
 // Stage table.
-check(array_keys($stages) === ['fernfall-1', 'emberglass-1', 'cloudcap-1'], 'stage IDs load in order from stages.json');
-check($stages['fernfall-1'] === ['world' => 1, 'act' => 1, 'maxSeeds' => 114, 'gems' => 3, 'parMs' => 14000, 'minMs' => 6500], 'Fernfall stage entry');
-check($stages['cloudcap-1']['maxSeeds'] === 184 && $stages['emberglass-1']['maxSeeds'] === 146, 'seed counts');
+check(array_keys($stages) === ['fernfall-1', 'emberglass-1', 'cloudcap-1', 'fernfall-2', 'emberglass-2', 'cloudcap-2'], 'stage IDs load in order from stages.json');
+check($stages['fernfall-1'] === ['world' => 1, 'act' => 1, 'maxSeeds' => 510, 'gems' => 3, 'parMs' => 64500, 'minMs' => 26900], 'Fernfall stage entry');
+check($stages['cloudcap-1']['maxSeeds'] === 658 && $stages['emberglass-1']['maxSeeds'] === 648, 'seed counts');
+check($stages['fernfall-2'] === ['world' => 1, 'act' => 2, 'maxSeeds' => 613, 'gems' => 3, 'parMs' => 79000, 'minMs' => 32300], 'Fernfall Act 2 stage entry');
 $scratch = tempnam(sys_get_temp_dir(), 'rumblejack-stages');
 try {
     $broken = [
@@ -91,19 +92,19 @@ try {
 }
 
 // Run score (tests/rumblejack-scoring.test.cjs compares many more with scoring.js).
-check(rumblejack_run_score('fernfall-1', 0, 0, 28000) === 600, 'a bare slow clear scores 600');
-check(rumblejack_run_score('fernfall-1', 114, 3, 14000) === 2000, 'a perfect clear at par scores 2000');
-check(rumblejack_run_score('fernfall-1', 57, 1, 21000) === 1225, 'halfway on every part');
+check(rumblejack_run_score('fernfall-1', 0, 0, 129000) === 600, 'a bare slow clear scores 600');
+check(rumblejack_run_score('fernfall-1', 510, 3, 64500) === 2000, 'a perfect clear at par scores 2000');
+check(rumblejack_run_score('fernfall-1', 255, 1, 96750) === 1225, 'halfway on every part');
 check(rumblejack_run_score($stages['fernfall-1'], 999, 9, 1) === 2000, 'over-cap counts are clamped');
-check(rumblejack_run_score('fernfall-1', 1, 0, 28000) === 604, 'seed points round like Math.round');
+check(rumblejack_run_score('fernfall-1', 1, 0, 129000) === 601, 'seed points round like Math.round');
 check(rumblejack_run_score('nowhere-1', 114, 3, 1) === 0, 'an unknown stage scores nothing');
 
 // Flag rules.
 $fernfall = $stages['fernfall-1'];
-check(!rumblejack_is_flagged($fernfall, 114, 3, 6500), 'a full clear at the minimum time is not flagged');
-check(rumblejack_is_flagged($fernfall, 115, 3, 12000), 'more seeds than the stage holds is flagged');
-check(rumblejack_is_flagged($fernfall, 10, 4, 12000), 'more gems than the stage holds is flagged');
-check(rumblejack_is_flagged($fernfall, 10, 1, 6499), 'a clear under the minimum time is flagged');
+check(!rumblejack_is_flagged($fernfall, 510, 3, 26900), 'a full clear at the minimum time is not flagged');
+check(rumblejack_is_flagged($fernfall, 511, 3, 52000), 'more seeds than the stage holds is flagged');
+check(rumblejack_is_flagged($fernfall, 10, 4, 52000), 'more gems than the stage holds is flagged');
+check(rumblejack_is_flagged($fernfall, 10, 1, 26899), 'a clear under the minimum time is flagged');
 
 // One run.
 $normalized = rumblejack_normalize_run(run(), $stages, $now)['run'] ?? null;
@@ -114,22 +115,22 @@ check($normalized === [
     'stage_id' => 'fernfall-1',
     'seeds' => 52,
     'gems' => 2,
-    'time_ms' => 12170,
+    'time_ms' => 52000,
     'mode' => 'big',
     'played_at' => '2025-12-01 14:00:00',
-    'run_score' => rumblejack_run_score('fernfall-1', 52, 2, 12170),
+    'run_score' => rumblejack_run_score('fernfall-1', 52, 2, 52000),
     'flagged' => 0,
 ], 'a valid run is normalized, with played_at in local time');
 $upper = rumblejack_normalize_run(run(['run_uuid' => '3B241101-E2BB-4255-8CAF-4136C566A962', 'expected_user_id' => '7']), $stages, $now)['run'] ?? [];
 check(($upper['uuid'] ?? '') === '3b241101-e2bb-4255-8caf-4136c566a962'
     && $upper['reply_uuid'] === '3B241101-E2BB-4255-8CAF-4136C566A962'
     && $upper['expected_user_id'] === 7, 'an upper-case UUID is stored lower-case and echoed as sent');
-$over = rumblejack_normalize_run(run(['seeds' => 500, 'gems' => 7]), $stages, $now)['run'] ?? [];
-check(($over['seeds'] ?? null) === 114 && $over['gems'] === 3 && $over['flagged'] === 1
-    && $over['run_score'] === rumblejack_run_score('fernfall-1', 114, 3, 12170), 'over-cap seeds and gems are clamped and flagged');
-$fast = rumblejack_normalize_run(run(['time_ms' => 6499]), $stages, $now)['run'] ?? [];
-check(($fast['flagged'] ?? null) === 1 && $fast['run_score'] === rumblejack_run_score('fernfall-1', 52, 2, 6499), 'a too-fast clear is flagged');
-check((rumblejack_normalize_run(run(['time_ms' => 6500, 'mode' => 'little']), $stages, $now)['run']['flagged'] ?? null) === 0, 'the minimum time itself is allowed');
+$over = rumblejack_normalize_run(run(['seeds' => 900, 'gems' => 7]), $stages, $now)['run'] ?? [];
+check(($over['seeds'] ?? null) === 510 && $over['gems'] === 3 && $over['flagged'] === 1
+    && $over['run_score'] === rumblejack_run_score('fernfall-1', 510, 3, 52000), 'over-cap seeds and gems are clamped and flagged');
+$fast = rumblejack_normalize_run(run(['time_ms' => 26899]), $stages, $now)['run'] ?? [];
+check(($fast['flagged'] ?? null) === 1 && $fast['run_score'] === rumblejack_run_score('fernfall-1', 52, 2, 26899), 'a too-fast clear is flagged');
+check((rumblejack_normalize_run(run(['time_ms' => 26900, 'mode' => 'little']), $stages, $now)['run']['flagged'] ?? null) === 0, 'the minimum time itself is allowed');
 check((rumblejack_normalize_run(run(['seeds' => 52.0, 'played_at' => 1764590400000.0]), $stages, $now)['run']['seeds'] ?? null) === 52, 'whole-number floats are accepted');
 check((rumblejack_normalize_run(run(['played_at' => $now + 86400000]), $stages, $now)['run']['played_at'] ?? null) === '2025-12-01 14:00:00', 'a future played_at is held to now');
 check((rumblejack_normalize_run(run(['played_at' => 0]), $stages, $now)['run']['played_at'] ?? null) === '2025-09-02 14:00:00', 'an old played_at is held to 90 days ago');
@@ -163,7 +164,7 @@ check(rumblejack_parse_submission(['runs' => [run(['expected_user_id' => '9', 's
 $batch = rumblejack_parse_submission(['runs' => [
     run(),
     run(['run_uuid' => '3B241101-E2BB-4255-8CAF-4136C566A962']),
-    run(['run_uuid' => uuid(2), 'stage_id' => 'cloudcap-1', 'seeds' => 91, 'gems' => 0, 'time_ms' => 14970]),
+    run(['run_uuid' => uuid(2), 'stage_id' => 'cloudcap-1', 'seeds' => 91, 'gems' => 0, 'time_ms' => 70000]),
     run(['run_uuid' => uuid(3), 'seeds' => -4]),
     run(['run_uuid' => 'legacy_id-1', 'mode' => 'big']),
     run(['run_uuid' => '<script>', 'mode' => 'big']),
@@ -232,26 +233,26 @@ $submit = static function (int $userId, array $runs) use ($db, $stages): array {
 $score = static fn(string $stage, int $seeds, int $gems, int $time): int => rumblejack_run_score($stage, $seeds, $gems, $time);
 
 $first = $submit(7, [
-    run(['run_uuid' => uuid(10), 'seeds' => 52, 'gems' => 2, 'time_ms' => 12170]),
-    run(['run_uuid' => uuid(11), 'seeds' => 80, 'gems' => 1, 'time_ms' => 20000]),
+    run(['run_uuid' => uuid(10), 'seeds' => 52, 'gems' => 2, 'time_ms' => 52000]),
+    run(['run_uuid' => uuid(11), 'seeds' => 80, 'gems' => 1, 'time_ms' => 70000]),
 ]);
-$fernfallBest = max($score('fernfall-1', 52, 2, 12170), $score('fernfall-1', 80, 1, 20000));
+$fernfallBest = max($score('fernfall-1', 52, 2, 52000), $score('fernfall-1', 80, 1, 70000));
 check($first['status'] === 'ok' && $first['inserted'] === 2 && $first['total'] === $fernfallBest, 'new runs are recorded and the total is the stage best');
 check((int) $db->query('SELECT COUNT(*) FROM rumblejack_scores WHERE user_id = 7 AND score = ' . $fernfallBest)->fetchColumn() === 2, 'new rows carry the total');
 $row = $db->query("SELECT family_id, mode, played_at, flagged FROM rumblejack_scores WHERE run_uuid = '" . uuid(10) . "'")->fetch();
 check($row == ['family_id' => 1, 'mode' => 'big', 'played_at' => date('Y-m-d H:i:s', intdiv($playedAt, 1000)), 'flagged' => 0], 'the family, mode and local played_at are stored');
 
-$again = $submit(7, [run(['run_uuid' => uuid(10), 'seeds' => 114, 'gems' => 3, 'time_ms' => 9000])]);
+$again = $submit(7, [run(['run_uuid' => uuid(10), 'seeds' => 510, 'gems' => 3, 'time_ms' => 30000])]);
 check($again['status'] === 'ok' && $again['inserted'] === 0 && $again['accepted'] === [uuid(10)] && $again['total'] === $fernfallBest && $rows(7) === 2,
     'a repeated run_uuid is accepted without a new row or a changed score');
 
-$worse = $submit(7, [run(['run_uuid' => uuid(12), 'seeds' => 0, 'gems' => 0, 'time_ms' => 28000])]);
+$worse = $submit(7, [run(['run_uuid' => uuid(12), 'seeds' => 0, 'gems' => 0, 'time_ms' => 129000])]);
 check($worse['inserted'] === 1 && $worse['total'] === $fernfallBest, 'a worse run leaves the total unchanged');
-$cloudcap = $score('cloudcap-1', 91, 0, 14970);
-$more = $submit(7, [run(['run_uuid' => uuid(13), 'stage_id' => 'cloudcap-1', 'seeds' => 91, 'gems' => 0, 'time_ms' => 14970])]);
+$cloudcap = $score('cloudcap-1', 91, 0, 70000);
+$more = $submit(7, [run(['run_uuid' => uuid(13), 'stage_id' => 'cloudcap-1', 'seeds' => 91, 'gems' => 0, 'time_ms' => 70000])]);
 check($more['total'] === $fernfallBest + $cloudcap, 'a new stage adds its best to the total');
 $flagged = $submit(7, [
-    run(['run_uuid' => uuid(14), 'stage_id' => 'emberglass-1', 'seeds' => 146, 'gems' => 3, 'time_ms' => 1000]),
+    run(['run_uuid' => uuid(14), 'stage_id' => 'emberglass-1', 'seeds' => 646, 'gems' => 3, 'time_ms' => 1000]),
     run(['run_uuid' => uuid(15), 'seeds' => 9999, 'gems' => 3, 'time_ms' => 9000]),
 ]);
 check($flagged['inserted'] === 2 && $flagged['total'] === $fernfallBest + $cloudcap, 'flagged runs never count towards the total');
@@ -259,10 +260,10 @@ check((int) $db->query('SELECT COUNT(*) FROM rumblejack_scores WHERE user_id = 7
 check((int) $db->query('SELECT MAX(score) FROM rumblejack_scores WHERE user_id = 7 AND flagged = 0')->fetchColumn() === $more['total'], 'the highest score is the adventure total');
 check(rumblejack_adventure_total($db, 7) === $more['total'], 'the total query agrees');
 
-$adaBest = max($fernfallBest, $score('fernfall-1', 0, 0, 28000));
+$adaBest = max($fernfallBest, $score('fernfall-1', 0, 0, 129000));
 $monotonic = 0;
-foreach ([[20, 30], [21, 120], [22, 10], [23, 114]] as [$index, $seeds]) {
-    [$seeds, $gems, $time] = [min($seeds, 114), $seeds % 4, 9000 + $seeds * 50];
+foreach ([[20, 30], [21, 120], [22, 10], [23, 510]] as [$index, $seeds]) {
+    [$seeds, $gems, $time] = [min($seeds, 510), $seeds % 4, 30000 + $seeds * 50];
     $result = $submit(7, [run(['run_uuid' => uuid($index), 'seeds' => $seeds, 'gems' => $gems, 'time_ms' => $time])]);
     $adaBest = max($adaBest, $score('fernfall-1', $seeds, $gems, $time));
     check($result['total'] >= $monotonic && $result['total'] === $adaBest + $cloudcap, 'the total follows the stage bests and never goes down');
@@ -301,10 +302,10 @@ check(rumblejack_record_runs($db, ['id' => 7, 'family_id' => 1], []) === ['statu
 
 // Stage boards.
 foreach ([[9, 2], [10, 1], [11, 1], [12, 1], [13, 1], [14, 3]] as [$userId, $familyId]) {
-    $submit($userId, [run(['run_uuid' => uuid(3000 + $userId), 'expected_user_id' => $userId, 'seeds' => $userId * 5, 'gems' => 0, 'time_ms' => 20000])]);
+    $submit($userId, [run(['run_uuid' => uuid(3000 + $userId), 'expected_user_id' => $userId, 'seeds' => $userId * 5, 'gems' => 0, 'time_ms' => 70000])]);
 }
 $db->exec("INSERT INTO rumblejack_scores (user_id, family_id, stage_id, run_score, time_ms, seeds, gems, run_uuid, played_at)
-    VALUES (14, 1, 'fernfall-1', 1999, 9000, 114, 3, '" . uuid(4000) . "', NOW())");
+    VALUES (14, 1, 'fernfall-1', 1999, 30000, 510, 3, '" . uuid(4000) . "', NOW())");
 $board = rumblejack_stage_board($db, ['id' => 7, 'family_id' => 1], 'fernfall-1');
 check(count($board['family']) === RUMBLEJACK_BOARD_SIZE, 'the family board shows the top five');
 check(!in_array('Cy', array_column($board['family'], 'name'), true) && !in_array('Moved', array_column($board['family'], 'name'), true),

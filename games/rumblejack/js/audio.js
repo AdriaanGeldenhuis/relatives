@@ -1037,6 +1037,16 @@
             wobble(E, voice, time + 0.1, 0.35, 19, 70);
             blip(E, { wave: 'pulse25', f0: 380, f1: 1760, time, duration: 0.2, volume: 0.04, sustain: 0.2, glide: 0.13 });
         },
+        // Little Devil's safety net over a pit: a soft rope thump as it sags,
+        // then a rubbery boing up and a friendly ding in key at the top.
+        net(E, time) {
+            blip(E, { wave: 'sine', f0: 170, f1: 70, time, duration: 0.1, volume: 0.24, sustain: 0.1 });
+            whoosh(E, { time, duration: 0.09, volume: 0.35, type: 'lowpass', f0: 700, f1: 250, q: 0.8, sustain: 0.1, attack: 0.003 });
+            const voice = blip(E, { wave: 'triangle', f0: 150, f1: 640, time: time + 0.06, duration: 0.38, volume: 0.2, sustain: 0.3, glide: 0.2 });
+            wobble(E, voice, time + 0.12, 0.32, 13, 60);
+            const [top] = chordTones(harmony(E, time + 0.24), 79, 1);
+            chime(E, top, time + 0.24, 0.07, 0.25, 0.2);
+        },
         boost(E, time) {
             blip(E, { wave: 'pulse25', f0: 240, f1: 960, time, duration: 0.24, volume: 0.13, sustain: 0.3, glide: 0.2 });
             whoosh(E, { time, duration: 0.3, volume: 0.45, f0: 600, f1: 3500, q: 0.9, sustain: 0.2, attack: 0.02 });
@@ -1263,7 +1273,7 @@
     const COOLDOWN = dict({
         jump: 0.05, land: 0.07, whirl: 0.08, spring: 0.08, boost: 0.1, pop: 0.03, bump: 0.1, respawn: 0.3,
         gem: 0.04, checkpoint: 0.2, finish: 0.5, skid: 0.16, ball: 0.1, rev: 0.05, release: 0.1, loop: 0.3,
-        ramp: 0.15, hurt: 0.2, scatter: 0.2, shake: 0.12, select: 0.03, start: 0.2, back: 0.05,
+        ramp: 0.15, hurt: 0.2, scatter: 0.2, shake: 0.12, select: 0.03, start: 0.2, back: 0.05, net: 0.25,
     });
     // Anything that ends a Rev-Whirl charge cuts the whine.
     const ENDS_REV = new Set(['jump', 'release', 'hurt', 'respawn', 'spring', 'whirl', 'boost', 'ball', 'loop', 'ramp', 'finish']);
@@ -1419,6 +1429,7 @@
                 sync();
             },
             // event (optional) is the engine event, for its power/count.
+            // Event types with no sound (or none yet) are ignored.
             sound(type, event) {
                 if (!enabled || !E || E.ctx.state !== 'running') return;
                 const effect = SFX[type];

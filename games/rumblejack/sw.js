@@ -4,11 +4,13 @@
 // page asks for exactly these ?v= URLs, and the cache name 'rumblejack-' +
 // VERSION is how the page and the Family Arcade tell the game is saved.
 const GAME = '/games/rumblejack/';
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const CACHE = 'rumblejack-' + VERSION;
 const OFFLINE_SHELL = GAME + '?offline=1';
 const NAVIGATION_TIMEOUT_MS = 3500;
-const SCRIPTS = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
+const SCRIPTS = ['levels', 'scoring', 'engine', 'sprites', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
+// The game itself: every one of these lives under GAME and must be saved, or
+// the offline copy does not count as saved at all.
 const ASSETS = new Set([
     GAME + 'css/rumblejack.css?v=' + VERSION,
     ...SCRIPTS.map((name) => GAME + 'js/' + name + '.js?v=' + VERSION),
@@ -16,25 +18,33 @@ const ASSETS = new Set([
     GAME + 'img/icon-192.png',
     GAME + 'img/icon-512.png',
     GAME + 'manifest.json?v=' + VERSION,
+]);
+// Shared files from elsewhere on the site (the arcade's fonts, the site
+// icon). They are saved when they can be, but a missing one never stops the
+// game being saved: the page falls back to system fonts. One missed at
+// install is saved the next time the page loads it online.
+const EXTRAS = new Set([
     '/games/snake/assets/fonts/barlow-condensed-900-italic.woff2',
     '/games/snake/assets/fonts/space-grotesk.woff2',
     '/favicon.png',
 ]);
 
+function fresh(url) {
+    return new Request(url, { cache: 'reload', credentials: 'same-origin', redirect: 'error' });
+}
+
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const existed = await caches.has(CACHE);
         const cache = await caches.open(CACHE);
-        const requests = [...ASSETS, OFFLINE_SHELL].map((url) => new Request(url, {
-            cache: 'reload', credentials: 'same-origin', redirect: 'error',
-        }));
         try {
-            await cache.addAll(requests);
+            await cache.addAll([...ASSETS, OFFLINE_SHELL].map(fresh));
         } catch (error) {
             // Leave no half-made cache behind to pass for a saved game.
             if (!existed) await caches.delete(CACHE);
             throw error;
         }
+        await Promise.all([...EXTRAS].map((url) => cache.add(fresh(url)).catch(() => {})));
         await self.skipWaiting();
     })());
 });
@@ -68,9 +78,19 @@ async function navigate(request) {
     return (await cache.match(OFFLINE_SHELL)) || response || Response.error();
 }
 
-async function fromCache(request) {
+async function fromCache(request, keep = false) {
     const cache = await caches.open(CACHE);
-    return (await cache.match(request)) || fetch(request);
+    const saved = await cache.match(request);
+    if (saved) return saved;
+    const response = await fetch(request);
+    if (keep && response.ok) {
+        try {
+            await cache.put(request, response.clone());
+        } catch {
+            // Served all the same; saved another time.
+        }
+    }
+    return response;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -84,5 +104,7 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(navigate(request));
     } else if (ASSETS.has(url.pathname + url.search)) {
         event.respondWith(fromCache(request));
+    } else if (EXTRAS.has(url.pathname) && !url.search) {
+        event.respondWith(fromCache(request, true));
     }
 });

@@ -10,10 +10,14 @@ const { test, beforeEach } = require('node:test');
 
 const ROOT = path.join(__dirname, '..');
 const GAME = path.join(ROOT, 'games', 'rumblejack');
-const CONTRACT_SCRIPTS = ['levels', 'scoring', 'engine', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
-// Versions already served to players: the CDN and browsers keep every ?v= URL
-// for a year, so new assets always need a version that was never used.
-const SHIPPED_VERSIONS = ['2.0.0', '2.1.0'];
+// Load order: the engine before the sprites, the sprites before the renderer
+// that draws with them, and the game last.
+const CONTRACT_SCRIPTS = ['levels', 'scoring', 'engine', 'sprites', 'renderer', 'audio', 'storage', 'sync', 'input', 'ui', 'game'];
+// Versions already served: 2.0.0 shipped to players, and 2.1.0 and 2.2.0 were
+// served from the branch. The CDN and browsers keep every ?v= URL for a year,
+// so new assets always need a version that was never used.
+const SHIPPED_VERSIONS = ['2.0.0', '2.1.0', '2.2.0'];
+const CURRENT_VERSION = '2.3.0';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // --- fakes -------------------------------------------------------------------
@@ -555,8 +559,11 @@ test('sw.js VERSION and precached scripts match index.php', () => {
 
     const pageVersion = index.match(/\$version\s*=\s*'([^']+)'/)?.[1];
     const swVersion = sw.match(/const VERSION\s*=\s*'([^']+)'/)?.[1];
-    assert.equal(pageVersion, '2.2.0');
-    for (const shipped of SHIPPED_VERSIONS) assert.notEqual(pageVersion, shipped, `${shipped} has already shipped`);
+    assert.equal(pageVersion, CURRENT_VERSION);
+    for (const shipped of SHIPPED_VERSIONS) {
+        assert.notEqual(pageVersion, shipped, `${shipped} has already been served`);
+        assert.notEqual(swVersion, shipped, `sw.js must not reuse ${shipped}`);
+    }
     assert.equal(swVersion, pageVersion);
 
     const pageScripts = phpScripts(index);
@@ -595,6 +602,71 @@ async function swNavigate(network, { shellCached = true } = {}) {
     assert.ok(answer, 'the page load is handled by the service worker');
     return { response: await answer, shell };
 }
+
+// Runs sw.js's install in a sandbox whose network answers `network(url)`.
+async function swInstall(network) {
+    const listeners = {};
+    const stored = new Map();
+    const added = [];
+    const deleted = [];
+    const cache = {
+        async addAll(requests) {
+            const answers = await Promise.all(requests.map((request) => network(new URL(request.url, 'https://family.test'))));
+            if (answers.some((answer) => !answer.ok)) throw new TypeError('addAll failed');
+            requests.forEach((request) => { added.push(request.url); stored.set(request.url, true); });
+        },
+        async add(request) {
+            const answer = await network(new URL(request.url, 'https://family.test'));
+            if (!answer.ok) throw new TypeError('add failed');
+            added.push(request.url);
+            stored.set(request.url, true);
+        },
+        async match() { return undefined; },
+        async put() {},
+    };
+    const sandbox = {
+        self: {
+            location: { origin: 'https://family.test' },
+            addEventListener: (type, listener) => { listeners[type] = listener; },
+            skipWaiting: async () => {},
+        },
+        caches: { has: async () => false, open: async () => cache, delete: async (name) => { deleted.push(name); return true; } },
+        fetch: async () => { throw new Error('install uses the cache API only'); },
+        Response, Request: class { constructor(url) { this.url = url; } }, URL, AbortController, setTimeout, clearTimeout,
+    };
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(GAME, 'sw.js'), 'utf8'), sandbox);
+    let work = null;
+    listeners.install({ waitUntil: (promise) => { work = promise; } });
+    let error = null;
+    try {
+        await work;
+    } catch (caught) {
+        error = caught;
+    }
+    return { added, deleted, error };
+}
+
+// Rumblejack's offline copy must not hinge on another game's files: the
+// shared fonts and the site icon are saved when they can be, and a missing
+// one leaves the game saved all the same.
+test('the offline copy needs only files under /games/rumblejack/; shared extras are best effort', async () => {
+    const ok = () => new Response('x', { status: 200 });
+    const all = await swInstall(ok);
+    assert.equal(all.error, null);
+    const shared = all.added.filter((url) => !url.startsWith('/games/rumblejack/'));
+    assert.deepEqual(shared.sort(), ['/favicon.png', '/games/snake/assets/fonts/barlow-condensed-900-italic.woff2', '/games/snake/assets/fonts/space-grotesk.woff2']);
+
+    const noSnake = await swInstall((url) => (url.pathname.startsWith('/games/rumblejack/') ? ok() : new Response('', { status: 404 })));
+    assert.equal(noSnake.error, null, 'the game is still saved without the shared files');
+    assert.deepEqual(noSnake.deleted, []);
+    assert.ok(noSnake.added.includes('/games/rumblejack/?offline=1'));
+    assert.ok(noSnake.added.every((url) => url.startsWith('/games/rumblejack/')));
+    assert.ok(noSnake.added.length >= 17, `${noSnake.added.length} game files saved`);
+
+    const brokenGame = await swInstall((url) => (url.pathname.endsWith('/engine.js') ? new Response('', { status: 404 }) : ok()));
+    assert.ok(brokenGame.error, 'a missing game file fails the install');
+    assert.deepEqual(brokenGame.deleted, ['rumblejack-' + CURRENT_VERSION], 'and leaves no half-made cache');
+});
 
 test('page loads fall back to the saved shell offline and on server errors only', async () => {
     const page = new Response('signed-in page', { status: 200 });
@@ -738,6 +810,24 @@ test('menu parts that depend on engine features are marked', () => {
     assert.match(game, /hasModes:/);
 });
 
+// The shell drives the engine's own camera and finish run-out, hands every
+// engine event to the audio, and tells the renderer about stage changes and
+// reduced motion (the contract between game.js and engine/renderer/audio).
+test('game.js wires the engine camera, run-out, modes, audio events and renderer hooks', () => {
+    const game = fs.readFileSync(path.join(GAME, 'js', 'game.js'), 'utf8');
+    assert.match(game, /R\.followCamera\(/, 'the engine smooths the camera');
+    assert.match(game, /R\.viewSize\(/, 'the engine sizes the view for narrow screens');
+    assert.match(game, /update\(run, \{\}\)/, 'the run-out after the finish line keeps stepping the engine');
+    assert.match(game, /run\.settled/, 'results wait for the victory pose');
+    assert.match(game, /createRun\(stage\.course, \{ mode: playMode\(\) \}\)/, 'the chosen difficulty reaches the engine');
+    assert.match(game, /audio\.sound\(type, event\)/, 'sounds hear the event extras (power, count, cause)');
+    assert.match(game, /R\.releaseCaches\?\.\(stage\.course\)/);
+    assert.match(game, /R\.releaseCaches\?\.\(null\)/);
+    assert.match(game, /R\.setReducedMotion\?\.\(/);
+    const audio = fs.readFileSync(path.join(GAME, 'js', 'audio.js'), 'utf8');
+    assert.match(audio, /\n        net\(E, time\) \{/, 'Little Devil nets have a sound');
+});
+
 // Arrow keys and d-pads never land on the corner link that leaves the game,
 // and the framed overlays keep their actions outside the scrolling body.
 test('the shell keeps exits off directional navigation and actions in view', () => {
@@ -754,4 +844,146 @@ test('the shell keeps exits off directional navigation and actions in view', () 
         assert.match(section.slice(foot), /data-action="back"/, `${id} keeps its close action in the footer`);
     }
     assert.match(index.slice(index.indexOf('<section id="screen-settings"')), /class="panel-foot">\s*<a class="btn[^"]*home-button"/, 'Back to Home sits in the settings footer');
+});
+
+// --- dynamic resolution (game.js's createResolutionGovernor) --------------------
+
+function loadGovernor() {
+    const sandbox = { Rumblejack: {} };
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(GAME, 'js', 'game.js'), 'utf8'), sandbox);
+    assert.equal(typeof sandbox.Rumblejack.createResolutionGovernor, 'function');
+    return sandbox.Rumblejack.createResolutionGovernor;
+}
+
+// Plays `seconds` of frames whose cost follows the scale (`cost(scale)` ms of
+// work), presented on a 60 Hz display (whole refreshes) with a little jitter,
+// and returns every change the governor asked for.
+function playFrames(governor, seconds, cost, { vsync = true, seed = 1, jitter = 0.08 } = {}) {
+    const changes = [];
+    let random = seed;
+    let clock = 0;
+    while (clock < seconds * 1000) {
+        random = (random * 16807) % 2147483647;
+        const work = cost(governor.scale) * (1 - jitter + (random / 2147483647) * jitter * 2);
+        const ms = vsync ? Math.ceil(work / (1000 / 60) - 1e-9) * (1000 / 60) : work;
+        clock += ms;
+        const change = governor.frame(Math.min(66, ms));
+        if (change) changes.push({ ...change, at: Math.round(clock) });
+    }
+    return changes;
+}
+
+test('steady 40-50 ms frames step the resolution down to 0.5, in one rebuild', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.5 });
+    const changes = playFrames(governor, 12, () => 45, { vsync: false });
+    assert.equal(governor.scale, 0.5);
+    assert.equal(changes.length, 1, JSON.stringify(changes));
+    assert.ok(changes[0].at <= 3400, `stepped after ${changes[0].at} ms (two slow windows)`);
+});
+
+test('frames that get faster with fewer pixels settle on the first smooth level and stay there', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.5 });
+    // About 31 ms of work at full size (30 fps on a 60 Hz screen), 20 ms at .75, 13 ms at .5.
+    const changes = playFrames(governor, 40, (scale) => 6 + 25 * scale * scale);
+    assert.deepEqual(changes.map((change) => change.scale), [0.75, 0.5]);
+    assert.equal(governor.scale, 0.5);
+    // Smooth now: no step back up while the run lasts.
+    assert.deepEqual(playFrames(governor, 30, (scale) => 6 + 25 * scale * scale), []);
+});
+
+test('touch screens never go below 0.75', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.75 });
+    const changes = playFrames(governor, 30, () => 50, { vsync: false });
+    assert.deepEqual(changes.map((change) => change.scale), [0.75]);
+    assert.equal(governor.scale, 0.75);
+    assert.equal(create({ floor: 0.75, scale: 0.5 }).scale, 0.75, 'a saved lower scale is raised to the floor');
+});
+
+test('steps that do not help are undone at the next run and judged afresh later, never locked', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.5 });
+    // A screen held at 30 Hz: every frame takes 33 ms whatever the size.
+    const first = playFrames(governor, 30, () => 33.4, { vsync: false });
+    assert.deepEqual(first.map((change) => change.scale), [0.75, 0.5]);
+    assert.ok(first[1].at - first[0].at >= 6000, 'a step that did not help waits before the next');
+    assert.equal(governor.held, true);
+    // Two misses: the next run goes back to full size (behind the act card)...
+    assert.deepEqual({ ...governor.beginRun() }, { scale: 1, from: 0.5, reason: 'revert' });
+    // ...and the scale is left alone for three runs...
+    for (let run = 0; run < 3; run++) {
+        assert.deepEqual(playFrames(governor, 20, () => 33.4, { vsync: false }), [], `run ${run + 1}`);
+        assert.equal(governor.beginRun(), null);
+    }
+    // ...then judged afresh.
+    assert.equal(governor.held, false);
+    assert.deepEqual(playFrames(governor, 6, () => 33.4, { vsync: false }).map((change) => change.scale), [0.75]);
+});
+
+test('a respawn or pause takes a step that is leaning due; steps up only between smooth runs', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.5 });
+    assert.equal(governor.pause(), null, 'nothing is due yet');
+    playFrames(governor, 1.6, () => 28, { vsync: false });
+    const step = governor.pause();
+    assert.equal(step?.scale, 0.75);
+    assert.equal(step?.reason, 'break');
+    // The rest of this run is smooth, but the scale waits for a new run...
+    assert.deepEqual(playFrames(governor, 20, () => 12), []);
+    // ...and after a run that stepped down, it is not raised.
+    assert.equal(governor.beginRun(), null);
+    // 1.0 was slow this session: three smooth runs in a row before trying it again.
+    for (let run = 0; run < 2; run++) {
+        playFrames(governor, 20, () => 12);
+        assert.equal(governor.beginRun(), null, `smooth run ${run + 1}`);
+    }
+    playFrames(governor, 20, () => 12);
+    assert.equal(governor.beginRun()?.scale, 1);
+});
+
+test('a device that starts low steps up after one smooth run', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.5, scale: 0.5 });
+    assert.equal(governor.scale, 0.5);
+    playFrames(governor, 20, () => 10);
+    assert.equal(governor.beginRun()?.scale, 0.75);
+    playFrames(governor, 20, () => 12);
+    assert.equal(governor.beginRun()?.scale, 1);
+    // A short run (quit straight away) neither raises nor resets anything.
+    playFrames(governor, 2, () => 12);
+    assert.equal(governor.beginRun(), null);
+});
+
+test('a clearly slow device steps down behind the act card, once per run', () => {
+    const create = loadGovernor();
+    const governor = create({ floor: 0.5 });
+    governor.beginRun();
+    let step = null;
+    for (let frame = 0; frame < 40 && !step; frame++) step = governor.intro(42);
+    assert.equal(step?.scale, 0.5, 'very slow (over 38 ms): two levels at once');
+    assert.equal(step?.reason, 'intro');
+    for (let frame = 0; frame < 40; frame++) assert.equal(governor.intro(42), null, 'one judgement per act card');
+    // A smooth act card changes nothing, and neither does a touch screen at its floor.
+    const smooth = create({ floor: 0.5 });
+    smooth.beginRun();
+    for (let frame = 0; frame < 100; frame++) assert.equal(smooth.intro(16.7), null);
+    const touch = create({ floor: 0.75, scale: 0.75 });
+    touch.beginRun();
+    for (let frame = 0; frame < 100; frame++) assert.equal(touch.intro(45), null);
+});
+
+// Phones: the difficulty portraits are sized from their art box (a size
+// container), so they never fall back to 230 px and cover the card's words,
+// and How to Play fits all six cards without scrolling (checked in Chromium
+// at 844x390, 390x844 turned, 1024x768, 1280x720 and 600x800).
+test('the difficulty portraits size from their art box and the how-to cards fit short screens', () => {
+    const css = fs.readFileSync(path.join(GAME, 'css', 'rumblejack.css'), 'utf8');
+    const rule = (selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    assert.match(rule('.mode-art'), /container-type:\s*size/);
+    assert.match(rule('.mode-portrait, .mode-hero'), /height:\s*min\(100cqh - 10px, 100cqw, 230px\)/);
+    assert.doesNotMatch(css, /\.mode-portrait, \.mode-hero\s*\{[^}]*height:\s*min\(100%/, 'a percentage height falls back to 230 px in a short card');
+    assert.match(rule('.howto-cards'), /grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
+    assert.match(css, /@container app \(max-height: 520px\)\s*\{[\s\S]*?\.howto-cards\s*\{[^}]*grid-auto-flow:\s*column/);
 });

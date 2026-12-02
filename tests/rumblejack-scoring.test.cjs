@@ -9,24 +9,38 @@ const { test } = require('node:test');
 
 const root = path.join(__dirname, '..');
 const scoring = require('../games/rumblejack/js/scoring.js');
+const { playCourse } = require('./rumblejack-autopilot.cjs');
 const stagesFile = JSON.parse(fs.readFileSync(path.join(root, 'games/rumblejack/stages.json'), 'utf8'));
 const { STAGES, runScore, stageIdFor } = scoring;
 
-// The scripted golden replay (tests/rumblejack-autopilot.cjs) clears each
-// course in these times; par and minimum times are derived from them.
-const SCRIPTED_MS = { 'fernfall-1': 12170, 'emberglass-1': 13680, 'cloudcap-1': 14970 };
-
-// levels.js replaces globalThis.Rumblejack, so it runs in a context of its own.
-function shippedCourses() {
+// levels.js replaces globalThis.Rumblejack, so the shipped courses and engine
+// run in a context of their own.
+function shippedGame() {
     const context = vm.createContext({});
-    vm.runInContext(fs.readFileSync(path.join(root, 'games/rumblejack/js/levels.js'), 'utf8'), context, { filename: 'levels.js' });
-    return Array.from(context.Rumblejack.courses, (course) => ({
+    for (const file of ['levels.js', 'engine.js']) {
+        vm.runInContext(fs.readFileSync(path.join(root, 'games/rumblejack/js', file), 'utf8'), context, { filename: file });
+    }
+    return context.Rumblejack;
+}
+
+const game = shippedGame();
+
+function shippedCourses() {
+    return Array.from(game.courses, (course) => ({
         id: course.id,
         stage: course.stage,
         seeds: course.seeds.length,
         gems: course.gems.length,
     }));
 }
+
+// The golden Big Devil replay (tests/rumblejack-autopilot.cjs) of each
+// course, in whole milliseconds, plus the Little Devil one.
+const GOLDEN = new Map(game.courses.map((course) => {
+    const big = playCourse(game, course, { maxSeconds: 120 });
+    const little = playCourse(game, course, { maxSeconds: 160, mode: 'little' });
+    return [stageIdFor(course), { course, big, little, ms: Math.round(big.time * 1000) }];
+}));
 
 test('scoring.js is exported for node and attached to the game namespace', () => {
     assert.equal(globalThis.Rumblejack.scoring, scoring);
@@ -45,27 +59,40 @@ test('stages.json and scoring.js hold the same stage table', () => {
 
 test('every shipped course has a permanent stage with its real seed and gem counts', () => {
     const courses = shippedCourses();
-    assert.deepEqual(courses.map((course) => stageIdFor(course)), ['fernfall-1', 'emberglass-1', 'cloudcap-1']);
+    const ids = ['fernfall-1', 'emberglass-1', 'cloudcap-1', 'fernfall-2', 'emberglass-2', 'cloudcap-2'];
+    assert.deepEqual(courses.map((course) => stageIdFor(course)), ids);
+    assert.deepEqual(Object.keys(STAGES), ids, 'one stage per course, in course order');
+    // The map's worlds list the same stages, world by world, act by act.
+    const worlds = Array.from(game.worlds, (world) => ({ id: world.id, stages: Array.from(world.stages, ({ id, act }) => [id, act]) }));
     courses.forEach((course, index) => {
-        const stage = STAGES[stageIdFor(course)];
-        assert.ok(stage, `${course.id} has no stage entry`);
-        assert.equal(stage.maxSeeds, course.seeds, `${course.id} seed count`);
-        assert.equal(stage.gems, course.gems, `${course.id} gem count`);
-        assert.equal(stage.world, index + 1, `${course.id} world`);
-        assert.equal(stage.act, 1, `${course.id} act`);
+        const id = stageIdFor(course);
+        const stage = STAGES[id];
+        assert.ok(stage, `${id} has no stage entry`);
+        assert.equal(stage.maxSeeds, course.seeds, `${id} seed count`);
+        assert.equal(stage.gems, course.gems, `${id} gem count`);
+        assert.equal(stage.world, index % 3 + 1, `${id} world`);
+        assert.equal(stage.act, Math.floor(index / 3) + 1, `${id} act`);
+        assert.deepEqual(worlds[stage.world - 1].stages[stage.act - 1], [id, stage.act], `${id} on the map`);
         assert.ok(stage.gems > 0 && stage.maxSeeds > 0 && stage.minMs < stage.parMs);
     });
-    assert.deepEqual(courses.map(({ seeds }) => seeds), [114, 146, 184]);
+    assert.deepEqual(courses.map(({ gems }) => gems), [3, 3, 3, 3, 3, 3]);
+    assert.ok(courses.every(({ seeds }) => seeds >= 450), 'every course is full of seeds');
 });
 
-test('par and minimum times follow the scripted golden replay', () => {
-    for (const [stageId, scripted] of Object.entries(SCRIPTED_MS)) {
+test('par is 1.3x the golden replay and the minimum time is 90% of a flat-out run to the line', () => {
+    assert.deepEqual([...GOLDEN.keys()], Object.keys(STAGES));
+    for (const [stageId, { course, big, little, ms }] of GOLDEN) {
         const stage = STAGES[stageId];
-        assert.equal(stage.parMs, Math.round(Math.round(1.15 * scripted) / 500) * 500, `${stageId} par`);
-        assert.equal(stage.minMs, Math.floor(Math.round(0.55 * scripted) / 500) * 500, `${stageId} minimum`);
-        assert.ok(scripted > stage.minMs, `${stageId}: the scripted clear must not be flagged as too fast`);
+        assert.ok(big.finished && big.respawns === 0, `${stageId}: the golden replay must finish cleanly`);
+        assert.ok(little.finished && little.respawns === 0, `${stageId}: the Little Devil replay must finish cleanly`);
+        assert.equal(stage.parMs, Math.round(1.3 * ms / 500) * 500, `${stageId} par (golden clear ${ms} ms)`);
+        // Nobody covers start to finish faster than at MAX_SPEED all the way.
+        const start = game.createRun(course).player.x;
+        const flatOut = (course.finish - start) / game.MAX_SPEED * 1000;
+        assert.equal(stage.minMs, Math.floor(Math.floor(0.9 * flatOut) / 100) * 100, `${stageId} minimum`);
+        assert.ok(ms > stage.minMs && ms < stage.parMs, `${stageId}: the golden clear (${ms} ms) is neither flagged nor over par`);
+        assert.ok(little.time * 1000 > stage.minMs, `${stageId}: a Little Devil clear is never flagged as too fast`);
     }
-    assert.deepEqual(Object.keys(SCRIPTED_MS), Object.keys(STAGES));
 });
 
 test('stageIdFor prefers an explicit stage and falls back to the first act', () => {
@@ -84,23 +111,29 @@ test('run score edge cases', () => {
     assert.equal(runScore('fernfall-1', 0, 0, 1), 1050);
     // Everything collected at par is the 2000 cap.
     assert.equal(runScore('fernfall-1', maxSeeds, gems, parMs), 2000);
-    assert.equal(runScore('cloudcap-1', 184, 3, 9000), 2000);
+    const cloudcap = STAGES['cloudcap-1'];
+    assert.equal(runScore('cloudcap-1', cloudcap.maxSeeds, cloudcap.gems, cloudcap.parMs - 1000), 2000);
     // A slow clear with everything collected keeps the seed and gem points.
     assert.equal(runScore('fernfall-1', maxSeeds, gems, 2 * parMs), 1550);
     assert.equal(runScore('fernfall-1', maxSeeds, gems, Number.MAX_SAFE_INTEGER), 1550);
-    // Halfway on every part: 600 + 250 + 150 + 225.
-    assert.equal(runScore('fernfall-1', 57, 1, 1.5 * parMs), 1225);
+    // Halfway on every part (gems are counted in thirds): 600 + 250 + 150 + 225.
+    assert.equal(maxSeeds % 2, 0);
+    assert.equal(runScore('fernfall-1', maxSeeds / 2, 1, 1.5 * parMs), 1225);
     // Over-cap counts are clamped, never worth more than a full collection.
     assert.equal(runScore('fernfall-1', 9999, 99, parMs), 2000);
     assert.equal(runScore('fernfall-1', 9999, 99, 2 * parMs), 1550);
-    assert.equal(runScore('emberglass-1', 147, 4, 31000), runScore('emberglass-1', 146, 3, 31000));
+    const ember = STAGES['emberglass-1'];
+    assert.equal(runScore('emberglass-1', ember.maxSeeds + 1, ember.gems + 1, 1.8 * ember.parMs),
+        runScore('emberglass-1', ember.maxSeeds, ember.gems, 1.8 * ember.parMs));
     assert.equal(runScore('fernfall-1', -5, -1, 2 * parMs), 600);
     // Rounding matches Math.round on each part.
-    assert.equal(runScore('fernfall-1', 1, 0, 2 * parMs), 604);
+    assert.equal(runScore('fernfall-1', 1, 0, 2 * parMs), 600 + Math.round(500 / maxSeeds));
     assert.equal(runScore('fernfall-1', 0, 0, 2 * parMs - 1), 600);
-    assert.equal(runScore('fernfall-1', 0, 0, 2 * parMs - 16), 601);
+    const half = Math.ceil(parMs / 900);
+    assert.equal(runScore('fernfall-1', 0, 0, 2 * parMs - half), 601, 'just over half a time point rounds up');
+    assert.equal(runScore('fernfall-1', 0, 0, 2 * parMs - half + 1), 600, 'just under half a time point rounds down');
     // Unknown stages and unusable times.
-    assert.equal(runScore('fernfall-9', 114, 3, 1000), 0);
+    assert.equal(runScore('fernfall-9', maxSeeds, 3, 1000), 0);
     assert.equal(runScore('__proto__', 1, 1, 1000), 0);
     assert.equal(runScore('fernfall-1', 0, 0, NaN), 600);
     assert.equal(runScore('fernfall-1', NaN, NaN, 2 * parMs), 600);
@@ -120,7 +153,15 @@ test('every run score is a whole number from 600 to 2000', () => {
 });
 
 function parityCases() {
+    // Each stage's boundaries: full, one short, one over, half, the minimum.
+    const edges = Object.entries(STAGES).flatMap(([stageId, { maxSeeds, gems, parMs, minMs }]) => [
+        [stageId, maxSeeds, gems, parMs], [stageId, maxSeeds - 1, gems - 1, parMs - 1], [stageId, maxSeeds + 1, gems + 1, parMs + 1],
+        [stageId, Math.floor(maxSeeds / 2), 1, Math.round(1.5 * parMs)], [stageId, Math.ceil(maxSeeds / 2), 2, 2 * parMs - 1],
+        [stageId, 1, 0, 2 * parMs], [stageId, 0, 0, 2 * parMs - Math.ceil(parMs / 900)], [stageId, maxSeeds, gems, minMs - 1],
+        [stageId, 2, 3, minMs],
+    ]);
     const cases = [
+        ...edges,
         ['fernfall-1', 0, 0, 0], ['fernfall-1', 114, 3, 14000], ['fernfall-1', 57, 1, 21000],
         ['fernfall-1', 1, 0, 28000], ['fernfall-1', 113, 2, 13999], ['fernfall-1', 52, 2, 12170],
         ['fernfall-1', 9999, 99, 1], ['fernfall-1', -3, -1, 27999], ['fernfall-1', 115, 4, 27984],

@@ -80,6 +80,12 @@ function ledgeRunsOut(R, run, p) {
     return run.course.ledges.some((ledge) => ledge !== p.floor && ledge.x > edge && ledge.x - edge < 260 && Math.abs(ledge.y - p.y) < 90);
 }
 
+// The clock enemies move on (run.enemyTime: slower in Little Devil mode)
+// and how fast it runs against run.time.
+function enemyClock(run) {
+    return { now: run.enemyTime ?? run.time, rate: run.tune?.enemies ?? 1 };
+}
+
 // How soon (seconds) a running hero would bump into an enemy on the ground,
 // predicting where walking Bluster-bots and hoppers will be by then.
 function threat(R, run, p) {
@@ -93,10 +99,11 @@ function threat(R, run, p) {
         near.push(index);
     }
     if (!near.length) return Infinity;
+    const clock = enemyClock(run);
     for (let ahead = 0; ahead <= THREAT_TIME; ahead += 1 / 120) {
         const x = p.x + p.vx * ahead;
         for (const index of near) {
-            const enemy = R.puffPosition(course, index, run.time + ahead);
+            const enemy = R.puffPosition(course, index, clock.now + ahead * clock.rate);
             if (Math.abs(enemy.x - x) <= 40 && p.y >= enemy.y - 38 && p.y <= enemy.y + 54) return ahead;
         }
     }
@@ -160,7 +167,9 @@ const autopilot = makeAutopilot();
 //   foes     also jumps at enemies when they are this close (0: never)
 //   tap      taps jump instead of holding it (low hops)
 //   stutter  lets go of → for 30% of every `stutter` steps
-function kidPilot({ reach = 64, delay = 0, foes = 0, tap = false, stutter = 0 } = {}) {
+//   pits     false: never jumps a pit or off a ledge's end, only up walls
+//            (Little Devil's safety nets must catch every fall)
+function kidPilot({ reach = 64, delay = 0, foes = 0, tap = false, stutter = 0, pits = true } = {}) {
     const memory = new WeakMap();
     return (run, R = globalThis.Rumblejack) => {
         const m = memory.get(run) ?? { jump: false, whirl: false, pending: -1, step: 0, floor: null };
@@ -175,15 +184,15 @@ function kidPilot({ reach = 64, delay = 0, foes = 0, tap = false, stutter = 0 } 
                 const x = p.x + distance;
                 const ground = R.groundAt(run.course, x);
                 const onLedge = p.floor !== 'trail' && x >= p.floor.x && x <= p.floor.x + (p.floor.width ?? 0);
-                if ((ground === null && !onLedge) || (p.floor === 'trail' && ground !== null && p.y - ground > WALL)) trigger = true;
+                if ((pits && ground === null && !onLedge) || (p.floor === 'trail' && ground !== null && p.y - ground > WALL)) trigger = true;
             }
-            if (p.floor !== 'trail' && Number.isFinite(p.floor.width) && p.floor.x + p.floor.width - p.x <= reach) trigger = true;
+            if (pits && p.floor !== 'trail' && Number.isFinite(p.floor.width) && p.floor.x + p.floor.width - p.x <= reach) trigger = true;
         }
         let want = false;
         if (foes && grounded) {
             for (let index = 0; index < run.course.puffs.length; index++) {
                 if (run.popped.has(index)) continue;
-                const enemy = R.puffPosition(run.course, index, run.time);
+                const enemy = R.puffPosition(run.course, index, enemyClock(run).now);
                 if (enemy.x - p.x > 0 && enemy.x - p.x < foes && Math.abs(enemy.y - p.y) < 60) want = true;
             }
         }
@@ -229,7 +238,7 @@ function reactionPilot({ viewWidth = 960, delay = 0.5 } = {}) {
         }
         for (let index = 0; index < course.puffs.length; index++) {
             if (run.popped.has(index)) continue;
-            const enemy = R.puffPosition(course, index, run.time);
+            const enemy = R.puffPosition(course, index, enemyClock(run).now);
             if (enemy.x > p.x && enemy.x <= right) sights.push({ key: `foe${index}`, distance: enemy.x - p.x, act: Math.abs(enemy.y - p.y) < 60, foe: true });
         }
         if (run.events.some((event) => event.type === 'respawn')) m.seen.clear();
@@ -251,9 +260,10 @@ function reactionPilot({ viewWidth = 960, delay = 0.5 } = {}) {
 }
 
 // Plays one course with fixed engine steps (each R.update is R.STEP seconds)
-// until it finishes or the step budget for maxSeconds runs out.
-function playCourse(R, course, { maxSeconds = 120, autopilot: pilot = autopilot, onEvent = null, onStep = null } = {}) {
-    const run = R.createRun(course);
+// until it finishes or the step budget for maxSeconds runs out. `mode` is the
+// play mode ('big' or 'little').
+function playCourse(R, course, { maxSeconds = 120, autopilot: pilot = autopilot, onEvent = null, onStep = null, mode = 'big' } = {}) {
+    const run = R.createRun(course, { mode });
     const budget = Math.ceil(maxSeconds / R.STEP);
     const counts = {};
     let respawns = 0;
@@ -280,11 +290,13 @@ function playCourse(R, course, { maxSeconds = 120, autopilot: pilot = autopilot,
         seeds: run.seeds.size,
         held: run.seedCount,
         gems: R.bitCount(run.gemMask),
+        mode: run.mode,
         loops: counts.loop ?? 0,
         ramps: counts.ramp ?? 0,
         jumps: counts.jump ?? 0,
         pops: counts.pop ?? 0,
         hits: counts.hurt ?? 0,
+        nets: counts.net ?? 0,
         topSpeed: Math.round(topSpeed),
         steps,
     };

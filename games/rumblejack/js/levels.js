@@ -16,7 +16,8 @@
 //             anchor ± range), 'hopper' (Bluster-bot bouncing on a spring);
 //             Rumblejack.puffPosition(course, i, t) gives { x, y, kind, face, lift }
 //   springs   { x, y, power }, pads (wind gusts) [x], checkpoints { x, y },
-//             seeds { x, y } sorted by x, gems { x, y }, hints [from, to, text],
+//             seeds { x, y } sorted by x, gems { x, y }, hints [from, to,
+//             text, littleText?] (littleText: Little Devil's wording, if any),
 //             finish, finishY, length, height (world height), deathY
 globalThis.Rumblejack = (() => {
     const VIEW = 450;
@@ -227,8 +228,10 @@ globalThis.Rumblejack = (() => {
             return this;
         }
 
-        hint(from, to, text) {
-            this.data.hints.push([Math.round(from), Math.round(to), text]);
+        // A hint shown while the hero is between from and to; `little` is the
+        // Little Devil wording where it differs (nets catch every fall).
+        hint(from, to, text, little) {
+            this.data.hints.push(little ? [Math.round(from), Math.round(to), text, little] : [Math.round(from), Math.round(to), text]);
             return this;
         }
 
@@ -501,16 +504,20 @@ globalThis.Rumblejack = (() => {
         t.hint(0, 1450, 'Hold → to run. Rumblejack loves to go FAST!');
         t.flat(1350);
         t.hills(1100, 46, 2);
-        t.hint(1500, 2950, 'Press Jump to leap over the gap!');
+        // The jump hint stays up until the hero is over the gap.
+        const gapEnd = t.x + 520 + 220;
+        t.hint(1500, gapEnd, 'Press Jump to leap over the gap!');
         t.pit(220, { lead: 520 });
-        t.hint(3150, 4750, 'Jump into bramble puffs: your spin ball pops them!');
+        t.hint(gapEnd + 10, 4750, 'Jump into bramble puffs: your spin ball pops them!');
         t.flat(400);
         t.foe('puff', 0, { lead: 700 });
         t.checkpoint(t.x - 300);
         t.skyline(900, 118);
         t.foe('puff', 70, { lead: 480, after: 420 });
         t.hills(800, 50, 1);
-        t.hint(t.x - 1000, t.x + 500, 'Hit the wind gust at full speed and race round the loop!');
+        // (Ends just short of the loop's back rim, so it never comes back
+        // mid-loop.)
+        t.hint(t.x - 1000, t.x + 350, 'Hit the wind gust at full speed and race round the loop!');
         t.loop(115);
         t.hint(t.x - 1200, t.x + 400, 'Bounce on the spring to find the high fern path!');
         const route = t.springRoute(190, [900, 520, 480]);
@@ -544,7 +551,7 @@ globalThis.Rumblejack = (() => {
         const finish = t.x;
         t.flat(1100, false);
         return t.build({
-            id: 'fernfall', title: 'Fernfall Run', teaser: 'Loops, launch ramps and a huge downhill',
+            id: 'fernfall', stage: 'fernfall-1', theme: 'fernfall', title: 'Fernfall Run', teaser: 'Loops, launch ramps and a huge downhill',
             height: 760, finish,
         });
     }
@@ -554,7 +561,7 @@ globalThis.Rumblejack = (() => {
     // and a climb back out.
     function emberglass() {
         const t = new Track(330);
-        t.hint(0, 1500, 'Lava below! Leap every glowing gap.');
+        t.hint(0, 1500, 'Deep cave gaps ahead! Leap over every one.', 'Cave gaps ahead! Jump them, or bounce out of the net.');
         t.flat(1000);
         t.hills(900, 40, 2);
         t.pit(240);
@@ -567,7 +574,10 @@ globalThis.Rumblejack = (() => {
         t.flat(300);
         t.drops(2, 90);
         t.foe('bot', 100, { lead: 420 });
-        t.foe('hopper', 0);
+        t.foe('hopper', 0, { after: 760 });
+        // A checkpoint right before the gem pit: dropping in for the crystal
+        // and missing the jump out costs a second, not the whole cave.
+        t.checkpoint(t.x - 460);
         t.hint(t.x - 700, t.x + 900, 'A crystal hides down in that pit...');
         t.pitGem(440);
         t.loop(110);
@@ -598,7 +608,7 @@ globalThis.Rumblejack = (() => {
         const finish = t.x;
         t.flat(1100, false);
         return t.build({
-            id: 'emberglass', title: 'Emberglass Cavern', teaser: 'Glowing crystals and secret high paths',
+            id: 'emberglass', stage: 'emberglass-1', theme: 'emberglass', title: 'Emberglass Cavern', teaser: 'Glowing crystals and secret high paths',
             height: 760, finish,
         });
     }
@@ -614,6 +624,8 @@ globalThis.Rumblejack = (() => {
         t.steps(2, 60);
         t.foe('bot', 110);
         t.springRoute(200, [700, 520, 600]);
+        // Checkpoints sit within a few seconds of every pit.
+        t.checkpoint(t.x - 500);
         t.pit(300);
         t.rampJump(180, 80, 480, { land: 1800 });
         t.checkpoint(t.x - 1150);
@@ -625,6 +637,7 @@ globalThis.Rumblejack = (() => {
         t.skyline(800, 120);
         t.hint(t.x - 300, t.x + 1100, 'A cloud lift! Hop on for a secret gem.');
         t.lift(250);
+        t.checkpoint(t.x - 600);
         t.foe('puff', 60, { lead: 420 });
         t.islands(2, { gapW: 280, tread: 660 });
         t.foe('bot', 110);
@@ -639,6 +652,7 @@ globalThis.Rumblejack = (() => {
         t.checkpoint(t.x - 500);
         t.springRoute(200, [620, 560, 600], { gem: false });
         t.stones(2);
+        t.checkpoint(t.x + 100);
         t.steps(2, 60);
         t.foe('hopper', 0);
         t.rampJump(160, 60, 400, { land: 1200 });
@@ -646,17 +660,195 @@ globalThis.Rumblejack = (() => {
         const finish = t.x;
         t.flat(1100, false);
         return t.build({
-            id: 'cloudcap', title: 'Cloudcap Cliffs', teaser: 'Sky islands and the fastest finish',
+            id: 'cloudcap', stage: 'cloudcap-1', theme: 'cloudcap', title: 'Cloudcap Cliffs', teaser: 'Sky islands and the fastest finish',
             height: 760, finish,
         });
     }
 
-    const courses = [fernfall(), emberglass(), cloudcap()];
+    // ------------------------------------------------------- Act 2 courses
+    //
+    // Each world's second act shares its world's look (id and theme) and
+    // remixes the sections: fewer hints, longer combos, new set pieces.
+
+    // Fernfall Treetops: an early loop, stepping stones, a high fern path,
+    // a ramp leap, a lift to a hidden ledge and a sky launch to the finish.
+    function fernfall2() {
+        const t = new Track(420);
+        t.hint(0, 1300, 'Act 2! The forest is faster now. Hold → and go!');
+        t.flat(1200);
+        t.hills(1000, 46, 2);
+        t.pit(240, { lead: 480 });
+        t.foe('puff', 0, { lead: 600 });
+        t.checkpoint(t.x - 300);
+        t.hint(t.x - 900, t.x + 350, 'Two loops in this act! Hit the gust and hold →!');
+        t.loop(115);
+        t.hint(t.x - 100, t.x + 1300, 'Stepping stones! Jump from the end of each one.');
+        t.stones(2);
+        t.skyline(800, 120);
+        t.foe('bot', 110);
+        t.springRoute(200, [620, 520, 600]);
+        t.checkpoint(t.x - 400);
+        t.steps(2, 60);
+        t.foe('hopper', 0, { lead: 560 });
+        t.rampJump(180, 80, 420, { land: 1700 });
+        t.checkpoint(t.x - 1150);
+        t.downhill(1600, 240, 1);
+        t.foe('bot', 120);
+        t.hint(t.x - 300, t.x + 1100, 'A leafy lift! Ride it up to a secret ledge.');
+        t.lift(230);
+        t.foe('puff', 70, { lead: 420 });
+        t.loop(120);
+        t.checkpoint(t.x - 600);
+        t.flat(500);
+        t.islands(2, { gapW: 260, tread: 640 });
+        t.foe('hopper', 0);
+        t.hint(t.x, t.x + 1500, 'Sky launch! Keep holding → off the big ramp!');
+        const sky = t.skyLaunch(220, 90);
+        t.gem(sky + 700, t.y + 40 - 90 - 294 - 24);
+        t.checkpoint(t.x - 1300);
+        t.foe('bot', 100);
+        t.foe('puff', 60);
+        t.hills(900, 50, 2);
+        t.steps(2, 60);
+        t.checkpoint(t.x - 500);
+        t.foe('hopper', 0);
+        t.springRoute(170, [560, 520], { gem: false });
+        t.checkpoint(t.x - 500);
+        t.pit(280);
+        t.rampJump(160, 60, 380, { land: 1200 });
+        t.flat(500);
+        const finish = t.x;
+        t.flat(1100, false);
+        return t.build({
+            id: 'fernfall', stage: 'fernfall-2', theme: 'fernfall', title: 'Fernfall Treetops',
+            teaser: 'Two loops, a secret lift and a sky launch', height: 760, finish,
+        });
+    }
+
+    // Glowstone Deeps: cliffs down into the deep caves, long stepping stones,
+    // a crystal pit, a lift and two loops, then a ramp leap back up.
+    function emberglass2() {
+        const t = new Track(300);
+        t.hint(0, 1300, 'Act 2! Down into the glowing deeps!');
+        t.flat(1100);
+        t.drops(2, 80);
+        t.foe('puff', 50);
+        t.pit(260);
+        t.checkpoint(t.x - 300);
+        t.loop(110);
+        t.hint(t.x - 100, t.x + 1300, 'Three crystal stones this time!');
+        t.stones(3, { stone: 640 });
+        t.checkpoint(t.x - 200);
+        t.skyline(800, 120);
+        t.foe('bot', 110);
+        t.springRoute(160, [700, 560, 520]);
+        t.flat(300);
+        t.drops(1, 100);
+        t.foe('hopper', 0, { after: 760 });
+        t.checkpoint(t.x - 460);
+        t.pitGem(440);
+        t.loop(115);
+        t.checkpoint(t.x - 900);
+        t.foe('bot', 120);
+        t.rampJump(170, 70, 420, { land: 1700 });
+        t.checkpoint(t.x - 1150);
+        t.steps(2, 60);
+        t.foe('puff', 80);
+        t.hint(t.x - 300, t.x + 1100, 'Glowstone lift! Ride it up for a crystal.');
+        t.lift(230);
+        t.checkpoint(t.x - 600);
+        t.foe('bot', 90, { lead: 400 });
+        t.islands(2, { gapW: 240, tread: 640 });
+        t.foe('hopper', 0);
+        t.checkpoint(t.x - 300);
+        t.hint(t.x + 600, t.x + 2100, 'Down the hill and off the big ramp!');
+        t.flat(600);
+        t.downhill(1500, 160, 1);
+        t.skyLaunch(220, 90, { depth: 100 });
+        t.checkpoint(t.x - 1300);
+        t.foe('bot', 100);
+        t.hills(900, 40, 2);
+        t.rampJump(160, 60, 400, { land: 1200 });
+        t.flat(400);
+        const finish = t.x;
+        t.flat(1100, false);
+        return t.build({
+            id: 'emberglass', stage: 'emberglass-2', theme: 'emberglass', title: 'Glowstone Deeps',
+            teaser: 'Cliff drops, crystal stones and two loops', height: 760, finish,
+        });
+    }
+
+    // Windmill Heights: island hops and spring paths up the cliffs, a loop,
+    // a lift, a giant sky launch into a second loop and a final leap.
+    function cloudcap2() {
+        const t = new Track(600);
+        t.hint(0, 1300, 'Act 2! Hop the clouds up to the windmills!');
+        t.flat(1100);
+        t.islands(2, { gapW: 260 });
+        t.checkpoint(t.x - 300);
+        t.steps(2, 60);
+        t.foe('hopper', 0);
+        t.loop(115);
+        t.checkpoint(t.x - 700);
+        t.springRoute(200, [600, 520, 620]);
+        t.checkpoint(t.x - 600);
+        t.foe('bot', 110);
+        // (Room after the bot to land a jump over it before the pit.)
+        t.pit(300, { lead: 1000 });
+        t.rampJump(170, 75, 440, { land: 1700 });
+        t.checkpoint(t.x - 1150);
+        t.foe('puff', 70);
+        t.hint(t.x - 300, t.x + 1100, 'Cloud lift! Hop on and ride it up.');
+        t.lift(230);
+        t.foe('bot', 100, { lead: 420 });
+        t.checkpoint(t.x - 300);
+        t.hills(1000, 50, 2);
+        t.foe('puff', 0);
+        t.flat(800);
+        t.downhill(1500, 100, 1);
+        const sky = t.skyLaunch(220, 90, { depth: 110 });
+        t.gem(sky + 700, t.y + 40 - 90 - 294 - 24);
+        t.loop(120);
+        t.checkpoint(t.x - 1000);
+        t.islands(2, { gapW: 280, tread: 660 });
+        t.foe('bot', 120);
+        t.stones(2);
+        t.checkpoint(t.x + 100);
+        t.steps(2, 60);
+        t.foe('puff', 60);
+        t.springRoute(180, [560, 520, 600], { gem: false });
+        t.checkpoint(t.x - 500);
+        t.foe('hopper', 0);
+        t.pit(300, { lead: 1000 });
+        t.rampJump(160, 60, 400, { land: 1200 });
+        t.flat(400);
+        const finish = t.x;
+        t.flat(1100, false);
+        return t.build({
+            id: 'cloudcap', stage: 'cloudcap-2', theme: 'cloudcap', title: 'Windmill Heights',
+            teaser: 'Island hops, a sky launch and two loops', height: 760, finish,
+        });
+    }
+
+    // Act 1s first (the title screen and the menus' tunes use them), then
+    // the Act 2s.
+    const courses = [fernfall(), emberglass(), cloudcap(), fernfall2(), emberglass2(), cloudcap2()];
+
+    // The adventure's worlds and their stages, in order, for the map
+    // (game.js). Stage ids are permanent: saves and scores refer to them.
+    const act = (course, number) => ({ id: course.stage, act: number, course });
+    const worlds = [
+        { id: 'fernfall', stages: [act(courses[0], 1), act(courses[3], 2)] },
+        { id: 'emberglass', stages: [act(courses[1], 1), act(courses[4], 2)] },
+        { id: 'cloudcap', stages: [act(courses[2], 1), act(courses[5], 2)] },
+        { id: 'kelp', soon: true, stages: [] },
+        { id: 'storm', soon: true, stages: [] },
+    ];
 
     // The air physics the seed arcs were traced with (tests check these
     // match the engine's).
     const flightPhysics = { GRAVITY, RUN_SPEED, AIR_ACCEL, JUMP_SPEED: JUMP, CEILING, BODY };
-    const api = { courses, groundAt, surfaceAt, rampAt, makeCourse, Track, flightPhysics };
+    const api = { courses, worlds, groundAt, surfaceAt, rampAt, makeCourse, Track, flightPhysics };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     return api;
 })();
