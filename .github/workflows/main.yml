@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           git ls-files -z '*.php' | xargs -0 -r -n1 php -l >/dev/null
           git ls-files -z '*.js' '*.cjs' | xargs -0 -r -n1 node --check
-          node --test tracking/tests/wake-ui.test.cjs tests/rumblejack.test.cjs tests/rumblejack-offline.test.cjs tests/rumblejack-scoring.test.cjs
+          node --test tracking/tests/wake-ui.test.cjs tests/rumblejack.test.cjs tests/rumblejack-offline.test.cjs tests/rumblejack-scoring.test.cjs tests/rumblejack-input.test.cjs
           composer install --no-dev --no-interaction --prefer-dist --no-scripts --optimize-autoloader
       - name: Check authenticated chat, reminders and tracking
         shell: bash
