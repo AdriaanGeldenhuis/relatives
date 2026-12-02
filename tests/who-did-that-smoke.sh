@@ -64,6 +64,9 @@ round_data() {
 }
 
 sql < tests/reliability-fixture.sql
+for migration in 001_tracking_tables 002_place_state 003_tracking_reliability; do
+    sql < "tracking/migrations/$migration.sql"
+done
 sql < migrations/app-reliability-v1.sql
 sql < migrations/who-did-that-v1.sql
 sql < migrations/who-did-that-v1.sql
@@ -112,6 +115,7 @@ key=$(field owner submission_key)
 question='Who packed the <b>sandwich</b>?'
 story='The picnic reveal: A <b>very</b> long lunch. 🧺'
 round_data "$owner_csrf" "$key" "$question" 2 "$story"
+first_publish_fields=("${publish_fields[@]}")
 expect 403 owner "$editor" --data-urlencode "question=$question"
 expect 422 owner "$editor" "${publish_fields[@]}" --data-urlencode 'choices[1]=Straße' --data-urlencode 'choices[2]=　STRASSE　'
 contains owner 'Enter three different names'
@@ -128,6 +132,7 @@ public_id=${round_path##*=}
 [[ $round_path == "${rounds}?round=$public_id" && $public_id =~ ^[a-f0-9]{32}$ ]]
 expect 303 owner "$editor" "${publish_fields[@]}" --data-urlencode 'question=Changed retry text?'
 [[ $(location owner) == "$round_path" && $(sql -Nse 'SELECT COUNT(*) FROM who_did_that_rounds') == 1 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE type='who_did_that'") == 0 ]]
 expect 200 owner "$round_path"
 contains owner '0 relatives have guessed.'
 contains owner 'Share round'
@@ -222,17 +227,92 @@ contains outsider 'This round is unavailable.'
 expect 404 outsider "${rounds}?round=00000000000000000000000000000000"
 contains outsider 'This round is unavailable.'
 
-# After playing, a member publishes. Two authenticated sessions race on the same new round.
+# An old submission key still returns its original round after relatives join.
+expect 303 owner "$editor" "${first_publish_fields[@]}"
+[[ $(location owner) == "$round_path" ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE type='who_did_that'") == 0 ]]
+
+# Add family members who disabled notifications or whose accounts are inactive, plus synthetic devices.
+sql <<'SQL'
+INSERT INTO users (family_id, role, full_name, email, password_hash, status)
+    SELECT family_id, 'member', 'Muted Member', 'muted@example.invalid', password_hash, 'active'
+    FROM users WHERE email='owner@example.invalid';
+INSERT INTO users (family_id, role, full_name, email, password_hash, status)
+    SELECT family_id, 'member', 'Inactive Member', 'inactive@example.invalid', password_hash, 'disabled'
+    FROM users WHERE email='owner@example.invalid';
+INSERT INTO fcm_tokens (user_id, token)
+    SELECT id, CONCAT('who-did-that-fixture-', id) FROM users;
+SQL
+sign_in muted muted "$rounds"
+expect 200 muted "$editor"
+muted_csrf=$(field muted csrf_token)
+expect 200 muted /notifications/api/preferences.php -H "X-CSRF-Token: $muted_csrf" \
+    --data 'action=update&category=system' --data-urlencode 'settings={"enabled":false}'
+contains muted '"success":true'
+expect 200 admin /notifications/api/preferences.php -H "X-CSRF-Token: $admin_csrf" \
+    --data 'action=update&category=system' --data-urlencode 'settings={"push_enabled":false}'
+contains admin '"success":true'
+
+# Two independent sign-ins submit the same new round. The family gets one notification per recipient.
 expect 200 player "$editor"
 round_data "$player_csrf" "$(field player submission_key)" 'Who beat everyone at bowls?' 1 'The team was surprised.'
-expect 303 player "$editor" "${publish_fields[@]}"
+
+# A failed notification write rolls back the round so the same draft can be retried.
+sql -e "CREATE TRIGGER fixture_fail_notification BEFORE INSERT ON notifications FOR EACH ROW
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Fixture notification write failure'"
+expect 503 player "$editor" "${publish_fields[@]}"
+contains player 'Your answers are still here.'
+contains player 'Who beat everyone at bowls?'
+[[ $(sql -Nse 'SELECT COUNT(*) FROM who_did_that_rounds') == 1 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE type='who_did_that'") == 0 ]]
+sql -e 'DROP TRIGGER fixture_fail_notification'
+
+sign_in player_retry player "$editor"
+expect 200 player_retry "$editor"
+retry_csrf=$(field player_retry csrf_token)
+expect 303 player "$editor" "${publish_fields[@]}" &
+publish_request=$!
+expect 303 player_retry "$editor" "${publish_fields[@]}" --data-urlencode "csrf_token=$retry_csrf" &
+retry_request=$!
+wait "$publish_request"
+wait "$retry_request"
 second_path=$(location player)
 second_id=${second_path##*=}
+[[ $second_id =~ ^[a-f0-9]{32}$ && $(location player_retry) == "$second_path" ]]
+[[ $(sql -Nse 'SELECT COUNT(*) FROM who_did_that_rounds') == 2 ]]
+recipients=$(sql -Nse "SELECT u.email FROM notifications n JOIN users u ON u.id=n.user_id
+    WHERE n.type='who_did_that' AND n.category='system' AND n.action_url='$second_path'
+      AND n.title='Who Did That?' AND n.message='A new family round is ready to play.'
+      AND n.from_user_id IS NULL AND n.is_read=0 ORDER BY u.email")
+[[ $recipients == $'admin@example.invalid\nowner@example.invalid' ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE type='who_did_that'") == 2 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
+        JOIN fcm_tokens f ON f.id=d.device_id AND f.user_id=d.user_id JOIN users u ON u.id=n.user_id
+        WHERE n.type='who_did_that' AND n.action_url='$second_path' AND u.email='owner@example.invalid'
+          AND d.channel='fcm' AND d.receipt REGEXP '^[a-f0-9]{32}$'") == 1 ]]
+# A provider is not configured in the fixture. The outbox still enforces the push preference.
+php "$smoke_root/cron/push-deliveries.php"
+[[ $(sql -Nse "SELECT COUNT(*) FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
+        JOIN users u ON u.id=n.user_id WHERE n.type='who_did_that' AND u.email='admin@example.invalid'
+          AND (d.state<>'skipped' OR COALESCE(d.reason, '')<>'disabled')") == 0 ]]
+php -r 'require $argv[1];
+    $alert = PushOutbox::alert("who_did_that", "Private name", ["test" => true], "Private question", "Private answer");
+    exit($alert === ["title" => "Who Did That?", "body" => "A new family round is ready to play."] ? 0 : 1);' \
+    "$smoke_root/core/PushOutbox.php"
+expect 200 owner '/notifications/?filter=who_did_that'
+contains owner 'A new family round is ready to play.'
+contains owner 'Play round'
+contains owner "href=\"$second_path\""
+excludes owner 'Who beat everyone at bowls?'
+excludes owner 'The team was surprised.'
+
 expect 200 player "$rounds"
 contains player 'You created'
 [[ $(sed -n '/class="wdt-round-link"/p' "$smoke_root/player.html" | head -1) == *"$second_id"* ]]
 expect 200 owner "$round_path"
 contains owner '2 relatives have guessed.'
+
+# Two authenticated sessions race to answer the new round.
 sign_in owner_second owner "$second_path"
 expect 200 owner_second "$second_path"
 second_csrf=$(field owner_second csrf_token)
@@ -249,6 +329,14 @@ expect 303 owner "$second_path" --data "csrf_token=$owner_csrf&action=guess&opti
 expect 200 owner "$second_path"
 contains owner 'The team was surprised.'
 [[ $(sql -Nse "SELECT chosen_option FROM who_did_that_guesses g JOIN who_did_that_rounds r ON r.id=g.round_id WHERE r.public_id='$second_id'") == "$saved" ]]
+[[ $(sql -Nse "SELECT n.is_read FROM notifications n JOIN users u ON u.id=n.user_id
+    WHERE n.type='who_did_that' AND n.action_url='$second_path' AND u.email='owner@example.invalid'") == 1 ]]
+sql -e "UPDATE push_deliveries d JOIN notifications n ON n.id=d.notification_id
+    SET d.next_at=NOW() WHERE n.type='who_did_that' AND n.action_url='$second_path' AND d.state='pending'"
+php "$smoke_root/cron/push-deliveries.php"
+[[ $(sql -Nse "SELECT d.reason FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
+    JOIN users u ON u.id=n.user_id WHERE n.type='who_did_that' AND n.action_url='$second_path'
+      AND u.email='owner@example.invalid'") == already_read ]]
 report=$(php "$smoke_root/maintenance/who-did-that-report.php")
 [[ $report == *'Families with a round answered by another account: 1'* ]]
 [[ $report == *'Guessers who later published a round: 1'* ]]
@@ -265,5 +353,6 @@ expect 303 admin "$second_path" --data "csrf_token=$admin_csrf&action=delete"
 expect 404 player "$second_path"
 contains player 'This round is unavailable.'
 [[ $(sql -Nse 'SELECT COUNT(*) FROM who_did_that_rounds') == 0 && $(sql -Nse 'SELECT COUNT(*) FROM who_did_that_guesses') == 0 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE type='who_did_that'") == 0 ]]
 
-printf 'Who Did That? authenticated smoke passed (migration twice, three journeys, reveal privacy, guess retries, family access, deletion, pilot counts).\n'
+printf 'Who Did That? authenticated smoke passed (migration twice, three journeys, private notifications, reveal privacy, guess retries, family access, deletion, pilot counts).\n'

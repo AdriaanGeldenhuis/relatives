@@ -105,6 +105,7 @@ $notifTypes = [
     'tracking' => ['icon' => '📍', 'label' => 'Location'],
     'weather' => ['icon' => '🌤️', 'label' => 'Weather'],
     'note' => ['icon' => '📝', 'label' => 'Notes'],
+    'who_did_that' => ['icon' => '🎮', 'label' => 'Who Did That?'],
     'system' => ['icon' => '⚙️', 'label' => 'System'],
 ];
 
@@ -225,6 +226,7 @@ if (!$ajax) {
             <?php foreach ($notifications as $notif): ?>
                 <?php
                 $type = $notifTypes[$notif['type']] ?? $notifTypes['system'];
+                $isGameRound = $notif['type'] === 'who_did_that';
                 $isRead = (bool) $notif['is_read'];
                 $id = (int) $notif['id'];
                 $authorId = (int) $notif['from_user_id'];
@@ -245,11 +247,11 @@ if (!$ajax) {
                             <?php if ($authorId && is_file(avatarPath($authorId))): ?>
                                 <img class="notification-avatar" src="<?= avatarUrl($authorId) ?>" alt="" loading="lazy">
                             <?php endif; ?>
-                            <span><?= htmlspecialchars($authorId ? ($notif['full_name'] ?? 'Family member') : 'System') ?></span>
+                            <span><?= htmlspecialchars($authorId ? ($notif['full_name'] ?? 'Family member') : ($isGameRound ? 'Family Arcade' : 'System')) ?></span>
                             <time datetime="<?= date(DATE_ATOM, strtotime($notif['created_at'])) ?>"><?= formatTimeAgo((int) $notif['seconds_ago']) ?></time>
                         </div>
                         <?php if ($hasLink): ?>
-                            <a class="notification-link" href="<?= htmlspecialchars($actionUrl) ?>" data-notification-action="open">View details <span aria-hidden="true">→</span></a>
+                            <a class="notification-link" href="<?= htmlspecialchars($actionUrl) ?>" data-notification-action="open"><?= $isGameRound ? 'Play round' : 'View details' ?><?php if (!$isGameRound): ?> <span aria-hidden="true">→</span><?php endif; ?></a>
                         <?php endif; ?>
                     </div>
                     <div class="notification-actions">

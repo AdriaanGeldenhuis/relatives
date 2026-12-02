@@ -54,11 +54,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!$errors) {
-        $publicId = $rounds->publish($submissionKey, $question, $choices, (int) $correct, $story);
-        header('Location: ' . whoDidThatRoundPath($publicId), true, 303);
-        exit;
+        try {
+            $publicId = $rounds->publish($submissionKey, $question, $choices, (int) $correct, $story);
+            session_write_close();
+            header('Location: ' . whoDidThatRoundPath($publicId), true, 303);
+            exit;
+        } catch (PDOException $error) {
+            error_log('Who Did That? publish could not be saved (SQLSTATE ' . $error->getCode() . ').');
+            $errors[] = 'Could not publish the round. Your answers are still here. Try again.';
+            http_response_code(503);
+        }
+    } else {
+        http_response_code(422);
     }
-    http_response_code(422);
 }
 
 $backPath = WHO_DID_THAT_HOME;
@@ -113,8 +121,9 @@ require __DIR__ . '/page-start.php';
                 <p class="wdt-hint" id="round-story-hint">Tell the short story your family sees after guessing.</p>
             </div>
             <div class="wdt-actions">
-                <button class="wdt-button wdt-primary" type="submit">Publish round</button>
+                <button class="wdt-button wdt-primary" type="submit" aria-describedby="round-alert-hint">Publish round</button>
             </div>
+            <p class="wdt-hint" id="round-alert-hint">Relatives with Family Updates enabled get an alert when you publish.</p>
         </form>
     </section>
 </main>

@@ -61,17 +61,37 @@ $heroLabel = 'Family guessing game';
 require __DIR__ . '/page-start.php';
 ?>
 <?php if (!$isRound): ?>
+    <?php
+    $playableRounds = array_filter($familyRounds, static fn(array $listed): bool => !$listed['is_author'] && !$listed['has_guessed']);
+    $playableCount = count($playableRounds);
+    $showPlayable = ($_GET['show'] ?? null) === 'play';
+    $visibleRounds = $showPlayable ? $playableRounds : $familyRounds;
+    ?>
     <section class="wdt-panel" aria-labelledby="rounds-title">
         <div class="wdt-list-heading">
             <div>
                 <h2 class="wdt-heading" id="rounds-title">Family rounds</h2>
-                <p class="wdt-intro"><?= $familyRounds ? 'Pick a round to guess or revisit a story.' : 'Think of a true family story and see who remembers it.' ?></p>
+                <p class="wdt-intro">
+                    <?php if ($playableCount > 0): ?>
+                        <?= $playableCount ?> <?= $playableCount === 1 ? 'round' : 'rounds' ?> ready to play.
+                    <?php elseif ($familyRounds): ?>
+                        You’re caught up.
+                    <?php else: ?>
+                        Think of a true family story and see who remembers it.
+                    <?php endif; ?>
+                </p>
             </div>
             <a class="wdt-button wdt-primary" href="<?= WHO_DID_THAT_CREATE ?>">Make a round</a>
         </div>
-        <?php if ($familyRounds): ?>
+        <?php if ($familyRounds && ($showPlayable || ($playableCount > 0 && $playableCount < count($familyRounds)))): ?>
+            <nav class="wdt-round-filters" aria-label="Filter family rounds">
+                <a class="wdt-button" href="<?= WHO_DID_THAT_HOME ?>"<?= $showPlayable ? '' : ' aria-current="page"' ?>>All rounds</a>
+                <a class="wdt-button" href="<?= WHO_DID_THAT_HOME ?>?show=play"<?= $showPlayable ? ' aria-current="page"' : '' ?>>Ready to play</a>
+            </nav>
+        <?php endif; ?>
+        <?php if ($visibleRounds): ?>
             <ul class="wdt-round-list">
-                <?php foreach ($familyRounds as $listed): ?>
+                <?php foreach ($visibleRounds as $listed): ?>
                     <?php
                     $status = $listed['is_author'] ? 'created' : ($listed['has_guessed'] ? 'answered' : 'play');
                     $date = new DateTimeImmutable($listed['created_at']);
@@ -89,6 +109,8 @@ require __DIR__ . '/page-start.php';
                     </li>
                 <?php endforeach; ?>
             </ul>
+        <?php elseif (!$familyRounds): ?>
+            <div class="wdt-actions"><a class="wdt-text-link" href="<?= WHO_DID_THAT_DEMO ?>">Try the sample round</a></div>
         <?php endif; ?>
     </section>
 <?php elseif ($round === null): ?>
@@ -108,7 +130,10 @@ require __DIR__ . '/page-start.php';
             <div class="wdt-shares">
                 <?php foreach ($shares as $index => [$label, $description, $url]): ?>
                     <details class="wdt-share" data-wdt-share>
-                        <summary class="wdt-button<?= $index === 0 ? ' wdt-primary' : '' ?>"><?= $label ?></summary>
+                        <summary class="wdt-button<?= $index === 0 ? ' wdt-primary' : '' ?>">
+                            <?= $label ?>
+                            <span class="wdt-disclosure" aria-hidden="true"></span>
+                        </summary>
                         <div class="wdt-share-content">
                             <p><?= $description ?></p>
                             <label class="wdt-field">Link

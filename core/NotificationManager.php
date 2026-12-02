@@ -21,6 +21,7 @@ class NotificationManager {
     const TYPE_WEATHER = 'weather';
     const TYPE_NOTE = 'note';
     const TYPE_SYSTEM = 'system';
+    const TYPE_WHO_DID_THAT = 'who_did_that';
     
     const PRIORITY_LOW = 'low';
     const PRIORITY_NORMAL = 'normal';

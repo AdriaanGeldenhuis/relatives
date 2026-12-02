@@ -608,4 +608,16 @@ class NotificationTriggers {
             'vibrate' => 1
         ], $newMemberId);
     }
+
+    public function onWhoDidThatRoundPublished(int $familyId, int $authorId, string $roundPath): void
+    {
+        $this->notifManager->createForFamily($familyId, [
+            'type' => NotificationManager::TYPE_WHO_DID_THAT,
+            'category' => NotificationManager::TYPE_SYSTEM,
+            'title' => 'Who Did That?',
+            'message' => 'A new family round is ready to play.',
+            'action_url' => $roundPath,
+            'icon' => '🎮',
+        ], $authorId);
+    }
 }

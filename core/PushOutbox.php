@@ -37,6 +37,9 @@ final class PushOutbox
     public static function alert(string $type, ?string $sender, array $data = [], ?string $title = null,
         ?string $message = null): array
     {
+        if ($type === 'who_did_that') {
+            return ['title' => 'Who Did That?', 'body' => 'A new family round is ready to play.'];
+        }
         if ($type === 'weather' || !empty($data['test']) || !empty($data['device_test'])) {
             $heading = self::plain($title, 80);
             $text = self::plain($message, 240);
@@ -168,7 +171,7 @@ final class PushOutbox
             $job['lease_id'] = $lease;
             $data = json_decode($job['data_json'] ?? '', true) ?: [];
             $ttl = (int) $job['expires_unix'] - time();
-            if ($job['type'] === 'message' && (bool) $job['is_read']) {
+            if (in_array($job['type'], ['message', 'who_did_that'], true) && (bool) $job['is_read']) {
                 $this->finish($job, 'skipped', 'already_read');
                 continue;
             }
@@ -360,7 +363,7 @@ final class PushOutbox
             WHERE d.receipt = ? AND d.user_id = ? AND d.expires_at > NOW()
             AND EXISTS (SELECT 1 FROM notifications n
                 WHERE n.id = d.notification_id AND n.user_id = d.user_id AND $locationVisible
-                AND (n.type <> 'message' OR n.is_read = 0))
+                AND (n.type NOT IN ('message', 'who_did_that') OR n.is_read = 0))
             AND d.state IN ('pending', 'accepted', 'delivered') AND $deviceMatches");
         $stmt->execute([$receipt, $user, $session, $session]);
         return $stmt->rowCount() > 0;

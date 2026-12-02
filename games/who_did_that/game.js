@@ -48,12 +48,16 @@
         if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
             share.hidden = false;
             share.addEventListener('click', async () => {
+                share.disabled = true;
+                status.textContent = '';
                 try {
                     await navigator.share(data);
                 } catch (error) {
                     if (error?.name !== 'AbortError') {
                         status.textContent = 'Sharing is unavailable. Use Copy link.';
                     }
+                } finally {
+                    share.disabled = false;
                 }
             });
         }

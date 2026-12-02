@@ -307,7 +307,7 @@ require_once __DIR__ . '/../shared/components/header.php';
                 <div class="toggle-row">
                     <div class="toggle-info">
                         <div class="toggle-label" id="setting-family-notify">Family Updates</div>
-                        <div class="toggle-description">New members and family changes</div>
+                        <div class="toggle-description">New members, game rounds and family changes</div>
                     </div>
                     <label class="toggle-switch">
                         <input type="checkbox" name="family_notify" aria-labelledby="setting-family-notify" <?php echo $preferences['family_notify'] ? 'checked' : ''; ?>>
