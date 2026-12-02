@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           git ls-files -z '*.php' | xargs -0 -r -n1 php -l >/dev/null
           git ls-files -z '*.js' '*.cjs' | xargs -0 -r -n1 node --check
-          node --test tracking/tests/wake-ui.test.cjs
+          node --test tracking/tests/wake-ui.test.cjs tests/rumblejack.test.cjs tests/rumblejack-offline.test.cjs tests/rumblejack-scoring.test.cjs tests/rumblejack-input.test.cjs tests/rumblejack-art.test.cjs
           composer install --no-dev --no-interaction --prefer-dist --no-scripts --optimize-autoloader
       - name: Check authenticated chat, reminders and tracking
         shell: bash
@@ -126,8 +126,9 @@ jobs:
           tracking_live_sql=$(base64 -w0 tracking/migrations/005_family_live_sessions.sql)
           tracking_invites_sql=$(base64 -w0 tracking/migrations/006_live_invites.sql)
           flash_rounds_sql=$(base64 -w0 games/flash_challenge/rounds.sql)
+          rumblejack_scores_sql=$(base64 -w0 migrations/rumblejack-scores-v1.sql)
           ssh -F "$temp/ssh_config" relatives-production \
-            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql'; $preflight" \
+            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql'; $preflight" \
             < maintenance/release-check.php
           mkdir "$temp/site"
           # Keep the SSH files private and stage web files with their normal read permissions.
@@ -178,6 +179,13 @@ jobs:
             "$android_sources/ui/tracking/TrackingActivity.kt"
             "$android_sources/ui/tracking/TrackingMapScreen.kt"
             "$android_sources/ui/tracking/TrackingViewModel.kt"
+            'games/rumblejack/assets/audio.js'
+            'games/rumblejack/assets/courses.js'
+            'games/rumblejack/assets/engine.js'
+            'games/rumblejack/assets/game.js'
+            'games/rumblejack/assets/renderer.js'
+            'games/rumblejack/assets/game.css'
+            'games/rumblejack/assets/skyseed-cover.webp'
           )
           for obsolete in "${retired[@]}"; do
             [[ ! -e "$temp/site/$obsolete" ]] || continue
@@ -229,7 +237,8 @@ jobs:
             games/snake/assets/css/snake.css games/blockforge/assets/css/game.css \
             calendar/css/calendar.css schedule/css/schedule.css admin/css/admin.css home/sw.js \
             games/snake/sw.js games/blockforge/sw.js games/neon_nibbler/sw.js \
-            games/flash_challenge/sw.js games/30_seconds_offline/sw.js; do
+            games/flash_challenge/sw.js games/30_seconds_offline/sw.js \
+            games/rumblejack/sw.js games/rumblejack/css/rumblejack.css; do
             verify_asset "$asset?v=$version" "$asset"
           done
           if ! curl --fail --silent --show-error --compressed --max-time 20 --retry 2 \

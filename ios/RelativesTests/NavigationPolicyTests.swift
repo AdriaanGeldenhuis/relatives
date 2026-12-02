@@ -44,6 +44,12 @@ final class NavigationPolicyTests: XCTestCase {
         XCTAssertTrue(WebRoutes.isWeatherLocationPage(url("https://www.relatives.co.za/weather/")))
         XCTAssertTrue(WebRoutes.isWeatherLocationPage(url("https://www.relatives.co.za/home/")))
         XCTAssertFalse(WebRoutes.isWeatherLocationPage(url("https://www.relatives.co.za/")))
+
+        // The offline screen's Play Rumblejack page, and the failed loads it answers with the save hint.
+        XCTAssertTrue(WebViewController.isRumblejackPage(AppEnvironment.rumblejack))
+        XCTAssertTrue(WebViewController.isRumblejackPage(url("https://relatives.co.za/games/rumblejack/index.php?offline=1")))
+        XCTAssertFalse(WebViewController.isRumblejackPage(url("https://www.relatives.co.za/games/")))
+        XCTAssertFalse(WebViewController.isRumblejackPage(url("https://evil.com/games/rumblejack/")))
     }
 
     func testChatAttachmentsNeedTheDownloadFlag() {

@@ -12,6 +12,8 @@
     <string name="offline_home_title">Relatives Home</string>
     <string name="offline_home_message">You’re offline. Reconnect to see family activity and open apps.</string>
     <string name="offline_home_try_again">Try again</string>
+    <string name="offline_home_play_rumblejack">Play Rumblejack</string>
+    <string name="offline_rumblejack_not_saved">Open Rumblejack once while online to save it on this phone.</string>
 
     <!-- Trial dialog -->
     <string name="trial_dialog_title">Free Trial</string>

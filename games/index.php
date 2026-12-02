@@ -21,8 +21,8 @@ $familyId = (int)$user['family_id'];
 
 $games = [
     'rumblejack' => [
-        'name' => 'Rumblejack', 'path' => 'rumblejack', 'type' => 'Speed platformer', 'modes' => 'solo',
-        'copy' => 'Whirl through three wild courses, scoop up skyseeds and find the hidden wind gems.',
+        'name' => 'Rumblejack', 'path' => 'rumblejack', 'type' => 'Speed platformer · Offline', 'modes' => 'solo offline',
+        'copy' => 'Race, loop and whirl through a whole island — even on a plane.',
         'art' => '/games/rumblejack/img/cover.webp', 'size' => [1672, 941]
     ],
     'flash' => [
@@ -57,6 +57,8 @@ $games = [
     ]
 ];
 $scoreSources = [
+    // Rumblejack stores each player's adventure total in score; played_at is local time.
+    'rumblejack' => ['rumblejack_scores', 'played_at', 'flagged = 0'],
     'flash' => ['flash_attempts', 'challenge_date', '1 = 1'],
     'snake' => ['snake_scores', 'created_at', 'flagged = 0'],
     'neon' => ['neon_scores', 'created_at', 'flagged = 0'],

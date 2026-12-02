@@ -1,0 +1,11 @@
+{
+    "version": 1,
+    "stages": [
+        { "id": "fernfall-1", "world": 1, "act": 1, "maxSeeds": 510, "gems": 3, "parMs": 64500, "minMs": 26900 },
+        { "id": "emberglass-1", "world": 2, "act": 1, "maxSeeds": 648, "gems": 3, "parMs": 79000, "minMs": 32300 },
+        { "id": "cloudcap-1", "world": 3, "act": 1, "maxSeeds": 658, "gems": 3, "parMs": 80000, "minMs": 32800 },
+        { "id": "fernfall-2", "world": 1, "act": 2, "maxSeeds": 613, "gems": 3, "parMs": 79000, "minMs": 32300 },
+        { "id": "emberglass-2", "world": 2, "act": 2, "maxSeeds": 544, "gems": 3, "parMs": 73500, "minMs": 29800 },
+        { "id": "cloudcap-2", "world": 3, "act": 2, "maxSeeds": 644, "gems": 3, "parMs": 81000, "minMs": 32900 }
+    ]
+}

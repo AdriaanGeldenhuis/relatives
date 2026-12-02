@@ -37,9 +37,11 @@
             android:textSize="32sp" />
 
         <TextView
+            android:id="@+id/offline_message"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:accessibilityLiveRegion="polite"
             android:text="@string/offline_home_message"
             android:textColor="#E0E9DC"
             android:textSize="16sp" />
@@ -53,5 +55,17 @@
             android:text="@string/offline_home_try_again"
             android:textAllCaps="false"
             android:textColor="#182C21" />
+
+        <!-- Secondary action: a light wash over the background instead of the lime fill. -->
+        <Button
+            android:id="@+id/offline_play_rumblejack"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#1FFFFDF2"
+            android:stateListAnimator="@null"
+            android:text="@string/offline_home_play_rumblejack"
+            android:textAllCaps="false"
+            android:textColor="#FFFDF2" />
     </LinearLayout>
 </ScrollView>
