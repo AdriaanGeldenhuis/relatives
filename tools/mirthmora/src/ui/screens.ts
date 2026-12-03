@@ -181,7 +181,9 @@ export function boardControls(profile: PlayerProfile, state: BoardSnapshot, leve
     const count = profile.inventory[id];
     return `<button type="button" class="icon-button tool-button" data-action="${preview ? 'inventory' : 'booster'}" data-value="${id}" data-tool="${id}" data-empty="${count === 0}" data-active="${tool === id}" aria-label="${BOOSTERS[id].name}, ${count} available" title="${BOOSTERS[id].name}">${icon(id)}<span class="tool-count">${count}</span></button>`;
   }).join('');
-  return realmMeter(state, level) + (toolButtons ? `<div class="quick-tools">${toolButtons}${iconButton('inventory', 'Booster inventory', 'chest', 'tool-button')}</div>` : '');
+  // Hint and How to Play sit between Realm Shift and the boosters so the tab order follows the footer's visual rows.
+  const actions = preview ? '' : `<div class="puzzle-actions">${button('hint', 'Hint', { graphic: 'hint' })}${iconButton('how-to-play', 'How to Play', 'help', 'help-button')}</div>`;
+  return realmMeter(state, level) + actions + (toolButtons ? `<div class="quick-tools">${toolButtons}${iconButton('inventory', 'Booster inventory', 'chest', 'tool-button')}</div>` : '');
 }
 
 type TutorialOptions = { requireRight?: boolean; tutorialCanSkip?: boolean };
@@ -217,13 +219,15 @@ export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: 
   const ratio = `--board-ratio:${level.cols} / ${level.rows}`;
   if (!preview) {
     // Board-first play screen: compact HUD, the board, a message dock for Lumi and notes, then the controls.
-    return `<div class="stage game-stage play-stage" data-world="${escape(level.worldId)}" data-guide="${Boolean(tutorialMessage)}" style="${ratio}"><section class="game-column" aria-label="Game board">
+    return `<div class="stage game-stage play-stage" data-world="${escape(level.worldId)}" style="${ratio}"><section class="game-column" aria-label="Game board">
     <h1 class="sr-only">${escape(level.name)}</h1>
     ${playHud(label, state, level)}
     <div class="board-area">
-      <div class="board-frame">
-        <div id="board-host" class="board-host" style="${ratio}"></div>
-        ${options.intro ? levelIntro(worldName, level.name, levelText(label)) : ''}
+      <div class="board-slot">
+        <div class="board-frame">
+          <div id="board-host" class="board-host" style="${ratio}"></div>
+          ${options.intro ? levelIntro(worldName, level.name, levelText(label)) : ''}
+        </div>
       </div>
       <div class="board-dock">
         <div class="lumi-guide" data-lumi-guide aria-live="polite">${tutorialMessage ? lumiMessage(tutorialMessage, profile.selectedCosmetic, options) : ''}</div>
@@ -232,7 +236,6 @@ export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: 
     </div>
     <div class="puzzle-footer">
       <div class="game-control-strip" data-board-tools>${boardControls(profile, state, level, preview, tool, options)}</div>
-      <div class="puzzle-actions">${button('hint', 'Hint', { graphic: 'hint' })}${iconButton('how-to-play', 'How to Play', 'help', 'help-button')}</div>
     </div>
   </section></div>`;
   }

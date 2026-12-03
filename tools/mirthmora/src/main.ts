@@ -60,6 +60,8 @@ class GameApp {
   private tutorialSkipped = false;
   private noteTimer?: ReturnType<typeof setTimeout>;
   private introTimer?: ReturnType<typeof setTimeout>;
+  /** Set when a level starts or a saved run resumes, so other returns to the board skip the intro banner. */
+  private introPending = false;
   private busy = false;
   private updateReady = false;
   private readonly audio = new GameAudio();
@@ -221,7 +223,8 @@ class GameApp {
     const { challenge, engine } = active;
     const snapshot = engine.getSnapshot();
     const tutorial = this.tutorialMessage(snapshot);
-    const intro = snapshot.phase === 'WAITING_FOR_INPUT';
+    const intro = this.introPending && snapshot.phase === 'WAITING_FOR_INPUT';
+    this.introPending = false;
     main.innerHTML = gameLayout(this.profile, snapshot, challenge.level, levelLabel(challenge), false, undefined, tutorial, {
       worldName: challenge.mode === 'trail' ? 'Endless Trail' : challenge.mode === 'daily' ? 'Daily Challenge'
         : challenge.mode === 'expedition' ? 'Expedition' : getWorld(challenge.level.worldId)?.name,
@@ -318,7 +321,8 @@ class GameApp {
     const hint = bestHint(engine, challenge.level);
     if (!hint) return;
     this.board?.previewHint(hint.from, hint.to, hint.matches);
-    this.boardNote(hint.message, true);
+    // While Lumi talks the hint takes her bubble's place, so it times out and hands the bubble back.
+    this.boardNote(hint.message, !APP.querySelector('[data-lumi-guide] .lumi-tip'));
   }
 
   private mountHero(host: HTMLElement, worldId: WorldId): void {
@@ -430,6 +434,7 @@ class GameApp {
       this.tutorialSkipped = false;
       if (challenge.mode === 'campaign') this.mapWorld = challenge.level.worldId;
       this.active = { challenge, engine, run };
+      this.introPending = true;
       this.render('game');
       if (snapshot.phase === 'VICTORY') await this.presentVictory();
     } finally {
@@ -570,7 +575,12 @@ class GameApp {
         if (previous !== format(snapshot.score)) score.querySelector('[data-testid="score"]')?.classList.add('count-pop');
       }
     }
-    if (tools && settled) tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster, { allowBoosters: challenge.mode !== 'trail' });
+    if (tools && settled) {
+      // Hint and How to Play live in this strip too, so keyboard focus returns to the same control after the refresh.
+      const focus = document.activeElement instanceof HTMLElement && tools.contains(document.activeElement) ? document.activeElement.dataset : undefined;
+      tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster, { allowBoosters: challenge.mode !== 'trail' });
+      if (focus?.action) tools.querySelector<HTMLElement>(`[data-action="${focus.action}"]${focus.value ? `[data-value="${focus.value}"]` : ''}`)?.focus({ preventScroll: true });
+    }
     if (goals) {
       const previous = [...goals.querySelectorAll('.progress-counter')].map(counter => counter.textContent);
       const next = document.createElement('template');
@@ -727,6 +737,7 @@ class GameApp {
     try {
       await this.commit({ type: 'saveRun', run: next });
       this.active = { challenge: { ...challenge, index, level }, run: next, engine: after };
+      this.introPending = true;
       this.render('game');
     } finally { this.busy = false; }
   }

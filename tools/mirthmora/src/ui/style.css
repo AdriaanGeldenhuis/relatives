@@ -419,32 +419,34 @@ a.btn { text-decoration: none; }
 .victory-next { margin: .88rem 0 .16rem; font-size: .93rem; color: #e6cbed; }
 .victory-next strong { color: #fff0b9; margin-left: .35rem; }
 
-/* Board-first play screen: compact HUD, a board sized to the viewport, a message dock and a control strip. */
+/* Board-first play screen: compact HUD, a board sized to the viewport, a message dock and a control strip.
+   The game screen is exactly one viewport tall. The board slot shrinks to whatever height the HUD, the dock and the footer leave,
+   and the board fits that slot through container units, so a Lumi bubble or a note can never make the page scroll. */
+.shell[data-screen='game'] { height: 100svh; min-height: 0; }
+.shell[data-screen='game'] #screen-content { min-height: 0; }
 .shell[data-screen='game'] .topbar { backdrop-filter: none; }
 .game-stage.play-stage {
   --side: 6px;
   --frame: 5px;
   --gap: 6px;
-  --hud-h: 80px;
-  --dock-h: 40px;
-  --foot-h: 58px;
+  /* Room under the board for one input note, so notes never push the controls. */
+  --note-h: 46px;
   --top-chrome: 0px;
   --pad-top: max(clamp(6px, (100svh - 640px) * .18, 44px), env(safe-area-inset-top, 0px));
   --pad-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   --board-max: 640px;
-  --chrome: calc(var(--top-chrome) + var(--pad-top) + var(--pad-bottom) + var(--hud-h) + 3 * var(--gap) + 2 * var(--frame) + var(--dock-h) + var(--foot-h));
-  --board-w: min(100vw - 2 * var(--side) - 2 * var(--frame), var(--board-max), (100svh - var(--chrome)) * var(--board-ratio));
-  display: flex; flex-direction: column; align-items: center; width: 100%; max-width: none; margin: 0; gap: 0;
+  --col-w: calc(100vw - 2 * var(--side));
+  /* The slot's preferred height is the width-limited board; it only shrinks when the screen is too short. */
+  --slot-h: calc(min(var(--col-w) - 2 * var(--frame), var(--board-max)) / (var(--board-ratio)) + 2 * var(--frame));
+  display: flex; flex-direction: column; align-items: center; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; gap: 0;
   padding: var(--pad-top) max(var(--side), env(safe-area-inset-right, 0px)) var(--pad-bottom) max(var(--side), env(safe-area-inset-left, 0px));
 }
-.game-stage.play-stage[data-guide='true'] { --dock-h: 80px; }
 .play-stage .game-column {
-  display: flex; flex-direction: column; flex: 1 0 auto; max-width: 100%; margin: 0;
-  width: max(calc(var(--board-w) + 2 * var(--frame)), min(100%, 340px));
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: var(--col-w); max-width: 100%; margin: 0;
 }
 
 .hud {
-  display: block; margin: 0 0 var(--gap); border: 1px solid var(--realm-edge); border-radius: 14px; color: #f7eaff;
+  container: hud / inline-size; flex: none; display: block; margin: 0 0 var(--gap); border: 1px solid var(--realm-edge); border-radius: 14px; color: #f7eaff;
   background: linear-gradient(160deg, var(--realm-ink), #1b1229 74%); box-shadow: inset 0 1px 0 #f0c6fb26, 0 4px 14px #0b041e66;
 }
 .hud-bar { display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 3px 8px 3px 5px; }
@@ -486,9 +488,24 @@ a.btn { text-decoration: none; }
 .hud .delivery-note .icon, .hud .board-shift-label .icon { width: 13px; height: 13px; }
 .hud .delivery-note .icon:nth-of-type(2) { margin-left: 6px; }
 
-.play-stage .board-area { position: relative; display: flex; flex-direction: column; align-items: center; margin-bottom: var(--gap); }
-.play-stage .board-frame { flex: none; width: calc(var(--board-w) + 2 * var(--frame)); padding: 4px; border-radius: 14px; }
-.play-stage .board-dock { display: grid; gap: var(--gap); width: 100%; margin-top: var(--gap); }
+.play-stage .board-area { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; margin-bottom: var(--gap); }
+.play-stage .board-slot {
+  flex: 0 1 var(--slot-h); min-height: 0; align-self: stretch; container-type: size;
+  display: flex; justify-content: center; align-items: flex-start;
+}
+.play-stage .board-frame {
+  flex: none; padding: 4px; border-radius: 14px;
+  width: min(100cqw, var(--board-max) + 2 * var(--frame), (100cqh - 2 * var(--frame)) * var(--board-ratio) + 2 * var(--frame));
+}
+/* Lumi's bubble stays in the flow, so the board makes room for it while she talks and grows back when she is done.
+   Input notes float over the dock, so they never move the board or the controls: under the board in the reserved room,
+   or in place of Lumi's bubble until they clear. On the Arm Right lesson a note hangs below her so that button stays in view. */
+.play-stage .board-dock { position: relative; flex: none; display: grid; align-content: start; width: 100%; min-height: var(--note-h); margin-top: var(--gap); }
+.play-stage .input-note { position: absolute; z-index: 6; inset: 0 0 auto; pointer-events: none; }
+.play-stage .input-note .btn { pointer-events: auto; }
+.play-stage .board-dock:has(.lumi-tip) .input-note { bottom: 0; }
+.play-stage .board-dock:has(.input-note:not(:empty)) .lumi-tip:not(:has([data-action='shift-direction'])) { visibility: hidden; }
+.play-stage .board-dock:has([data-action='shift-direction']) .input-note { top: calc(100% + var(--gap)); bottom: auto; }
 .play-stage .lumi-tip {
   position: relative; gap: 8px; padding: 6px 6px 6px 8px; font-size: .84rem; line-height: 1.3; border-radius: 14px;
   border: 1px solid #f2c98c8c; background: linear-gradient(135deg, #513466, #2b1f3a); box-shadow: 0 6px 18px #0a041a99;
@@ -502,22 +519,24 @@ a.btn { text-decoration: none; }
 .play-stage .lumi-tip .btn { min-height: 44px; }
 @keyframes lumi-in { from { opacity: 0; transform: translateY(6px); } }
 .play-stage .input-note:not(:empty) {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; padding: 6px 10px; text-align: center;
-  font-size: .86rem; line-height: 1.3; border-radius: 12px; border: 1px solid #c79bdc80; background: #261a37f2;
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; padding: 4px 10px; text-align: center;
+  font-size: .86rem; line-height: 1.3; border-radius: 12px; border: 1px solid #c79bdc80; background: #261a37f8; box-shadow: 0 6px 18px #0a041a99;
 }
+.play-stage .input-note > span { min-width: 0; }
+.play-stage .input-note .btn { flex: none; margin-block: -4px; }
 
 .play-stage .puzzle-footer {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: auto 0 0; padding: 5px;
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: auto 0 0; padding: 5px;
   border: 1px solid #d7a9f033; border-radius: 16px; background: #170f24db; box-shadow: 0 4px 18px #0703128c;
 }
 .play-stage .game-control-strip { display: contents; }
 .play-stage .realm {
-  order: 0; flex: none; gap: 8px; min-height: 44px; padding: 0 8px 0 0; border: 0; border-radius: 26px; background: transparent; box-shadow: none;
+  flex: none; gap: 8px; min-height: 44px; padding: 0 8px 0 0; border: 0; border-radius: 26px; background: transparent; box-shadow: none;
 }
 .play-stage .realm:not(:disabled):hover .realm-glyph { filter: brightness(1.15); }
 .play-stage .realm-glyph {
   --ring: #d9a2ff;
-  width: 46px; height: 46px; border: 0; border-radius: 50%; font-size: 1.25rem; color: #f9e0ff;
+  width: 44px; height: 44px; border: 0; border-radius: 50%; font-size: 1.25rem; color: #f9e0ff;
   background: radial-gradient(closest-side, #46286a calc(100% - 5px), transparent calc(100% - 4px)), conic-gradient(var(--ring) var(--energy, 0%), #f4dcff29 0);
 }
 .play-stage .realm[data-ready='true'] .realm-glyph { --ring: #ffd36e; box-shadow: 0 0 0 2px #ffe4a055, 0 0 16px #ffbd5cb3; animation: realm-ready 1.5s ease-in-out infinite alternate; }
@@ -528,10 +547,10 @@ a.btn { text-decoration: none; }
 .play-stage .realm-energy { font-size: .7rem; color: #dcbcf5; }
 .play-stage .realm[data-ready='true'] .realm-energy, .play-stage .realm:not([data-armed='']) .realm-energy { color: #ffe08f; font-weight: 700; }
 .play-stage .realm .thin-progress { display: none !important; }
-.play-stage .puzzle-actions { order: 1; display: flex; gap: 4px; margin-left: auto; }
+.play-stage .puzzle-actions { display: flex; gap: 4px; margin-left: auto; }
 .play-stage .puzzle-actions .btn { min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: .88rem; }
 .play-stage .help-button { width: 44px; height: 44px; border-radius: 12px; }
-.play-stage .quick-tools { order: 2; flex: 1 1 100%; justify-content: space-between; gap: 4px; }
+.play-stage .quick-tools { flex: 1 1 100%; justify-content: space-between; gap: 4px; }
 .play-stage .tool-button { width: 44px; min-width: 44px; height: 44px; border-radius: 12px; }
 
 .level-intro {
@@ -540,7 +559,8 @@ a.btn { text-decoration: none; }
   border: 1px solid #ffd58c8c; border-radius: 16px; background: radial-gradient(ellipse at 50% 0%, #4d2b66f5, #1b1029f5 72%);
   box-shadow: 0 12px 40px #070214b3, inset 0 1px 0 #ffe9b840; animation: level-intro 1.6s cubic-bezier(.2, .8, .3, 1) both;
 }
-.level-intro__world { display: inline-flex; align-items: center; gap: .4rem; color: var(--realm-accent); font-size: .7rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.level-intro__world { display: inline-flex; align-items: center; gap: .4rem; color: #d3b5fb; font-size: .7rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.game-stage[data-world="frozen-kingdom"] .level-intro__world, .game-stage[data-world="ocean-of-secrets"] .level-intro__world { color: var(--realm-accent); }
 .level-intro__world .icon { width: 13px; height: 13px; }
 .level-intro__name { font: 740 clamp(1.35rem, 6vw, 2rem)/1.1 var(--serif); color: #ffe7b0; letter-spacing: -.02em; text-wrap: balance; }
 .level-intro__number { padding: .16rem .7rem; border: 1px solid #ffd58c66; border-radius: 999px; color: #fff2cf; font-size: .78rem; font-weight: 700; letter-spacing: .08em; }
@@ -553,13 +573,11 @@ a.btn { text-decoration: none; }
 [data-motion='reduced'] .level-intro { animation-name: level-intro-fade !important; animation-duration: 1.6s !important; }
 
 @media (min-width: 600px) {
-  .play-stage .quick-tools { order: 1; flex: 0 1 auto; justify-content: flex-start; }
-  .play-stage .puzzle-actions { order: 2; }
+  .play-stage .quick-tools { flex: 0 1 auto; justify-content: flex-start; }
 }
-@media (max-width: 599px) {
-  .game-stage.play-stage:has(.quick-tools) { --foot-h: 106px; }
-}
-@media (max-width: 359px) {
+/* Compact chips on narrow HUDs (phones up to 374px wide, narrow side panels) keep up to four goals on two rows,
+   so the HUD height never changes during a level. */
+@container hud (max-width: 360px) {
   .hud-bar { gap: 3px; padding-right: 5px; }
   .hud-goals { padding-inline: 2px; }
   .objectives--chips { column-gap: 3px; }
@@ -567,11 +585,16 @@ a.btn { text-decoration: none; }
   .hud .move-count { min-width: 38px; }
   .hud .move-unit, .hud .score-label { letter-spacing: .08em; }
   .hud-score { min-width: 52px; }
+  .star-meter { min-width: 40px; }
   .hud .objective-chip { gap: 2px; padding-right: 5px; }
   .objective-chip .objective-orb { width: 20px; height: 20px; font-size: .8rem; }
   .objective-chip .objective-orb .gem-symbol { width: 13px; height: 13px; }
+}
+@container hud (max-width: 346px) {
   .hud-caption { gap: 8px; padding-inline: 8px; }
   .hud-caption, .hud .board-shift-label, .hud .delivery-note { font-size: .64rem; }
+}
+@media (max-width: 359px) {
   .play-stage .lumi-tip { gap: 6px; font-size: .8rem; line-height: 1.25; }
   .play-stage .lumi-avatar { width: 28px; height: 28px; }
 }
@@ -580,12 +603,18 @@ a.btn { text-decoration: none; }
   .shell[data-screen='game'] ~ .toast-stack { bottom: max(7.6rem, calc(env(safe-area-inset-bottom, 0px) + 7rem)); }
 }
 @media (min-width: 771px) and (min-height: 521px) {
-  .game-stage.play-stage { --top-chrome: 69px; --side: 16px; --pad-top: 14px; --pad-bottom: 14px; --board-max: 680px; }
-  .play-stage .game-column { width: max(calc(var(--board-w) + 2 * var(--frame)), min(100%, 580px)); }
+  .game-stage.play-stage {
+    --top-chrome: 69px; --side: 16px; --pad-top: 14px; --pad-bottom: 14px; --board-max: 680px;
+    /* The column is as wide as the board will be without Lumi (at least 580px), estimated from the height the HUD, the note room and the footer leave. */
+    --dock-room: calc(var(--note-h) + var(--gap));
+    --est-board: min(var(--board-max), (100svh - var(--top-chrome) - var(--pad-top) - var(--pad-bottom) - 80px - 2 * var(--gap) - 2 * var(--frame) - var(--dock-room) - 56px) * var(--board-ratio));
+    --col-w: min(100vw - 2 * var(--side), max(580px, var(--est-board) + 2 * var(--frame)));
+  }
 }
-@media (min-width: 1100px) and (min-height: 521px) {
-  .game-stage.play-stage[data-guide] { --dock-h: 0px; --gap: 8px; }
-  .play-stage .board-dock { position: absolute; top: 0; right: calc(100% + 20px); width: clamp(13rem, (100vw - 100%) / 2 - 3rem, 18rem); margin: 0; }
+/* Lumi moves beside the board only where the widest column (690px) still leaves room for her bubble on the left. */
+@media (min-width: 1180px) and (min-height: 521px) {
+  .game-stage.play-stage { --gap: 8px; --dock-room: 0px; }
+  .play-stage .board-dock { position: absolute; top: 0; right: calc(100% + 20px); width: clamp(13rem, (100vw - 100%) / 2 - 3rem, 18rem); min-height: 0; margin: 0; }
   .play-stage .lumi-tip::before { left: auto; right: -7px; top: 20px; border-width: 1px 1px 0 0; }
 }
 /* Short, wide screens (phones in landscape, laptop windows): HUD, messages and controls sit in a panel beside the board. */
@@ -595,17 +624,16 @@ a.btn { text-decoration: none; }
     --board-w: min(var(--board-max), 100vw - 2 * var(--side) - var(--panel) - 16px - 2 * var(--frame), (100svh - var(--top-chrome) - var(--pad-top) - var(--pad-bottom) - 2 * var(--frame)) * var(--board-ratio));
   }
   .play-stage .game-column {
-    display: grid; flex: none; width: auto; column-gap: 16px; align-items: start;
+    display: grid; flex: 1 1 auto; min-height: 0; width: auto; column-gap: 16px; align-items: start;
     grid-template-columns: var(--panel) auto; grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas: "hud board" "dock board" ". board" "foot board";
   }
-  .play-stage .board-area { display: contents; }
+  .play-stage .board-area, .play-stage .board-slot { display: contents; }
   .play-stage .hud { grid-area: hud; }
-  .play-stage .board-frame { grid-area: board; }
-  .play-stage .board-dock { grid-area: dock; position: static; width: auto; margin: 0 0 var(--gap); }
+  .play-stage .board-frame { grid-area: board; width: calc(var(--board-w) + 2 * var(--frame)); }
+  .play-stage .board-dock { grid-area: dock; position: relative; inset: auto; width: auto; min-height: 0; margin: 0 0 var(--gap); }
   .play-stage .puzzle-footer { grid-area: foot; margin: 0; }
-  .play-stage .quick-tools { order: 2; flex: 1 1 100%; justify-content: space-between; }
-  .play-stage .puzzle-actions { order: 1; }
+  .play-stage .quick-tools { flex: 1 1 100%; justify-content: space-between; }
   .play-stage .lumi-tip::before { left: auto; right: -7px; top: 20px; border-width: 1px 1px 0 0; }
 }
 @media (forced-colors: active) {
