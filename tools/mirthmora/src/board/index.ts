@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { adjacent, positionKey, samePosition } from '../core/rules';
-import type { ActionResult, BoardSnapshot, Direction, GemColor, ObstacleKind, Position, Special } from '../core/types';
+import type { ActionResult, BoardEvent, BoardSnapshot, Direction, GemColor, ObstacleKind, Position, Special } from '../core/types';
 import { CELL } from './effects';
 import { BoardScene } from './Scene';
 import type { BoardPreferences } from './Scene';
@@ -12,6 +12,7 @@ export interface BoardOptions extends BoardPreferences {
   exits?: readonly Position[];
   interactive?: boolean;
   quality?: 'low' | 'high';
+  worldId?: string;
   onSwap?: (from: Position, to: Position) => void | Promise<void>;
   onCell?: (position: Position) => void | Promise<void>;
   onReady?: () => void;
@@ -19,13 +20,16 @@ export interface BoardOptions extends BoardPreferences {
 }
 
 export interface BoardView {
-  play(result: ActionResult): Promise<void>;
+  beginSwap(from: Position, to: Position): Promise<void>;
+  play(result: ActionResult, onEvent?: (event: BoardEvent) => void): Promise<void>;
   render(snapshot: BoardSnapshot): void;
   setLocked(locked: boolean): void;
   setPreferences(preferences: BoardPreferences): void;
   setTargeting(targeting: boolean): void;
   setDirectionPreview(direction: Direction | null): void;
-  previewHint(from: Position, to: Position): void;
+  setDeliveryPreview(from: Position | null, exits?: readonly Position[]): void;
+  previewHint(from: Position, to: Position, matches?: readonly Position[]): void;
+  sendGoalTrail(at: Position, target: HTMLElement, color?: GemColor): void;
   setHint(positions: readonly Position[]): void;
   clearHint(): void;
   destroy(): void;
@@ -61,6 +65,10 @@ const ARROW_STEPS: Readonly<Record<string, Position>> = {
   ArrowLeft: { row: 0, col: -1 },
   ArrowRight: { row: 0, col: 1 },
 };
+const TRAIL_COLORS: Record<GemColor, string> = {
+  ruby: '#ff578e', sapphire: '#72e4ff', gold: '#ffe286', emerald: '#66ffc2', amethyst: '#dc94ff', amber: '#ffa163',
+};
+const MAX_GOAL_TRAILS = 6;
 interface AccessibleCell {
   button: HTMLButtonElement;
   gridcell: HTMLDivElement;
@@ -86,11 +94,13 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   const { signal } = controller;
   const boardCells = new Map<string, AccessibleCell>();
   const grid = interactive ? document.createElement('div') : null;
+  const trails = new Map<HTMLElement, Animation | null>();
 
   let ready = false;
   let locked = false;
   let targeting = false;
   let playing = false;
+  let playbackRevision = 0;
   let destroyed = false;
   let active: AccessibleCell | null = null;
   let selected: AccessibleCell | null = null;
@@ -99,6 +109,10 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   let snapshot = options.snapshot;
   let direction: Direction | null = null;
   let requestPending = false;
+  let reducedMotion = options.reducedMotion ?? false;
+  let reducedFlashing = options.reducedFlashing ?? false;
+  let labeledSnapshot: BoardSnapshot | undefined;
+  let enabledControls: boolean | undefined;
 
   canvasRoot.className = 'mm-board-canvas';
   canvasRoot.setAttribute('aria-hidden', 'true');
@@ -151,6 +165,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     mask: options.mask,
     exits: options.exits,
     quality: options.quality,
+    worldId: options.worldId,
     reducedMotion: options.reducedMotion,
     reducedFlashing: options.reducedFlashing,
     onReady() {
@@ -168,7 +183,15 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
 
   function refreshControls(): void {
     if (!grid) return;
-    grid.setAttribute('aria-busy', String(!canPlay()));
+    const enabled = canPlay();
+    const enabledChanged = enabled !== enabledControls;
+    if (enabledChanged) {
+      enabledControls = enabled;
+      grid.setAttribute('aria-busy', String(!enabled));
+      for (const { button } of boardCells.values()) button.setAttribute('aria-disabled', String(!enabled));
+    }
+    if (labeledSnapshot === snapshot) return;
+    labeledSnapshot = snapshot;
     const blockers = new Map(snapshot.obstacles.map((obstacle) => [positionKey(obstacle), obstacle]));
     for (const [key, { at, button, gridcell }] of boardCells) {
       const tile = snapshot.board[at.row][at.col];
@@ -182,7 +205,6 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       button.setAttribute('aria-label', [
         `Row ${at.row + 1}, column ${at.col + 1}`, piece, special, obstacle, exit,
       ].filter(Boolean).join(', '));
-      button.setAttribute('aria-disabled', String(!canPlay()));
       gridcell.setAttribute('aria-selected', String(selected?.button === button));
       button.dataset.piece = tile?.kind === 'gem' ? tile.color : (tile?.kind ?? '');
       button.dataset.special = tile?.kind === 'gem' ? (tile.special ?? '') : '';
@@ -247,6 +269,12 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     invoke(() => options.onSwap?.(from.at, to.at));
   }
 
+  function clearGesture(pointer?: number): void {
+    if (!gesture || (pointer !== undefined && gesture.pointer !== pointer)) return;
+    delete gesture.from.button.dataset.pressed;
+    gesture = null;
+  }
+
   function activate(cell: AccessibleCell): void {
     if (!canPlay()) return;
     focus(cell, false);
@@ -277,6 +305,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     }));
     if (!to) return;
     gesture.swiped = true;
+    delete from.button.dataset.pressed;
     suppressClick = true;
     swap(from, to);
   }
@@ -301,18 +330,19 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       const cell = lookup(event.target);
       if (!cell || !canPlay() || event.button !== 0 || gesture) return;
       gesture = { pointer: event.pointerId, from: cell, x: event.clientX, y: event.clientY, swiped: false };
+      cell.button.dataset.pressed = 'true';
       if (event.isTrusted) cell.button.setPointerCapture?.(event.pointerId);
     }, { signal });
     grid.addEventListener('pointermove', onGestureMove, { signal });
     grid.addEventListener('pointerup', (event) => {
       onGestureMove(event);
-      if (event.pointerId === gesture?.pointer) gesture = null;
+      clearGesture(event.pointerId);
     }, { signal });
     grid.addEventListener('pointercancel', (event) => {
-      if (event.pointerId === gesture?.pointer) gesture = null;
+      clearGesture(event.pointerId);
     }, { signal });
     grid.addEventListener('lostpointercapture', (event) => {
-      if (event.pointerId === gesture?.pointer) gesture = null;
+      clearGesture(event.pointerId);
     }, { signal });
     grid.addEventListener('keydown', (event) => {
       const cell = lookup(event.target);
@@ -340,7 +370,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   }
 
   const game = new Phaser.Game({
-    type: Phaser.AUTO,
+    type: options.quality === 'low' ? Phaser.CANVAS : Phaser.AUTO,
     parent: canvasRoot,
     width,
     height,
@@ -356,15 +386,19 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
 
   refreshControls();
   return {
-    async play(result) {
+    beginSwap(from, to) {
+      return destroyed ? Promise.resolve() : scene.beginSwap(from, to);
+    },
+    async play(result, onEvent) {
       if (destroyed) return;
+      const revision = ++playbackRevision;
       playing = true;
       pick(null);
       refreshControls();
       try {
-        await scene.play(result);
+        await scene.play(result, onEvent);
       } finally {
-        if (!destroyed) {
+        if (!destroyed && revision === playbackRevision) {
           snapshot = result.snapshot;
           playing = false;
           scene.setDirection(direction ?? snapshot.queuedShift);
@@ -374,17 +408,26 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     },
     render(next) {
       if (destroyed) return;
+      playbackRevision++;
+      playing = false;
+      for (const animation of trails.values()) animation?.cancel();
       snapshot = next;
       scene.render(next);
+      scene.setDirection(direction ?? next.queuedShift);
       refreshControls();
     },
     setLocked(next) {
       if (destroyed) return;
       locked = next;
-      if (locked) pick(null);
+      if (locked) {
+        clearGesture();
+        pick(null);
+      }
       refreshControls();
     },
     setPreferences(preferences) {
+      reducedMotion = preferences.reducedMotion ?? reducedMotion;
+      reducedFlashing = preferences.reducedFlashing ?? reducedFlashing;
       scene.setPreferences(preferences);
     },
     setTargeting(next) {
@@ -396,8 +439,41 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       direction = next;
       scene.setDirection(direction);
     },
-    previewHint(from, to) {
-      scene.setHint([from, to]);
+    setDeliveryPreview(from, exits = options.exits) {
+      scene.setDeliveryPreview(from, exits);
+    },
+    previewHint(from, to, matches = []) {
+      scene.previewHint(from, to, matches);
+    },
+    sendGoalTrail(at, target, color) {
+      if (destroyed || reducedMotion || !target.isConnected) return;
+      let spark = [...trails].find(([, animation]) => !animation)?.[0];
+      if (!spark) {
+        if (trails.size >= MAX_GOAL_TRAILS) return;
+        spark = document.createElement('span');
+        spark.className = 'mm-goal-trail';
+        spark.setAttribute('aria-hidden', 'true');
+        document.body.append(spark);
+      }
+      const start = host.getBoundingClientRect();
+      const end = target.getBoundingClientRect();
+      const x = (at.col + 0.5) * start.width / cols + start.left;
+      const y = (at.row + 0.5) * start.height / rows + start.top;
+      const dx = end.left + end.width / 2 - x;
+      const dy = end.top + end.height / 2 - y;
+      spark.style.left = `${x}px`;
+      spark.style.top = `${y}px`;
+      spark.style.setProperty('--trail-color', color ? TRAIL_COLORS[color] : '#ffe8a3');
+      const opacity = reducedFlashing ? 0.65 : 0.96;
+      const animation = spark.animate([
+        { transform: 'translate(-50%, -50%) scale(.5)', opacity },
+        { transform: `translate(calc(-50% + ${dx * 0.27 + 24}px), calc(-50% + ${dy * 0.56 - 18}px)) scale(1)`, opacity, offset: 0.48 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.35)`, opacity: 0 },
+      ], { duration: 335, easing: 'ease-out' });
+      trails.set(spark, animation);
+      const release = () => { if (trails.get(spark) === animation) trails.set(spark, null); };
+      animation.onfinish = release;
+      animation.oncancel = release;
     },
     setHint(positions) {
       scene.setHint(positions);
@@ -408,6 +484,11 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      for (const [spark, animation] of trails) {
+        animation?.cancel();
+        spark.remove();
+      }
+      trails.clear();
       controller.abort();
       scene.cancel();
       game.destroy(true);

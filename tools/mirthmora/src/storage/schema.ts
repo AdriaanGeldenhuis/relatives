@@ -1,13 +1,13 @@
 import { DIRECTIONS, GEM_COLORS, OBSTACLES, SPECIALS } from '../core/types';
 import { BOOSTER_IDS, defaultSettings, STARTING_GOLD } from './config';
 import { UnsupportedSaveVersionError } from './errors';
-import type { GameRun, PlayerProfile, RunMode, Settings } from './types';
+import type { GameRun, PlayerProfile, RunMode, Settings, TrailJourney } from './types';
 
-export const RUN_MODES: readonly RunMode[] = ['campaign', 'daily', 'expedition'];
+export const RUN_MODES: readonly RunMode[] = ['campaign', 'daily', 'expedition', 'trail'];
 
 export function createPlayerProfile(now = new Date().toISOString()): PlayerProfile {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     revision: 0,
     gold: STARTING_GOLD,
     stars: 0,
@@ -16,6 +16,7 @@ export function createPlayerProfile(now = new Date().toISOString()): PlayerProfi
     levels: {},
     daily: {},
     expeditions: {},
+    trail: { active: null, records: [] },
     runs: {},
     inventory: { hammer: 1, cross: 1, swap: 1, shuffle: 1, rainbow: 1 },
     restored: [],
@@ -69,6 +70,8 @@ export function validSettings(settings: unknown): settings is Settings {
   return object(settings)
     && typeof settings.music === 'boolean'
     && typeof settings.sound === 'boolean'
+    && integer(settings.musicVolume, 0, 100)
+    && integer(settings.soundVolume, 0, 100)
     && typeof settings.haptics === 'boolean'
     && typeof settings.reducedMotion === 'boolean'
     && typeof settings.reducedFlashing === 'boolean'
@@ -133,11 +136,30 @@ export function validRun(run: unknown, expectedMode?: string): run is GameRun {
   if (run.mode === 'expedition') {
     return identifier(run.routeId) && integer(run.boardIndex ?? 0, 0, 2) && integer(run.routeScore ?? 0) && integer(run.routeMoves ?? 0);
   }
+  if (run.mode === 'trail') return identifier(run.trailId) && integer(run.trailStage, 1);
   return true;
 }
 
+function validTrailJourney(value: unknown): value is Record<string, unknown> & TrailJourney {
+  return object(value) && identifier(value.id) && integer(value.version, 1) && integer(value.seed, 0, 0xffffffff)
+    && integer(value.stagesCleared) && integer(value.score) && Array.isArray(value.path) && value.path.every(identifier)
+    && value.path.length >= value.stagesCleared && value.path.length <= value.stagesCleared + 1;
+}
+
+function validTrail(value: unknown, run: unknown): boolean {
+  if (!object(value) || !Array.isArray(value.records) || !value.records.every(record => validTrailJourney(record)
+    && record.path.length === record.stagesCleared + 1 && timestamp(record.endedAt))) return false;
+  const { active } = value;
+  if (active === null) return run === undefined;
+  if (!validTrailJourney(active)) return false;
+  if (run === undefined) return active.path.length === active.stagesCleared;
+  return validRun(run, 'trail') && run.trailId === active.id && run.contentVersion === active.version
+    && run.trailStage === active.stagesCleared + 1 && active.path.length === run.trailStage
+    && run.levelId === active.path.at(-1);
+}
+
 function isProfile(value: Record<string, unknown>): value is Record<string, unknown> & PlayerProfile {
-  return value.schemaVersion === 2
+  return value.schemaVersion === 3
     && integer(value.revision) && integer(value.gold) && integer(value.lifetimeStars) && integer(value.stars, 0, value.lifetimeStars)
     && integer(value.unlockedLevel, 1)
     && dictionary(value.levels, identifier, entry => object(entry) && integer(entry.index, 1)
@@ -147,6 +169,7 @@ function isProfile(value: Record<string, unknown>): value is Record<string, unkn
     && dictionary(value.expeditions, identifier, entry => object(entry) && integer(entry.bestScore)
       && integer(entry.bestMoves) && integer(entry.clears, 1))
     && object(value.runs) && Object.entries(value.runs).every(([mode, run]) => validRun(run, mode))
+    && validTrail(value.trail, value.runs.trail)
     && object(value.inventory) && BOOSTER_IDS.every(booster => integer((value.inventory as Record<string, unknown>)[booster]))
     && Array.isArray(value.restored) && value.restored.every(identifier) && new Set(value.restored).size === value.restored.length
     && validSettings(value.settings)
@@ -163,11 +186,22 @@ function isProfile(value: Record<string, unknown>): value is Record<string, unkn
       && dictionary(entry.boosters, key => BOOSTER_IDS.some(booster => booster === key), count => integer(count, Number.MIN_SAFE_INTEGER)));
 }
 
-/** Revision two adds presets, visit tracking, and a bounded economy history. */
+/** Revision three adds the Endless Trail checkpoint, records, and audio volumes. */
 export function decodeProfile(raw: unknown): PlayerProfile | null {
   if (!object(raw)) return null;
-  if (integer(raw.schemaVersion, 3)) throw new UnsupportedSaveVersionError(raw.schemaVersion);
+  if (integer(raw.schemaVersion, 4)) throw new UnsupportedSaveVersionError(raw.schemaVersion);
   if (isProfile(raw)) return raw;
+  if (raw.schemaVersion === 2) {
+    if (!object(raw.settings)) return null;
+    const { musicVolume, soundVolume } = defaultSettings();
+    const migrated = {
+      ...raw,
+      schemaVersion: 3,
+      trail: { active: null, records: [] },
+      settings: { musicVolume, soundVolume, ...raw.settings },
+    };
+    return isProfile(migrated) ? migrated : null;
+  }
   if (raw.schemaVersion !== 1 || !integer(raw.revision) || !integer(raw.gold) || !integer(raw.stars) || !object(raw.inventory)) return null;
 
   const defaults = createPlayerProfile();
@@ -180,7 +214,7 @@ export function decodeProfile(raw: unknown): PlayerProfile | null {
   const migrated: Record<string, unknown> = {
     ...defaults,
     ...raw,
-    schemaVersion: 2,
+    schemaVersion: 3,
     lifetimeStars: raw.lifetimeStars ?? raw.stars,
     settings: { ...defaults.settings, ...(object(raw.settings) ? raw.settings : {}) },
     selectedCosmetic: raw.selectedCosmetic ?? firstCosmetic ?? defaults.selectedCosmetic,

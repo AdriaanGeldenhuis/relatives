@@ -9,6 +9,11 @@ const unlockedCoats = new Map<string, Coat>([
   ['lumi-starlight', { fur: 0xb8a4eb, paws: 0x735289, face: 0xeadcff, iris: 0x8eecff, light: 0x287887, metal: 0xd1bcff }],
   ['lumi-heartgrove', { fur: 0x81bc87, paws: 0x487064, face: 0xe1ffe3, iris: 0xe9ffb8, light: 0x507d33, metal: 0xb2f4c7 }],
   ['lumi-traveler', { fur: 0xee6d57, paws: 0xa3436b, face: 0xffdac7, iris: 0xa1d9fd, light: 0x244b6c, metal: 0xffcd87 }],
+  ['lumi-trail-ember', { fur: 0xf75942, paws: 0x96233b, face: 0xffbf9b, iris: 0xffdc63, light: 0x9c371a, metal: 0xffc975 }],
+  ['lumi-trail-aurora', { fur: 0x53d9bc, paws: 0x316e86, face: 0xdffff2, iris: 0xc8fcbf, light: 0x27a87b, metal: 0x8afbe4 }],
+  ['lumi-trail-crown', { fur: 0xffedc3, paws: 0xbb884d, face: 0xfff7e8, iris: 0xbfcaff, light: 0xa87826, metal: 0xffd257 }],
+  ['lumi-frostlight', { fur: 0x81bdaa, paws: 0x434b9c, face: 0xe6f2ff, iris: 0xb7f4fd, light: 0x4972de, metal: 0xb6d4ff }],
+  ['lumi-tidekeeper', { fur: 0x2c9fca, paws: 0x59419f, face: 0xe6f6ec, iris: 0xffd782, light: 0x045665, metal: 0xffdd8f }],
 ]);
 
 export function buildLumi(cosmetic: string) {

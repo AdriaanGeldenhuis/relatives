@@ -19,6 +19,8 @@ export function defaultSettings(): Settings {
   return {
     music: true,
     sound: true,
+    musicVolume: 75,
+    soundVolume: 85,
     haptics: true,
     reducedMotion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
     reducedFlashing: false,
@@ -48,7 +50,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   },
   {
     id: 'keeper', name: 'Keeper of Heartgrove', description: 'Restore all three forest landmarks.', gold: 100, cosmetic: 'lumi-heartgrove',
-    unlocked: profile => profile.restored.length >= 3,
+    unlocked: profile => ['lantern-hollow', 'whisperbridge', 'heartgrove'].every(id => profile.restored.includes(id)),
   },
   {
     id: 'daily-defender', name: 'Daily Defender', description: 'Complete seven different daily challenges.', gold: 80, booster: 'shuffle',
@@ -60,6 +62,6 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   },
   {
     id: 'realm-champion', name: 'Realm Champion', description: 'Complete all 30 Enchanted Forest levels.', gold: 150, booster: 'rainbow',
-    unlocked: profile => Object.keys(profile.levels).length >= 30,
+    unlocked: profile => Object.values(profile.levels).filter(level => level.index <= 30).length >= 30,
   },
 ];

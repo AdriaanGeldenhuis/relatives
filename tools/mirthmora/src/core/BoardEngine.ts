@@ -1,7 +1,6 @@
 import { BoardModel } from './BoardModel';
 import { CascadeEngine, RESOLUTION_LIMIT } from './CascadeEngine';
 import { detectMatches, hasMatchAt } from './MatchDetector';
-import { advanceObjectives } from './Objectives';
 import { crossBlast, comboFor } from './SpecialGemEngine';
 import { adjacent, BALANCE, OBSTACLE_RULES } from './rules';
 import type {
@@ -178,8 +177,7 @@ export class BoardEngine {
           return gem?.kind === 'gem' && gem.special !== 'rainbow' && gem.color === selected;
         });
         if (targets.length === 0) return 'invalid-target';
-        advanceObjectives(model.data.objectives, { kind: 'activate', special: 'rainbow' });
-        resolver.resolve({ effects: [{ at, special: 'rainbow', targets }] });
+        resolver.resolve({ effects: [{ at, special: 'rainbow', targets }], activation: 'rainbow' });
       }
     }
     this.finish(events);

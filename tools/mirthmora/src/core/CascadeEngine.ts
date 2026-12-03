@@ -5,7 +5,7 @@ import type { MatchPlan } from './MatchDetector';
 import { advanceObjectives } from './Objectives';
 import { areaBlast, columnBlast, crossBlast, isLightning, rowBlast } from './SpecialGemEngine';
 import { adjacent, BALANCE, comparePositions, OBSTACLE_RULES, positionKey } from './rules';
-import type { BoardEvent, Combo, Direction, Gem, GemColor, LocatedTile, Position, Special } from './types';
+import type { BoardEvent, Combo, Direction, Gem, GemColor, LocatedTile, Position, Special, TurnProgress } from './types';
 
 export const RESOLUTION_LIMIT = Symbol('resolution-limit');
 
@@ -15,12 +15,14 @@ interface Effect {
   combo?: Combo;
   targets: Position[];
   damageOnly?: boolean;
+  progress?: TurnProgress;
 }
 
 export interface StartingWave {
   match?: MatchPlan;
   effects?: Effect[];
   consumed?: { at: Position; gem: Gem }[];
+  activation?: Special;
 }
 
 export class CascadeEngine {
@@ -105,11 +107,19 @@ export class CascadeEngine {
     return { effects, consumed: gap };
   }
 
-  private resolveWave({ match, effects = [], consumed = [] }: StartingWave, cascade: number): void {
+  private progressSince(before: readonly number[]): number[] {
+    return this.model.data.objectives.map(({ progress }, index) => progress - before[index]!);
+  }
+
+  private objectiveValues(): number[] {
+    return this.model.data.objectives.map(({ progress }) => progress);
+  }
+
+  private resolveWave({ match, effects = [], consumed = [], activation }: StartingWave, cascade: number): void {
     const model = this.model;
     const keys = new Set<string>();
     const clears = new Map<number, LocatedTile>();
-    const updated = new Map<string, Position>();
+    const updated = new Map<string, { at: Position; progress?: TurnProgress }>();
     const pointsBefore = model.data.score;
     const queue = [...effects];
 
@@ -118,10 +128,15 @@ export class CascadeEngine {
       if (special) advanceObjectives(model.data.objectives, { kind: 'activate', special });
     };
 
+    const beforeCombo = this.objectiveValues();
+    if (activation) advanceObjectives(model.data.objectives, { kind: 'activate', special: activation });
     for (const { at, gem } of consumed) {
       clears.set(gem.id, { at, tile: gem });
       keys.add(positionKey(at));
       activate(gem);
+    }
+    if ((consumed.length || activation) && queue[0]) {
+      queue[0] = { ...queue[0], progress: { objectives: this.progressSince(beforeCombo) } };
     }
 
     const mark = (at: Position) => {
@@ -130,8 +145,9 @@ export class CascadeEngine {
       if (tile?.kind !== 'gem' || clears.has(tile.id)) return;
       clears.set(tile.id, { at, tile });
       if (!tile.special) return;
+      const before = this.objectiveValues();
       activate(tile);
-      queue.push(this.specialEffect(at, tile, keys));
+      queue.push({ ...this.specialEffect(at, tile, keys), progress: { objectives: this.progressSince(before) } });
     };
 
     if (match?.cells.length || queue.length) model.phase('ACTIVATING_SPECIALS', this.events);
@@ -150,13 +166,15 @@ export class CascadeEngine {
         for (const at of effect.targets) mark(at);
       }
     }
-    for (const at of updated.values()) {
+    for (const { at, progress } of updated.values()) {
       const remaining = model.obstacle(at);
-      this.events.push({ type: 'obstacle', at, obstacle: remaining ? { ...remaining } : null });
+      this.events.push({ type: 'obstacle', at, obstacle: remaining ? { ...remaining } : null, progress });
     }
 
     const tiles = [...clears.values()].sort((a, b) => comparePositions(a.at, b.at));
     if (tiles.length || updated.size) model.phase('CLEARING', this.events);
+    const beforeClear = this.objectiveValues();
+    const beforeClearScore = model.data.score;
     for (const { at, tile } of tiles) {
       model.place(at, null);
       if (tile.kind !== 'gem') continue;
@@ -166,7 +184,10 @@ export class CascadeEngine {
       }
       model.score(BALANCE.gemPoints * Math.min(cascade, 4));
     }
-    if (tiles.length) this.events.push({ type: 'clear', tiles, score: model.data.score - pointsBefore, cascade });
+    if (tiles.length) this.events.push({
+      type: 'clear', tiles, score: model.data.score - pointsBefore, cascade,
+      progress: { objectives: this.progressSince(beforeClear), points: model.data.score - beforeClearScore, energy: model.data.energy },
+    });
 
     for (const creation of match?.specials ?? []) {
       const at = creation.at;
@@ -187,9 +208,10 @@ export class CascadeEngine {
     const { falling, delivered } = applyGravity(data.board, lanes, (at) => exits.has(positionKey(at)));
     if (falling.length) this.events.push({ type: 'fall', tiles: falling, direction: this.direction });
     for (const { at, tile } of delivered) {
+      const before = this.objectiveValues();
       advanceObjectives(data.objectives, { kind: 'deliver', objectId: tile.objectId });
       model.score(BALANCE.deliverPoints);
-      this.events.push({ type: 'deliver', at, tile });
+      this.events.push({ type: 'deliver', at, tile, progress: { objectives: this.progressSince(before), points: BALANCE.deliverPoints } });
     }
     model.phase('REFILLING', this.events);
     const configuredSpawns = level.spawns?.[this.direction];
@@ -198,7 +220,7 @@ export class CascadeEngine {
     if (filled.length) this.events.push({ type: 'refill', tiles: filled, direction: this.direction });
   }
 
-  private damage(targets: Position[], match: boolean, updated: Map<string, Position>): void {
+  private damage(targets: Position[], match: boolean, updated: Map<string, { at: Position; progress?: TurnProgress }>): void {
     const model = this.model;
     for (const obstacle of [...model.data.obstacles]) {
       const rule = OBSTACLE_RULES[obstacle.kind];
@@ -207,15 +229,18 @@ export class CascadeEngine {
       if (!direct && !nearby) continue;
       const { row, col } = obstacle;
       const at = { row, col };
-      updated.set(positionKey(at), at);
+      const changed: { at: Position; progress?: TurnProgress } = { at };
+      updated.set(positionKey(at), changed);
       obstacle.hp--;
       if (obstacle.hp > 0) continue;
+      const before = this.objectiveValues();
       model.data.obstacles = model.data.obstacles.filter((existing) => existing !== obstacle);
       advanceObjectives(model.data.objectives, { kind: 'destroy', obstacle });
       if (obstacle.rescueId) {
         advanceObjectives(model.data.objectives, { kind: 'rescue', objectId: obstacle.rescueId });
       }
       model.score(BALANCE.obstaclePoints);
+      changed.progress = { objectives: this.progressSince(before), points: BALANCE.obstaclePoints };
     }
   }
 

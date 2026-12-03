@@ -22,7 +22,7 @@ $familyId = (int)$user['family_id'];
 $games = [
     'mirthmora' => [
         'name' => 'MIRTHMORA', 'path' => 'mirthmora', 'type' => 'Match-3 adventure · Offline', 'modes' => 'solo offline',
-        'copy' => 'Turn gravity, rescue magical creatures and restore the Enchanted Forest.',
+        'copy' => 'Turn gravity, rescue magical creatures across 90 levels, and see how far you can go in Endless Trail.',
         'art' => '/games/mirthmora/art/forest.webp', 'size' => [1536, 1024]
     ],
     'who-did-that' => [

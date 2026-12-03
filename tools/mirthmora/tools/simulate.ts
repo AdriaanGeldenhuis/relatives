@@ -6,6 +6,7 @@ import { positionKey, samePosition } from '../src/core/rules'
 import { RULES_VERSION } from '../src/core/types'
 import type { BoardSnapshot, Direction, GameAction, LevelDefinition, Position, Swap } from '../src/core/types'
 import { campaignLevels, contentVersion, dailyVariants, expeditions } from '../src/levels'
+import { trailBoards } from '../src/levels/trail'
 
 type Strategy = 'random' | 'greedy' | 'lookahead'
 type SwapAction = Extract<GameAction, { type: 'swap' }>
@@ -240,6 +241,7 @@ function options(args: string[]) {
     verifyContent: args.includes('--verify-content'),
     proofOnly: args.includes('--proof-only'),
     levelFilter: valueAfter('--level'),
+    catalog: valueAfter('--catalog'),
   }
 }
 
@@ -310,13 +312,22 @@ function stress(levels: readonly LevelDefinition[], limit: number): void {
 }
 
 const args = options(process.argv.slice(2))
-const fullCatalog = [...campaignLevels, ...dailyVariants, ...expeditions.flatMap(route => route.levels)]
+const catalogs = {
+  campaign: campaignLevels,
+  daily: dailyVariants,
+  expeditions: expeditions.flatMap(route => route.levels),
+  trail: trailBoards.map(board => board.level),
+}
+if (args.catalog && !Object.hasOwn(catalogs, args.catalog)) {
+  throw new Error(`Unknown catalog: ${args.catalog}. Choose ${Object.keys(catalogs).join(', ')}.`)
+}
+const fullCatalog = args.catalog ? catalogs[args.catalog as keyof typeof catalogs] : Object.values(catalogs).flat()
 const filter = (levels: readonly LevelDefinition[]): readonly LevelDefinition[] => (
   args.levelFilter ? levels.filter(level => level.id === args.levelFilter) : levels
 )
 const stressLevels = filter(fullCatalog)
 if (!stressLevels.length) throw new Error(`Unknown level: ${args.levelFilter}`)
 if (args.verifyContent || args.proofOnly || args.replays) {
-  verifyContent(args.verifyContent || args.levelFilter ? stressLevels : campaignLevels, args.replays)
+  verifyContent(args.verifyContent || args.levelFilter || args.catalog ? stressLevels : campaignLevels, args.replays)
 }
 if (!args.proofOnly) stress(stressLevels, args.runs)

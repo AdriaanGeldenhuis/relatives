@@ -1,0 +1,102 @@
+.trail-page {
+  width: min(calc(100% - 1.25rem), 910px);
+  --trail-fern: #9ef1c7;
+  --trail-border: #a1e7c14b;
+  --trail-copy: #d4e5d9;
+}
+.trail-hero {
+  position: relative;
+  display: grid;
+  align-content: end;
+  isolation: isolate;
+  overflow: clip;
+  min-height: clamp(155px, 25vw, 252px);
+  padding: clamp(1rem, 3.5vw, 2rem);
+  border: 1px solid var(--trail-border);
+  border-radius: 20px;
+  background: linear-gradient(90deg, #0f151df5 7%, #10241fde 33%, #18152a5e 100%), url('/art/forest.webp') center 61% / cover;
+  box-shadow: 0 17px 44px #0b091851, inset 0 0 36px #52ad8561;
+}
+.trail-hero__copy { max-width: 30rem; }
+.trail-hero .page-title { margin: 0 0 .35rem; color: #fff0c1; text-wrap: balance; }
+.trail-hero p, .trail-panel > p { color: var(--trail-copy); line-height: 1.45; }
+.trail-hero p strong { color: var(--trail-fern); }
+.trail-hero .btn { margin-top: .85rem; }
+.trail-route { margin-top: clamp(1rem, 3vw, 1.6rem); }
+.trail-route h2, .trail-panel h2 {
+  margin: 0 0 .7rem;
+  font: 720 clamp(1rem, 2.2vw, 1.28rem)/1.22 var(--serif);
+  color: #f8ebbc;
+}
+.trail-choices, .trail-extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.45rem, 2.5vw, 1.12rem); }
+.trail-board {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: .64rem;
+  padding: clamp(.48rem, 2.4vw, 1.22rem);
+  border-radius: 14px;
+  border: 1px solid var(--trail-border);
+  background: radial-gradient(ellipse at 50% 0, #2d65485c, transparent 62%), linear-gradient(140deg, #202d31, #1b142b 75%);
+  box-shadow: 0 12px 30px #0d061d55, inset 0 1px #a8e8c120;
+}
+.trail-board:nth-child(2) {
+  border-color: #cea8f267;
+  background: radial-gradient(ellipse at 50% 0, #68478f60, transparent 65%), linear-gradient(140deg, #382b4c, #1b142b 75%);
+}
+.trail-board h3 { font-size: clamp(.95rem, 2.4vw, 1.29rem); color: #fff1c9; line-height: 1.12; margin: 0 0 .16rem; }
+.trail-board__header p { color: #e1d4e8; font-size: .875rem; }
+.trail-board__preview {
+  position: relative;
+  width: min(100%, 12.5rem);
+  margin-inline: auto;
+  aspect-ratio: var(--board-ratio, 1);
+  border-radius: 10px;
+  border: 1px solid #d9aaf65f;
+  overflow: hidden;
+  box-shadow: 0 5px 14px #11071d85, 0 0 18px #ba9afe26;
+}
+.trail-board__preview .preview-ice { box-shadow: inset 0 0 8px 2px #a5e2ffc7; }
+.trail-board__preview .preview-obstacle { border-color: #e1b36f; background: repeating-linear-gradient(135deg, #684431, #684431 2px, #43323c 2px, #43323c 5px); }
+.trail-board__preview .preview-exit { outline: 1px solid #fff4ae; outline-offset: -1px; }
+.trail-board .btn { width: 100%; min-height: 44px; padding-inline: .3rem; line-height: 1.2; }
+.trail-goals, .trail-milestones { list-style: none; padding: 0; margin: 0; }
+.trail-goals { display: grid; align-content: start; gap: .26rem; }
+.trail-goals li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: .35rem;
+  align-items: start;
+  padding: .28rem .42rem;
+  border-radius: 6px;
+  background: #18132699;
+  color: #f2e7fa;
+  font-size: .875rem;
+  line-height: 1.2;
+}
+.trail-goals .icon, .trail-goals strong { color: #ffdfa0; }
+.trail-goals li[data-complete="true"] .icon { color: var(--trail-fern); }
+.trail-extra { margin-top: 1rem; }
+.trail-panel {
+  min-width: 0;
+  padding: .9rem clamp(.8rem, 2vw, 1.2rem);
+  border: 1px solid #d8aeed44;
+  border-radius: 12px;
+  background: #211830ef;
+}
+.trail-milestones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+.trail-milestones li { display: grid; gap: .2rem; color: #e3d7ec; }
+.trail-milestones .icon { color: #ffd88b; }
+.trail-milestones [data-earned="true"] .icon { color: var(--trail-fern); }
+.trail-milestones small { display: block; color: #c9c2d0; font-size: .83rem; margin-top: .16rem; }
+.trail-records { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.trail-records th, .trail-records td { padding: .3rem .35rem .3rem 0; border-bottom: 1px solid #bca4d32e; }
+.trail-records th { color: #d8c4eb; font-size: .875rem; font-weight: 550; }
+.trail-records td { color: #fff0c9; }
+.trail-records td:last-child, .trail-records th:last-child { text-align: right; padding-right: 0; }
+@media (max-width: 520px) {
+  .trail-extra { grid-template-columns: 1fr; }
+  .trail-hero { min-height: 125px; }
+  .trail-goals li { grid-template-columns: 1fr auto; padding-inline: .25rem; }
+  .trail-goals .icon { display: none; }
+}

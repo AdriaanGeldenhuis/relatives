@@ -5,5 +5,5 @@ export { createMemoryPlayerStore, openPlayerStore } from './store';
 export type { AnalyticsService, AuthenticationService, CloudSaveService, CommerceService, CompetitionService, RemoteCatalogService, VersionedCatalog } from './services';
 export type {
   AchievementProgress, BoosterId, DailyProgress, DailyRewardProgress, EconomyEntry, ExpeditionProgress, GameRun,
-  LevelProgress, PlayerCommand, PlayerProfile, PlayerStore, RunMode, RunStatistics, Settings,
+  LevelProgress, PlayerCommand, PlayerProfile, PlayerStore, RunMode, RunStatistics, Settings, TrailJourney, TrailProgress, TrailRecord,
 } from './types';

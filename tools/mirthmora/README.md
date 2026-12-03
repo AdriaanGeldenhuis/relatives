@@ -8,13 +8,13 @@ Relatives serves the game at `/games/mirthmora/`. Its PHP entry uses the existin
 
 From `tools/mirthmora`, run `npm ci`, `MIRTHMORA_RELATIVES=1 npm run build`, and `node tools/stage-relatives.mjs ../../games/mirthmora` to prepare the game for a local PHP server. The Relatives deploy workflow builds and stages it automatically on `main`.
 
-MIRTHMORA is a mobile-first match-3 adventure. Chain special gems, turn gravity with Realm Shift, and spend earned Stars to restore the Enchanted Forest alongside Lumi.
+MIRTHMORA is a mobile-first match-3 adventure. Chain special gems, turn gravity with Realm Shift, and spend earned Stars to restore nine landmarks across Enchanted Forest, Frozen Kingdom, and Ocean of Secrets.
 
 ## Getting started
 
 Use Node.js 22 or later and npm. Install dependencies with `npm ci` and start the local game with `npm run dev`. Vite serves the game on port 3000.
 
-Choose **Play Adventure** and swipe or tap two adjacent gems. With a keyboard, move between cells with the arrow keys and select with Enter. The first landmark opens after level 3. Free gravity selection begins at level 16, and Expeditions unlock after level 30. Find the level editor under **Settings** in the development build.
+Choose **Play Adventure** and swipe or tap two adjacent gems. With a keyboard, move between cells with the arrow keys and select with Enter. **Hint** previews a useful move and **How to Play** explains specials and Realm Shift. The first landmark opens after level 3. Endless Trail opens after level 10, free gravity selection begins at level 16, and Expeditions and Frozen Kingdom open after level 30. Ocean of Secrets follows Frozen Kingdom after level 60. Find the level editor under **Settings** in the development build.
 
 | Command | Purpose |
 | --- | --- |

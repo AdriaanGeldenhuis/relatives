@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { BoardEngine } from '../core/BoardEngine';
 import { GEM_COLORS, RULES_VERSION } from '../core/types';
 import type { BoardSnapshot, LevelDefinition } from '../core/types';
+import { getTrailBoard, TRAIL_MILESTONES, trailChoices } from '../levels/trail';
 import {
   BOOSTERS, createPlayerProfile, DAILY_REWARD_GOLD, EXTRA_MOVES_PRICE, openPlayerStore, ProfileConflictError,
   STARTING_GOLD, UnsupportedSaveVersionError,
@@ -217,11 +218,154 @@ describe('IndexedDB save and economy', () => {
       dailyReward: { lastDate: '2026-12-02' },
     });
     const { profile } = await store.read();
-    expect(profile).toMatchObject({ schemaVersion: 2, gold: 370, lifetimeStars: 1, revision: 4, ledger: [] });
+    expect(profile).toMatchObject({ schemaVersion: 3, gold: 370, lifetimeStars: 1, revision: 4, ledger: [] });
     expect(await commit(store, { type: 'claimDailyReward', date: '2026-12-02' })).toEqual(profile);
     await writeRaw('primary', { schemaVersion: 99, gold: 5 });
     await expect(store.read()).rejects.toBeInstanceOf(UnsupportedSaveVersionError);
     await expect(store.read()).rejects.toBeInstanceOf(UnsupportedSaveVersionError);
     store.close();
+  });
+
+  test('migrates a shipped level save and preferences to the Trail profile', async () => {
+    const { open, writeRaw } = browser();
+    const store = await open();
+    await store.read();
+    const current = createPlayerProfile(NOW);
+    const { musicVolume, soundVolume, ...settings } = current.settings;
+    const { trail, ...shipped } = current;
+    const run = campaignRun();
+    await writeRaw('primary', {
+      ...shipped, schemaVersion: 2, revision: 11, gold: 419, lifetimeStars: 8, stars: 5,
+      restored: ['lantern-hollow'], runs: { campaign: run }, settings: { ...settings, sound: false, reducedMotion: true },
+    });
+    const { profile } = await store.read();
+    expect(profile).toMatchObject({
+      schemaVersion: 3, revision: 11, gold: 419, lifetimeStars: 8, stars: 5, restored: ['lantern-hollow'],
+      trail: { active: null, records: [] },
+      settings: { musicVolume, soundVolume, sound: false, reducedMotion: true }, runs: { campaign: run },
+    });
+    store.close();
+  });
+
+  test('awards both expansion restoration appearances once with the Star purchase', async () => {
+    const { open, writeRaw } = browser();
+    const store = await open();
+    await store.read();
+    await writeRaw('primary', { ...createPlayerProfile(NOW), unlockedLevel: 91, stars: 30, lifetimeStars: 40 });
+    const gate = { type: 'restoreLandmark', id: 'crystal-gate', levelRequired: 60, cost: 15 } as const;
+    const observatory = { type: 'restoreLandmark', id: 'sunken-observatory', levelRequired: 90, cost: 15 } as const;
+    await commit(store, gate);
+    const restored = await commit(store, observatory);
+    expect(restored).toMatchObject({ stars: 0, lifetimeStars: 40, restored: [gate.id, observatory.id] });
+    expect(restored.cosmetics).toEqual(expect.arrayContaining(['lumi-frostlight', 'lumi-tidekeeper']));
+    expect(await commit(store, observatory)).toEqual(restored);
+    store.close();
+  });
+});
+
+function terminalTrailRun(run: GameRun, victory: boolean, score: number): GameRun {
+  return {
+    ...run,
+    snapshot: {
+      ...run.snapshot,
+      phase: victory ? 'VICTORY' : 'DEFEAT',
+      score,
+      turn: run.snapshot.turn + 1,
+      movesRemaining: victory ? run.snapshot.movesRemaining - 1 : 0,
+      objectives: victory ? run.snapshot.objectives.map(goal => ({ ...goal, progress: goal.definition.target })) : run.snapshot.objectives,
+    },
+  };
+}
+
+async function unlockTrail(store: PlayerStore): Promise<void> {
+  for (let level = 1; level <= 10; level++) {
+    await commit(store, firstClear(1, { level, levelId: `forest-${String(level).padStart(2, '0')}` }));
+  }
+}
+
+async function chooseBoard(store: PlayerStore): Promise<PlayerProfile> {
+  const active = (await store.read()).profile.trail.active!;
+  const board = trailChoices(active)[0]!;
+  return commit(store, { type: 'chooseTrailBoard', trailId: active.id, levelId: board.level.id });
+}
+
+describe('Endless Trail checkpoints', () => {
+  test('resumes a selected board and the next stage without consuming campaign inventory', async () => {
+    const { open } = browser();
+    const store = await open();
+    const start = { type: 'startTrail', id: 'trail-session', seed: 19687 } as const;
+    await expect(commit(store, start)).rejects.toThrow('Complete level 10');
+    await unlockTrail(store);
+    const initial = await commit(store, start);
+    const options = trailChoices(initial.trail.active!);
+    await expect(commit(store, { type: 'chooseTrailBoard', trailId: start.id, levelId: 'not-a-choice' })).rejects.toThrow('available boards');
+    let profile = await chooseBoard(store);
+    const selected = profile.runs.trail!;
+    const level = getTrailBoard(selected.levelId)!.level;
+    const engine = new BoardEngine(level, selected.snapshot);
+    expect(options[0]!.level.id).toBe(selected.levelId);
+    expect(profile.trail.active?.path).toEqual([selected.levelId]);
+
+    const ordinarySwap = engine.legalSwaps().map(swap => new BoardEngine(level, selected.snapshot).dispatch({ type: 'swap', ...swap }))
+      .find(result => result.accepted && result.snapshot.phase === 'WAITING_FOR_INPUT');
+    expect(ordinarySwap).toBeDefined();
+    const run = { ...selected, snapshot: ordinarySwap!.snapshot };
+    await expect(commit(store, { type: 'saveRun', run, consumeBooster: 'hammer' })).rejects.toThrow('own move budget');
+    await expect(commit(store, { type: 'saveRun', run, purchaseExtraMoves: true })).rejects.toThrow('own move budget');
+    await commit(store, { type: 'saveRun', run });
+    store.close();
+
+    const reopened = await open();
+    profile = (await reopened.read()).profile;
+    expect(profile.runs.trail).toEqual(run);
+    expect(profile.inventory).toEqual(initial.inventory);
+    expect(profile.gold).toBe(initial.gold);
+    const settled = await commit(reopened, { type: 'saveRun', run: terminalTrailRun(run, true, 900) });
+    expect(settled.runs.trail).toBeUndefined();
+    expect(settled.trail.active).toMatchObject({ stagesCleared: 1, score: 900, path: [selected.levelId] });
+    reopened.close();
+
+    const nextSession = await open();
+    const { profile: betweenBoards } = await nextSession.read();
+    expect(trailChoices(betweenBoards.trail.active!)).toEqual(trailChoices(settled.trail.active!));
+    expect(trailChoices(betweenBoards.trail.active!)).toHaveLength(2);
+    nextSession.close();
+  });
+
+  test('ranks completed runs and awards each milestone once across concurrent tabs and retries', async () => {
+    const { open } = browser();
+    const first = await open();
+    const second = await open();
+    await unlockTrail(first);
+    const expected = [
+      { id: 'long', stagesCleared: 20, score: 2200 },
+      { id: 'quick-high', stagesCleared: 5, score: 5500 },
+      { id: 'quick-low', stagesCleared: 5, score: 1050 },
+    ] as const;
+    for (const result of expected) {
+      await commit(first, { type: 'startTrail', id: result.id, seed: 26 });
+      for (let stage = 1; stage <= result.stagesCleared; stage++) {
+        const profile = await chooseBoard(first);
+        const win = { type: 'saveRun', run: terminalTrailRun(profile.runs.trail!, true, 100) } as const;
+        if (stage === 5 && result.id === 'long') {
+          const concurrent = await Promise.allSettled([first.update(profile.revision, win), second.update(profile.revision, win)]);
+          expect(concurrent.filter(outcome => outcome.status === 'fulfilled')).toHaveLength(1);
+          expect(concurrent.find(outcome => outcome.status === 'rejected')).toMatchObject({ reason: expect.any(ProfileConflictError) });
+        } else await commit(first, win);
+      }
+      const profile = await chooseBoard(first);
+      const defeat = { type: 'saveRun', run: terminalTrailRun(profile.runs.trail!, false, result.score - result.stagesCleared * 100) } as const;
+      await commit(first, defeat);
+      await expect(commit(second, defeat)).rejects.toThrow('different Endless Trail board');
+    }
+    const profile = (await second.read()).profile;
+    expect(profile.trail.active).toBeNull();
+    expect(profile.runs.trail).toBeUndefined();
+    expect(profile.trail.records.map(({ id, score, stagesCleared }) => ({ id, stagesCleared, score }))).toEqual(expected);
+    expect(profile.trail.records.every(result => result.path.length === result.stagesCleared + 1)).toBe(true);
+    expect(profile.cosmetics.filter(id => id.startsWith('lumi-trail-'))).toEqual(TRAIL_MILESTONES.map(milestone => milestone.id));
+    expect(Object.keys(profile.claimedRewards).filter(id => id.startsWith('trail:milestone:'))).toHaveLength(3);
+    first.close();
+    second.close();
   });
 });

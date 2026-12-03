@@ -1,14 +1,16 @@
 import { BoardEngine } from '../core/BoardEngine';
 import { RULES_VERSION } from '../core/types';
 import type { ActionResult, BoardSnapshot, GameAction, LevelDefinition } from '../core/types';
-import { campaignLevels, contentVersion, dailyForDate, expeditions } from '../levels';
+import { campaignLevels, dailyForDate, expeditions, getLevelContentVersion } from '../levels';
 import type { CampaignLevel, DailyChallenge, ExpeditionRoute } from '../levels';
+import { getTrailBoard, trailVersion } from '../levels/trail';
 import type { GameRun, PlayerProfile, RunStatistics } from '../storage';
 
 export type Challenge =
   | { mode: 'campaign'; level: CampaignLevel }
   | { mode: 'daily'; level: LevelDefinition; daily: DailyChallenge }
   | { mode: 'expedition'; level: LevelDefinition; route: ExpeditionRoute; index: number }
+  | { mode: 'trail'; level: LevelDefinition; stage: number }
   | { mode: 'test'; level: LevelDefinition };
 
 export interface ActiveGame {
@@ -18,30 +20,40 @@ export interface ActiveGame {
 }
 
 export function savedChallenge(run: GameRun): Challenge | undefined {
-  if (run.contentVersion !== contentVersion || (run.rulesVersion ?? 1) !== RULES_VERSION) return undefined;
+  if ((run.rulesVersion ?? 1) !== RULES_VERSION) return undefined;
+  if (run.mode === 'trail') {
+    const board = getTrailBoard(run.levelId);
+    if (board && run.contentVersion === trailVersion && run.trailStage !== undefined) {
+      return { mode: 'trail', level: board.level, stage: run.trailStage };
+    }
+    return undefined;
+  }
   if (run.mode === 'campaign') {
     const level = campaignLevels.find(value => value.id === run.levelId);
-    return level ? { mode: 'campaign', level } : undefined;
+    return level && run.contentVersion === getLevelContentVersion(level) ? { mode: 'campaign', level } : undefined;
   }
   if (run.mode === 'daily' && run.dailyDate) {
     const daily = dailyForDate(run.dailyDate);
-    return daily.level.id === run.levelId ? { mode: 'daily', level: daily.level, daily } : undefined;
+    return daily.level.id === run.levelId && run.contentVersion === getLevelContentVersion(daily.level)
+      ? { mode: 'daily', level: daily.level, daily } : undefined;
   }
   if (run.mode === 'expedition') {
     const route = expeditions.find(value => value.id === run.routeId);
     const index = run.boardIndex ?? 0;
     const level = route?.levels[index];
-    return level?.id === run.levelId && route ? { mode: 'expedition', level, route, index } : undefined;
+    return level?.id === run.levelId && route && run.contentVersion === getLevelContentVersion(level)
+      ? { mode: 'expedition', level, route, index } : undefined;
   }
   return undefined;
 }
 
 export function newRun(challenge: Exclude<Challenge, { mode: 'test' }>, snapshot: BoardSnapshot): GameRun {
+  if (challenge.mode === 'trail') throw new Error('Choose a board on your Endless Trail before playing.');
   return {
     id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     mode: challenge.mode,
     levelId: challenge.level.id,
-    contentVersion,
+    contentVersion: getLevelContentVersion(challenge.level),
     rulesVersion: RULES_VERSION,
     snapshot,
     statistics: {},
@@ -56,13 +68,16 @@ export function levelLabel(challenge: Challenge): string {
   if (challenge.mode === 'campaign') return String(challenge.level.number).padStart(2, '0');
   if (challenge.mode === 'daily') return 'Daily';
   if (challenge.mode === 'expedition') return `Route ${challenge.index + 1}/3`;
+  if (challenge.mode === 'trail') return `Stage ${challenge.stage}`;
   return 'Test';
 }
 
 export function matchSavedRun(challenge: Challenge, profile: PlayerProfile): GameRun | undefined {
   if (challenge.mode === 'test') return undefined;
   const run = profile.runs[challenge.mode];
-  return run?.levelId === challenge.level.id && run.contentVersion === contentVersion && (run.rulesVersion ?? 1) === RULES_VERSION ? run : undefined;
+  if (run?.levelId !== challenge.level.id || (run.rulesVersion ?? 1) !== RULES_VERSION) return undefined;
+  if (challenge.mode === 'trail') return run.contentVersion === trailVersion && run.trailStage === challenge.stage ? run : undefined;
+  return run.contentVersion === getLevelContentVersion(challenge.level) ? run : undefined;
 }
 
 export function recordAction(before: BoardSnapshot, result: ActionResult, action: GameAction, stats: RunStatistics = {}): RunStatistics {

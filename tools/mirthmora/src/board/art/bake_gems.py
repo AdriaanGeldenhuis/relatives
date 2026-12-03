@@ -1,4 +1,4 @@
-"""Bake the original six MIRTHMORA gem sculpts for the straight-on game board.
+"""Bake MIRTHMORA's six original jewelry cuts for the straight-on board.
 
 Run blender -b -t 2 --python src/board/art/bake_gems.py -- <output directory>.
 Use atlas.py afterward to assemble the transparent bakes into the shipped atlas.
@@ -36,70 +36,76 @@ GEMS = {
          (0.13, 0.63), (0.0, 0.46), (-0.13, 0.63), (-0.36, 0.77),
          (-0.63, 0.76), (-0.82, 0.61), (-0.93, 0.33), (-0.89, 0.02),
          (-0.68, -0.31), (-0.40, -0.61)],
-        ['a7042f', 'f1265f', 'ff537d', 'ff7697', 'd60947'],
-        (0, -0.12), 0.52,
+        ['4e0214', '9e0928', 'ed1747', 'ff5770', 'b10835', 'ff97a1'],
+        (0, -0.19), 0.44,
     ),
     'sapphire': (
-        [(0, -0.97), (0.60, -0.60), (0.70, 0.16), (0.48, 0.64),
-         (0, 0.97), (-0.48, 0.64), (-0.70, 0.16), (-0.60, -0.60)],
-        ['0c57a7', '159be2', '2ccfff', '7fedff', '0e70c2'],
-        (0.02, 0.08), 0.64,
+        [(0, -1.00), (0.49, -0.62), (0.61, -0.23), (0.59, 0.30),
+         (0.30, 0.67), (0, 1.02), (-0.33, 0.68), (-0.60, 0.28),
+         (-0.61, -0.30), (-0.43, -0.67)],
+        ['031e54', '103ca9', '1689eb', '38cffc', '075bc5', 'a2eeff'],
+        (-0.13, 0.04), 0.52,
     ),
     'gold': (
-        radial(10, 0.99, 1.0, math.pi / 2, 0.56),
-        ['aa540d', 'ffc53c', 'ffe261', 'fff38d', 'eb8617'],
-        (0, 0.03), 0.38,
+        radial(10, 1.04, 1.02, math.pi / 2, 0.57),
+        ['653208', 'b4680a', 'f6b523', 'ffe76c', 'db8910', 'fff1a8'],
+        (0, 0.01), 0.32,
     ),
     'emerald': (
-        [(-0.78, -0.73), (-0.29, -0.78), (0.18, -0.68), (0.56, -0.43),
-         (0.78, -0.07), (0.87, 0.33), (0.90, 0.85), (0.39, 0.78),
-         (-0.03, 0.72), (-0.40, 0.51), (-0.66, 0.22), (-0.80, -0.17)],
-        ['006956', '04ba81', '18dfa0', '5effba', '009b70'],
-        (-0.02, -0.05), 0.49,
+        [(-0.88, -0.77), (-0.41, -0.81), (0.04, -0.72), (0.40, -0.53),
+         (0.70, -0.18), (0.84, 0.25), (0.93, 0.88), (0.47, 0.84),
+         (0.01, 0.75), (-0.43, 0.45), (-0.72, 0.09), (-0.83, -0.24)],
+        ['034834', '077553', '09bb81', '4aebad', '008a5d', '9affa0'],
+        (0.07, -0.02), 0.47,
     ),
     'amethyst': (
-        [(-0.06, -0.94), (0.08, -0.94), (0.83, -0.13), (0.87, 0.03),
-         (0.10, 0.93), (-0.09, 0.93), (-0.86, 0.03), (-0.82, -0.13)],
-        ['6220a2', '9d40df', 'bc61ff', 'de92ff', '8023cc'],
-        (0.04, 0.03), 0.56,
+        [(-0.07, -0.89), (0.07, -0.89), (0.98, -0.05), (0.98, 0.06),
+         (0.07, 0.90), (-0.07, 0.90), (-0.98, 0.06), (-0.98, -0.05)],
+        ['25034d', '67129a', 'a437e5', 'db7bff', '8224bf', 'f1b4ff'],
+        (0.01, 0.02), 0.45,
     ),
     'amber': (
-        radial(8, 0.90, 0.83, math.pi / 8),
-        ['a73f0f', 'ec671a', 'ff962d', 'ffc16b', 'd65110'],
-        (0.02, 0), 0.62,
+        radial(8, 1.02, 0.81, math.pi / 8),
+        ['63140a', 'ae3709', 'ee6c17', 'ffa143', 'c0450a', 'ffe0a0'],
+        (0.07, 0), 0.50,
     ),
 }
 
 
-def material(name, hex_color, roughness=0.24):
+def material(name, hex_color, roughness=0.17):
     color = rgb(hex_color)
     result = bpy.data.materials.new(name)
     result.diffuse_color = (*color, 1.0)
     result.use_nodes = True
     shader = result.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Base Color'].default_value = (*color, 1.0)
-    shader.inputs['Metallic'].default_value = 0.19
+    shader.inputs['Metallic'].default_value = 0.36
     shader.inputs['Roughness'].default_value = roughness
-    shader.inputs['Coat Weight'].default_value = 0.44
-    shader.inputs['Coat Roughness'].default_value = 0.21
-    shader.inputs['Specular IOR Level'].default_value = 0.42
+    shader.inputs['Coat Weight'].default_value = 0.56
+    shader.inputs['Coat Roughness'].default_value = 0.12
+    shader.inputs['Specular IOR Level'].default_value = 0.43
+    shader.inputs['IOR'].default_value = 1.78
     return result
 
 
-def ring(points, factor, height, center):
+def ring(points, factor, height, center, step=0.0):
     return [
-        (center[0] + (x - center[0]) * factor, center[1] + (y - center[1]) * factor, height)
-        for x, y in points
+        (center[0] + (x - center[0]) * factor, center[1] + (y - center[1]) * factor,
+         height + step * (index % 2))
+        for index, (x, y) in enumerate(points)
     ]
 
 
 def sculpt(name, points, colors, center, table_scale):
     size = len(points)
+    table_height = 0.55
     vertices = (
-        ring(points, 0.82, -0.14, center)
-        + ring(points, 1.0, 0.00, center)
-        + ring(points, 0.92, 0.14, center)
-        + ring(points, table_scale, 0.43, center)
+        ring(points, 0.79, -0.29, center)
+        + ring(points, 1.00, -0.03, center)
+        + ring(points, 0.96, 0.13, center)
+        + ring(points, (0.96 + table_scale) * 0.55, 0.35, center, 0.055)
+        + ring(points, table_scale, table_height, center)
+        + [(center[0] - 0.09, center[1] + 0.07, table_height - 0.04)]
     )
     faces = [tuple(reversed(range(size)))]
     assignments = [0]
@@ -110,10 +116,16 @@ def sculpt(name, points, colors, center, table_scale):
             (size + index, size + following, 2 * size + following, 2 * size + index),
             (2 * size + index, 2 * size + following, 3 * size + following),
             (2 * size + index, 3 * size + following, 3 * size + index),
+            (3 * size + index, 3 * size + following, 4 * size + following),
+            (3 * size + index, 4 * size + following, 4 * size + index),
+            (4 * size + index, 4 * size + following, 5 * size),
         ])
-        assignments.extend([0, (4, 1, 2)[index % 3], (0, 1, 4, 2)[index % 4], (2, 4, 1, 3)[index % 4]])
-    faces.append(tuple(range(3 * size, 4 * size)))
-    assignments.append(2)
+        assignments.extend([
+            0, (4, 1, 3, 0)[index % 4],
+            (1, 3, 4, 2)[index % 4], (2, 1, 3, 4)[index % 4],
+            (5, 2, 4, 1)[index % 4], (1, 3, 1, 2)[index % 4],
+            (2, 2, 4, 2, 3)[index % 5],
+        ])
     data = bpy.data.meshes.new(f'{name} facets')
     data.from_pydata(vertices, [], faces)
     data.update()
@@ -125,8 +137,10 @@ def sculpt(name, points, colors, center, table_scale):
         face.material_index = assignment
 
     bevel = gem.modifiers.new('Polished edges', 'BEVEL')
-    bevel.width = 0.013
-    bevel.segments = 2
+    bevel.width = 0.018
+    bevel.segments = 3
+    bevel.limit_method = 'ANGLE'
+    bevel.angle_limit = math.radians(16)
     bevel.harden_normals = True
 
     detail = None
@@ -134,18 +148,18 @@ def sculpt(name, points, colors, center, table_scale):
         vein = bpy.data.curves.new('Polished leaf vein', 'CURVE')
         vein.dimensions = '3D'
         vein.resolution_u = 12
-        vein.bevel_depth = 0.017
+        vein.bevel_depth = 0.025
         vein.bevel_resolution = 3
         spline = vein.splines.new('BEZIER')
-        vein_coords = [(-0.57, -0.53, 0.34), (-0.26, -0.30, 0.45),
-                       (0.05, -0.05, 0.46), (0.36, 0.26, 0.445), (0.68, 0.60, 0.28)]
+        vein_coords = [(-0.59, -0.54, 0.32), (-0.28, -0.29, 0.55),
+                       (0.05, -0.05, 0.55), (0.39, 0.31, 0.54), (0.71, 0.63, 0.34)]
         spline.bezier_points.add(len(vein_coords) - 1)
         for point, coord in zip(spline.bezier_points, vein_coords):
             point.co = coord
             point.handle_left_type = 'AUTO'
             point.handle_right_type = 'AUTO'
-        spline.bezier_points[0].radius = 0.2
-        spline.bezier_points[-1].radius = 0.1
+        spline.bezier_points[0].radius = 0.35
+        spline.bezier_points[-1].radius = 0.23
         vein.materials.append(material('Mint vein', '8affbd'))
         detail = bpy.data.objects.new('Mint vein', vein)
         bpy.context.collection.objects.link(detail)
@@ -153,12 +167,13 @@ def sculpt(name, points, colors, center, table_scale):
     return gem, detail
 
 
-def light(name, position, power, color, size):
+def light(name, position, power, color, width, height):
     data = bpy.data.lights.new(name, 'AREA')
     data.energy = power
     data.color = color
-    data.shape = 'DISK'
-    data.size = size
+    data.shape = 'RECTANGLE'
+    data.size = width
+    data.size_y = height
     obj = bpy.data.objects.new(name, data)
     bpy.context.collection.objects.link(obj)
     obj.location = position
@@ -175,19 +190,21 @@ def main():
     camera.data.type = 'ORTHO'
     camera.data.ortho_scale = 2.24
 
-    light('Warm upper softbox', (-2, 3.0, 4.7), 560, (1.0, 0.91, 0.86), 3.2)
-    light('Cool right reflection', (2.9, 1, 3.3), 410, (0.65, 0.78, 1.0), 2.1)
-    light('Warm lower edge', (-0.7, -3.3, 2.2), 240, (1.0, 0.81, 0.66), 1.9)
-    light('Pinlight', (-1.0, 1.1, 3.0), 48, (1.0, 1.0, 1.0), 0.45)
+    light('Warm upper softbox', (-2.5, 2.8, 3.8), 440, (1.0, 0.92, 0.85), 3.0, 1.5)
+    light('Cool rim strip', (2.7, 1.2, 2.45), 245, (0.66, 0.85, 1.0), 0.52, 3.6)
+    light('Warm lower bounce', (0.6, -3.45, 1.6), 120, (1.0, 0.77, 0.59), 2.7, 1.4)
+    light('Upper glint', (-1.15, 1.4, 2.6), 55, (1.0, 1.0, 1.0), 0.28, 1.05)
 
     scene = bpy.context.scene
     scene.camera = camera
-    scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 112
+    scene.cycles.use_denoising = False
     scene.world.use_nodes = True
-    scene.world.node_tree.nodes['Background'].inputs[0].default_value = (0.22, 0.19, 0.27, 1.0)
-    scene.world.node_tree.nodes['Background'].inputs[1].default_value = 0.24
-    scene.view_settings.view_transform = 'AgX'
-    scene.view_settings.look = 'AgX - Medium High Contrast'
+    scene.world.node_tree.nodes['Background'].inputs[0].default_value = (0.30, 0.29, 0.41, 1.0)
+    scene.world.node_tree.nodes['Background'].inputs[1].default_value = 0.44
+    scene.view_settings.view_transform = 'Khronos PBR Neutral'
+    scene.view_settings.exposure = -0.16
     scene.render.film_transparent = True
     scene.render.resolution_x = 192
     scene.render.resolution_y = 192

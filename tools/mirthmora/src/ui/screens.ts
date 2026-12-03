@@ -1,10 +1,11 @@
-import type { BoardSnapshot, GemColor, LevelDefinition, ObjectiveDefinition, ObjectiveProgress } from '../core/types';
-import { campaignLevels, dailyForDate, expeditions, featuredExpedition, landmarks } from '../levels';
+import type { BoardSnapshot, Direction, GemColor, LevelDefinition, ObjectiveDefinition, ObjectiveProgress } from '../core/types';
+import { dailyForDate, expeditions, featuredExpedition, FOREST_FINALE } from '../levels';
+import { TRAIL_UNLOCK_LEVEL } from '../levels/trail';
 import { ACHIEVEMENTS, BOOSTER_IDS, BOOSTERS, DAILY_REWARD_GOLD } from '../storage';
 import type { PlayerProfile, Settings } from '../storage';
 import { icon } from './icons';
 
-export type Screen = 'home' | 'game' | 'map' | 'levels' | 'daily' | 'expeditions' | 'inventory' | 'restoration' | 'achievements' | 'settings' | 'profile' | 'editor';
+export type Screen = 'home' | 'game' | 'map' | 'levels' | 'daily' | 'expeditions' | 'trail' | 'inventory' | 'restoration' | 'achievements' | 'settings' | 'profile' | 'editor';
 type ButtonOptions = { value?: string | number; graphic?: string; tone?: 'gold' | 'text' | 'danger'; large?: boolean; disabled?: boolean };
 
 export const artUrl = (file: string) => `${import.meta.env.BASE_URL}art/${file}`;
@@ -22,7 +23,7 @@ export function iconButton(action: string, label: string, graphic: string, extra
 }
 
 export function stars(rating: number, css = ''): string {
-  return `<span class="stars-inline ${css}" aria-label="${rating} of 3 Stars">${[1, 2, 3].map(value => icon('star', value <= rating ? 'earned' : '')).join('')}</span>`;
+  return `<span class="stars-inline ${css}" role="img" aria-label="${rating} of 3 Stars">${[1, 2, 3].map(value => icon('star', value <= rating ? 'earned' : '')).join('')}</span>`;
 }
 
 const gems: Record<GemColor, [string, string]> = {
@@ -35,27 +36,37 @@ const gems: Record<GemColor, [string, string]> = {
 };
 
 const spirits: Record<string, string> = { ice: 'Ice', crate: 'Crates', stone: 'Stone Barriers', vines: 'Magical Vines', chain: 'Locked Chains', treasure: 'Treasure Boxes', barrier: 'Layered Barriers' };
+const creatureName = (id: string): string => id.split('-').map(word => word ? word[0].toUpperCase() + word.slice(1) : word).join(' ');
 const specials: Record<string, string> = { lightning: 'Lightning Crystals', 'lightning-row': 'Row Lightning', 'lightning-column': 'Column Lightning', butterfly: 'Mystic Butterflies', bomb: 'Nova Bombs', rainbow: 'Rainbow Orbs' };
 
 export function describeObjective(definition: ObjectiveDefinition): { title: string; detail: string; graphic: string; color?: GemColor } {
   switch (definition.kind) {
-    case 'collect': return { title: gems[definition.color][0], detail: 'Collect these gems', graphic: 'spark', color: definition.color };
-    case 'destroy': return { title: definition.obstacle ? spirits[definition.obstacle] : 'Obstacles', detail: 'Clear the barriers', graphic: definition.obstacle === 'ice' ? 'snow' : 'hammer' };
-    case 'score': return { title: 'Target score', detail: 'Build your score', graphic: 'trophy' };
-    case 'rescue': return { title: 'Rescue creatures', detail: 'Break the obstacle holding them', graphic: 'rescue' };
-    case 'deliver': return { title: 'Reach an exit', detail: 'Guide the creature through its gate', graphic: 'deliver' };
-    case 'activate': return { title: definition.special ? specials[definition.special] : 'Activate specials', detail: 'Set off special gems', graphic: 'cross' };
+    case 'collect': return { title: `Collect ${gems[definition.color][0]}`, detail: 'Match these gems', graphic: 'spark', color: definition.color };
+    case 'destroy': return { title: `Clear ${definition.obstacle ? spirits[definition.obstacle] : 'Obstacles'}`, detail: 'Break every layer', graphic: definition.obstacle === 'ice' ? 'snow' : 'hammer' };
+    case 'score': return { title: 'Earn points', detail: 'Make matches and cascades', graphic: 'trophy' };
+    case 'rescue': return { title: definition.objectId ? `Rescue the ${creatureName(definition.objectId)}` : 'Rescue creatures', detail: 'Break the obstacle holding them', graphic: 'rescue' };
+    case 'deliver': return { title: definition.objectId ? `Guide the ${creatureName(definition.objectId)} to an exit` : 'Guide creatures to an exit', detail: 'Guide the creature through its gate', graphic: 'deliver' };
+    case 'activate': return { title: definition.special ? `Activate ${specials[definition.special]}` : 'Activate specials', detail: 'Set off special gems', graphic: 'cross' };
   }
 }
 
+function objectiveIcon(details: ReturnType<typeof describeObjective>): string {
+  const symbol = details.color
+    ? `<svg class="gem-symbol" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${gems[details.color][1]}"></path></svg>`
+    : icon(details.graphic);
+  return `<span class="objective-orb"${details.color ? ` data-gem="${details.color}"` : ''}>${symbol}</span>`;
+}
+
 export function objectives(items: ObjectiveProgress[], id = ''): string {
-  return `<div class="objectives"${id ? ` data-testid="${id}" aria-live="polite"` : ''}>${items.map(({ definition, progress }) => {
+  return `<div class="objectives"${id ? ` data-testid="${id}" aria-live="polite"` : ''} role="list">${items.map(({ definition, progress }, index) => {
     const details = describeObjective(definition);
     const done = progress >= definition.target;
-    const symbol = details.color
-      ? `<svg class="gem-symbol" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${gems[details.color][1]}"></path></svg>`
-      : icon(details.graphic);
-    return `<div class="objective-card"><span class="objective-orb"${details.color ? ` data-gem="${details.color}"` : ''}>${symbol}</span><div><div class="objective-name">${details.title}</div><div class="objective-sub">${details.detail}</div></div><span class="progress-counter${done ? ' progress-counter--done' : ''}">${done ? icon('check') : ''} ${format(progress)}/${format(definition.target)}</span></div>`;
+    const count = Math.min(progress, definition.target);
+    return `<div class="objective-card" role="listitem" data-objective-index="${index}" data-complete="${done}">
+      ${objectiveIcon(details)}
+      <div class="objective-name">${escape(details.title)}</div>
+      <span class="progress-counter${done ? ' progress-counter--done' : ''}" aria-atomic="true">${done ? icon('check') : ''}<span class="sr-only">${escape(details.title)}, </span>${format(count)} of ${format(definition.target)}${done ? '<span class="sr-only">, complete</span>' : ''}</span>
+    </div>`;
   }).join('')}</div>`;
 }
 
@@ -80,73 +91,121 @@ export function chrome(profile: PlayerProfile, screen: Screen): string {
         <div class="top-actions">${wallet(profile)}${iconButton('profile', 'Profile', 'player', 'top-profile')}${iconButton('settings', 'Settings', 'gear')}</div>
       </header>
       <main id="screen-content"></main>
-      <div class="bottomline"${screen === 'home' ? ' aria-hidden="true"' : ''}>${screen === 'home' ? '' : `${icon('tiny')}<span>Match. Unleash. Transform.</span>${icon('tiny')}`}</div>
       <nav class="bottom-mobile" aria-label="Mobile game modes">${primaryNav}${nav('Profile', 'profile', 'player', screen === 'profile')}</nav>
     </div>
     <dialog class="dialog" id="game-dialog" aria-labelledby="dialog-title"></dialog>
     <div class="toast-stack" id="toast-stack" aria-live="polite"></div>`;
 }
 
-export function boardStats(levelLabel: string, data: BoardSnapshot, level: LevelDefinition, preview: boolean): string {
+export function boardStats(levelLabel: string, data: BoardSnapshot, level: LevelDefinition, preview: boolean, activeGravity?: Direction): string {
+  const hasDelivery = data.objectives.some(item => item.definition.kind === 'deliver');
+  const direction = activeGravity ?? data.queuedShift ?? level.normalGravity ?? 'down';
+  const shiftLabel = activeGravity ? 'This match falls' : data.queuedShift ? 'Next match falls' : level.normalGravity ? 'Current falls' : '';
+  const delivery = hasDelivery ? `<div class="delivery-note" data-fall-direction>
+    ${icon(direction)}<span>${shiftLabel || 'Current falls'} <strong>${direction}</strong></span>
+    ${icon('deliver')}<span>${level.exits?.length === 1 ? '1 marked exit' : `${level.exits?.length ?? 0} marked exits`}</span>
+  </div>` : '';
+  return `<div class="board-meta"><span class="board-level">${escape(/^\d+$/.test(levelLabel) ? `Level ${Number(levelLabel)}` : levelLabel)}</span>
+    ${!preview && !hasDelivery ? `<span class="board-shift-label" data-board-shift${shiftLabel ? '' : ' hidden'}>${shiftLabel ? `${icon(direction)} ${shiftLabel} ${direction}` : ''}</span>` : ''}
+    </div>
+    <div class="move-count" data-move-count aria-live="polite" aria-atomic="true"><strong data-testid="moves" data-low="${data.movesRemaining <= 4}">${data.movesRemaining}</strong> ${data.movesRemaining === 1 ? 'move' : 'moves'} left</div>
+    ${preview ? iconButton('preview-play', 'Play preview level', 'play', 'board-pause') : iconButton('pause', 'Pause', 'pause', 'board-pause')}
+    ${delivery}`;
+}
+
+export function boardScore(data: BoardSnapshot, level: LevelDefinition): string {
   const [, second, third] = level.starThresholds;
   const rating = data.score >= third ? 3 : data.score >= second ? 2 : (data.phase === 'VICTORY' || data.score > 0 && data.score >= level.starThresholds[0]) ? 1 : 0;
   const percent = Math.min(100, Math.max(0, data.score / Math.max(1, third) * 100));
-  return `<div class="board-stat"><span class="board-stat__label">Level</span><span class="board-stat__value">${escape(levelLabel)}</span></div>
-    <div class="board-stat"><span class="board-stat__label">Moves left</span><span class="board-stat__value" data-testid="moves" data-low="${data.movesRemaining <= 4}">${data.movesRemaining}</span></div>
-    <div class="board-stat"><span class="board-stat__label">Score</span><div class="score-line"><span class="board-stat__value" data-testid="score">${format(data.score)}</span>${stars(rating)}</div><div class="thin-progress" aria-hidden="true"><span style="--progress:${percent}%"></span></div></div>
-    ${preview ? iconButton('preview-play', 'Play preview level', 'play', 'board-pause') : iconButton('pause', 'Pause', 'pause', 'board-pause')}`;
+  return `<div class="score-line"><span class="score-label">Score</span><strong data-testid="score">${format(data.score)}</strong>${stars(rating)}</div>
+    <div class="thin-progress" aria-hidden="true"><span style="--progress:${percent}%"></span></div>`;
 }
 
-export function boardControls(profile: PlayerProfile, state: BoardSnapshot, level: LevelDefinition, preview: boolean, tool?: string): string {
+export function realmMeter(state: BoardSnapshot, level: LevelDefinition): string {
   const ready = state.energy >= 100 && Boolean(level.realmShift?.length);
   const energy = Math.min(100, state.energy);
-  const toolButtons = (['hammer', 'cross', 'swap', 'shuffle', 'rainbow'] as const).map(id => {
+  return `<button class="realm" type="button" data-action="realm" data-ready="${ready}" aria-label="Realm Shift, ${energy} of 100 energy${state.queuedShift ? `, ${state.queuedShift} armed` : ''}">
+      <span class="realm-glyph">${icon(state.queuedShift ?? 'spark')}</span>
+      <span class="realm-copy"><span class="realm-top">Realm Shift <span class="realm-energy">${state.queuedShift ? `${state.queuedShift} armed` : ready ? 'Ready' : `${energy} / 100`}</span></span>
+      <span class="thin-progress" style="display:block"><span style="--progress:${energy}%"></span></span></span>
+    </button>`;
+}
+
+export function boardControls(profile: PlayerProfile, state: BoardSnapshot, level: LevelDefinition, preview: boolean, tool?: string, options: { allowBoosters?: boolean } = {}): string {
+  const toolButtons = (options.allowBoosters !== false && level.boosters?.length ? level.boosters : []).map(id => {
     const count = profile.inventory[id];
     return `<button type="button" class="icon-button tool-button" data-action="${preview ? 'inventory' : 'booster'}" data-value="${id}" data-tool="${id}" data-empty="${count === 0}" data-active="${tool === id}" aria-label="${BOOSTERS[id].name}, ${count} available" title="${BOOSTERS[id].name}">${icon(id)}<span class="tool-count">${count}</span></button>`;
   }).join('');
-  return `<button class="realm" type="button" data-action="realm" data-ready="${ready}" aria-label="Realm Shift, ${energy} of 100 energy">
-      <span class="realm-glyph">${icon(state.queuedShift ?? 'spark')}</span>
-      <span class="realm-copy"><span class="realm-top">Realm Shift <span class="realm-energy">${state.queuedShift ? escape(state.queuedShift.toUpperCase()) : `${energy} / 100`}</span></span>
-      <span class="thin-progress" style="display:block"><span style="--progress:${energy}%"></span></span></span>
-    </button><div class="quick-tools">${toolButtons}${iconButton('inventory', 'Booster inventory', 'chest', 'tool-button')}</div>`;
+  return realmMeter(state, level) + (toolButtons ? `<div class="quick-tools">${toolButtons}${iconButton('inventory', 'Booster inventory', 'chest', 'tool-button')}</div>` : '');
 }
 
-function lumiMessage(message: string, cosmetic: string): string {
-  return `<div class="lumi-tip"><img class="lumi-avatar" data-cosmetic="${escape(cosmetic)}" src="${artUrl('lumi.webp')}" alt="" /><div><b>Lumi</b> <span data-lumi-message>${escape(message)}</span></div></div>`;
+type TutorialOptions = { requireRight?: boolean; tutorialCanSkip?: boolean };
+type LayoutOptions = TutorialOptions & { worldName?: string; allowBoosters?: boolean; nextAdventure?: string };
+
+export function lumiMessage(message: string, cosmetic: string, { requireRight, tutorialCanSkip }: TutorialOptions = {}): string {
+  return `<div class="lumi-tip">
+    <img class="lumi-avatar" data-cosmetic="${escape(cosmetic)}" src="${artUrl('lumi.webp')}" alt="" />
+    <div class="lumi-copy"><b>Lumi</b> <span data-lumi-message>${escape(message)}</span></div>
+    ${requireRight ? button('shift-direction', 'Arm Right', { value: 'right', graphic: 'right', tone: 'gold' }) : ''}
+    ${tutorialCanSkip ? '<button type="button" class="btn btn--text tutorial-skip" data-action="tutorial-skip" aria-label="Skip demonstration">Skip</button>' : ''}
+  </div>`;
 }
 
-export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: LevelDefinition, label: string, preview: boolean, tool?: string, tutorialMessage?: string): string {
+export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: LevelDefinition, label: string, preview: boolean, tool?: string, tutorialMessage?: string, options: LayoutOptions = {}): string {
+  const worldName = options.worldName ?? (label === 'Daily' ? 'Daily Challenge' : label.startsWith('R') ? 'Expedition' : label.startsWith('Trail') ? 'Endless Trail' : 'Enchanted Forest');
+  const adventureLabel = profile.runs.campaign || profile.unlockedLevel > 1 ? 'Continue Adventure' : 'Play Adventure';
+  const nextAdventure = options.nextAdventure ?? `Level ${Number(label)} · ${level.name}`;
   const story = preview
     ? `<section class="story story--home">
-      <p class="kicker">${icon('leaf')} Enchanted Forest</p>
-      <h1 class="hero-title">MIRTHMORA</h1>
-      <p class="slogan">Match. Unleash. Transform.</p>
-      <p class="lore">The forest has fallen silent. Turn gravity, free its creatures, and bring the light back.</p>
-      <div class="story-actions">${button('play', profile.runs.campaign ? 'Continue Adventure' : 'Play Adventure', { graphic: 'play', tone: 'gold', large: true })}${button('nav', 'World Map', { value: 'map', graphic: 'map', large: true })}</div>
-      <div class="arcade-return">${arcadeLink()}</div>
-      <div class="story-rule"></div><p class="section-label home-preview-label">Your next objective</p>
-      ${objectives(state.objectives)}
-      ${lumiMessage('The forest is waiting for you.', profile.selectedCosmetic)}
+      <div class="hero-copy">
+        <p class="kicker">${icon('leaf')} ${escape(worldName)}</p>
+        <h1 class="hero-title">MIRTHMORA</h1>
+        <p class="lore">Match gems, turn gravity, and guide lost creatures home.</p>
+        <div class="adventure-prompt"><span>Next puzzle</span><strong>${escape(nextAdventure)}</strong></div>
+        <div class="story-actions">${button('play', adventureLabel, { graphic: 'play', tone: 'gold', large: true })}${button('nav', 'World Map', { value: 'map', graphic: 'map', large: true })}</div>
+        ${profile.unlockedLevel > TRAIL_UNLOCK_LEVEL ? `<div class="trail-entry">${button('nav', 'Endless Trail', { value: 'trail', graphic: 'trail', large: true })}<span>Choose a path and see how far you can go.</span></div>` : ''}
+        <div class="arcade-return">${arcadeLink()}</div>
+      </div>
       <div id="lumi-scene" class="hero-lumi" role="img" aria-label="Lumi the magical fox"><img data-cosmetic="${escape(profile.selectedCosmetic)}" src="${artUrl('lumi.webp')}" alt="" /></div>
     </section>`
     : `<section class="story story--game">
-      <p class="kicker">${icon('leaf')} ${escape(label === 'Daily' ? 'Daily Challenge' : label.startsWith('R') ? 'Expedition' : 'Enchanted Forest')}</p>
+      <p class="kicker">${icon('leaf')} ${escape(worldName)}</p>
       <h1 class="game-title">${escape(level.name)}</h1>
-      ${level.tutorial?.title && level.tutorial.title.toLowerCase() !== level.name.toLowerCase() ? `<p class="lore">${escape(level.tutorial.title)}</p>` : ''}
-      <div class="story-rule"></div><p class="section-label">Objectives</p>
-      <div data-objectives>${objectives(state.objectives, 'objectives')}</div>
-      ${tutorialMessage ? lumiMessage(tutorialMessage, profile.selectedCosmetic) : ''}
-      <div class="story-actions desktop-story-actions">${button('hint', 'Show a move', { graphic: 'hint', tone: 'text' })}</div>
     </section>`;
-  return `<div class="stage game-stage">${story}<section class="game-column" aria-label="${preview ? 'Preview board' : 'Game board'}">
-    <div class="board-header" data-board-stats>${boardStats(label, state, level, preview)}</div>
+  return `<div class="stage game-stage" data-world="${escape(level.worldId)}">${story}<section class="game-column" aria-label="${preview ? 'Preview board' : 'Game board'}">
+    <div class="puzzle-hud">
+      <div class="board-header" data-board-stats>${boardStats(label, state, level, preview)}</div>
+      <div data-objectives>${objectives(state.objectives, preview ? '' : 'objectives')}</div>
+      ${preview ? '' : `<div class="lumi-guide" data-lumi-guide aria-live="polite">${tutorialMessage ? lumiMessage(tutorialMessage, profile.selectedCosmetic, options) : ''}</div>`}
+    </div>
     <div class="board-frame">
       <div id="board-host" class="board-host" style="--board-ratio:${level.cols} / ${level.rows}"></div>
       ${preview ? '<div class="board-preview"></div>' : ''}
     </div>
-    <div class="game-control-strip" data-board-tools>${boardControls(profile, state, level, preview, tool)}</div>
-    <div class="input-note" data-input-note>${preview ? 'An offline match-3 adventure' : button('hint', 'Hint', { graphic: 'hint', tone: 'text' })}</div>
+    ${preview ? '' : `<div class="puzzle-footer">
+      <div class="board-score" data-board-score>${boardScore(state, level)}</div>
+      <div class="puzzle-actions">${button('hint', 'Hint', { graphic: 'hint' })}${button('how-to-play', 'How to Play', { graphic: 'help' })}</div>
+      <div class="input-note" data-input-note aria-live="polite"></div>
+    </div>
+    <div class="game-control-strip" data-board-tools>${boardControls(profile, state, level, preview, tool, options)}</div>`}
   </section></div>`;
+}
+
+export function howToPlayMarkup(): string {
+  const rules = [
+    ['swap', 'Make a match', 'Swipe a gem or tap two neighbors. Line up three gems of the same shape in a row or column.'],
+    ['cross', 'Create specials', 'Match four in a line for Lightning, four in a square for a Butterfly, a T or L for a Bomb, or five in a line for a Rainbow Orb. Swap two specials together to combine them.'],
+    ['deliver', 'Reach the goal', 'Complete each goal above the board before your moves run out. For deliveries, clear a path between the creature and a marked exit.'],
+    ['spark', 'Turn gravity', 'When Realm Shift is ready, choose a direction. Your next valid match and every cascade from it fall that way.'],
+  ];
+  return dialogMarkup('How to Play', 'Puzzle guide', `<ol class="play-guide">${rules.map(([graphic, title, copy]) => `<li>${icon(graphic)}<div><strong>${title}</strong><p>${copy}</p></div></li>`).join('')}</ol>`,
+    button('dismiss', 'Back to the board', { tone: 'gold', graphic: 'check' }));
+}
+
+export function victorySummary({ rating, score, starsEarned, goldEarned, next }: {
+  rating?: number; score: number; starsEarned: number; goldEarned: number; next?: string;
+}): string {
+  return `${rating === undefined ? '' : stars(rating, 'result-stars')}<div class="victory-totals"><span>Score <strong>${format(score)}</strong></span>${starsEarned ? `<span>${icon('star')} <strong>+${starsEarned}</strong> ${starsEarned === 1 ? 'Star' : 'Stars'}</span>` : ''}${goldEarned ? `<span>${icon('coin')} <strong>+${goldEarned}</strong> Gold</span>` : ''}</div>${next ? `<p class="victory-next">Up next <strong>${escape(next)}</strong></p>` : ''}`;
 }
 
 function page(
@@ -157,33 +216,6 @@ function page(
 
 function card(title: string, text: string, graphic: string, action = ''): string {
   return `<article class="card"><span class="card__icon">${icon(graphic)}</span><div class="card__body"><h2 class="card__title">${escape(title)}</h2><p class="card__text">${escape(text)}</p></div>${action ? `<div class="card__action">${action}</div>` : ''}</article>`;
-}
-
-const chapters = ['Lantern Hollow', 'Whisperbridge', 'The Crystal Crossing', 'The Turning Glade', 'The Hidden Paths', 'Heartgrove'];
-
-export function mapPage(profile: PlayerProfile, withMap = true): string {
-  const map = `<div class="world-map">
-    <div id="forest-scene" class="world-scene" aria-hidden="true"></div>
-    <div class="world-overlay">
-      ${landmarks.map((site, index) => `<button type="button" class="world-marker" style="--x:${[34, 66, 51][index]}%;--y:${[59, 47, 31][index]}%" data-action="landmark" data-value="${site.id}" data-restored="${profile.restored.includes(site.id)}">${icon(profile.restored.includes(site.id) ? 'check' : 'star')} ${escape(site.name)}</button>`).join('')}
-      <div class="world-map-caption">${profile.restored.length} / ${landmarks.length} landmarks restored</div>
-    </div>
-  </div>`;
-  const grid = `<div class="chapter-list">${chapters.map((chapter, index) => `<section class="panel"><h2 class="panel-title">${escape(chapter)}</h2><div class="level-grid">${campaignLevels.filter(level => level.chapter === index + 1).map(level => {
-    const saved = profile.levels[level.id];
-    const locked = level.number > profile.unlockedLevel;
-    return `<button type="button" class="level-node" data-action="select-level" data-value="${level.number}" data-current="${level.number === profile.unlockedLevel}" aria-label="Level ${level.number}: ${escape(level.name)}${locked ? ', locked' : ''}"${locked ? ' disabled' : ''}><span>${locked ? icon('lock') : String(level.number).padStart(2, '0')}</span>${saved ? stars(saved.stars) : !locked ? icon('spark') : ''}</button>`;
-  }).join('')}</div></section>`).join('')}</div>`;
-  return page(withMap ? 'Enchanted Forest' : 'Choose a level', 'Adventure', withMap ? 'Open a trail on the map. Spend earned Stars to bring the forest back to life.' : 'Select a level to see its objectives and your personal record.', (withMap ? map : '') + grid, 'map',
-    withMap ? button('nav', 'Levels', { value: 'levels', graphic: 'map' }) : button('nav', 'World Map', { value: 'map', graphic: 'map' }));
-}
-
-export function restorationPage(profile: PlayerProfile): string {
-  return page('Restore the Forest', 'Adventure', `${profile.stars} Stars available to spend. Your lifetime Star count stays in your profile.`,
-    `<div class="card-grid">${landmarks.map(site => {
-      const restored = profile.restored.includes(site.id);
-      return card(site.name, restored ? site.restoredDescription : site.description, restored ? 'check' : 'leaf', button('landmark', restored ? 'View landmark' : `Restore for ${site.cost} Stars`, { value: site.id, graphic: 'star' }));
-    }).join('')}</div>`, 'leaf', button('nav', 'World Map', { value: 'map', graphic: 'map' }));
 }
 
 export function dailyPage(profile: PlayerProfile): string {
@@ -201,7 +233,7 @@ export function dailyPage(profile: PlayerProfile): string {
 }
 
 export function expeditionPage(profile: PlayerProfile): string {
-  const unlocked = profile.unlockedLevel > campaignLevels.length;
+  const unlocked = profile.unlockedLevel > FOREST_FINALE;
   const featured = featuredExpedition();
   return page('Expeditions', 'Replay', unlocked ? 'Take on three seeded boards in a row and improve your route record.' : 'Complete the Enchanted Forest campaign to unlock seeded three-board routes.',
     `<h2 class="section-heading">Featured route</h2><div class="card-grid">${card(featured.name, featured.description, 'compass',
@@ -234,6 +266,8 @@ export function achievementsPage(profile: PlayerProfile): string {
 export const cosmeticNames: Record<string, string> = {
   lumi: 'Forest Lumi', 'lumi-firefly': 'Firefly Lumi', 'lumi-default': 'Forest Lumi', 'lumi-classic': 'Forest Lumi', 'lumi-starlight': 'Starlight Lumi',
   'lumi-heartgrove': 'Heartgrove Lumi', 'lumi-traveler': 'Traveler Lumi',
+  'lumi-trail-ember': 'Trail Ember', 'lumi-trail-aurora': 'Trail Aurora', 'lumi-trail-crown': 'Trail Crown',
+  'lumi-frostlight': 'Frostlight Lumi', 'lumi-tidekeeper': 'Tidekeeper Lumi',
 };
 
 export function profilePage(profile: PlayerProfile): string {
@@ -243,21 +277,23 @@ export function profilePage(profile: PlayerProfile): string {
     ['Lifetime Stars', profile.lifetimeStars], ['Levels cleared', Object.keys(profile.levels).length],
     ['Mastered', mastery], ['High score', high],
   ] as const;
-  return page('Player Profile', 'MIRTHMORA', 'Your forest, records, and companion cosmetics stay with this device.',
+  return page('Player Profile', 'MIRTHMORA', 'Your adventure, records, and companion cosmetics stay on this device.',
     `<div class="info-band">${metrics.map(([label, value]) => `<div class="panel"><span class="section-label">${escape(label)}</span><div class="stat-number">${format(value)}</div></div>`).join('')}</div>
     <h2 class="section-heading">Lumi cosmetics</h2><div class="card-grid">${profile.cosmetics.map(id => card(cosmeticNames[id] ?? 'Lumi cosmetic',
       profile.selectedCosmetic === id ? 'Equipped' : 'Unlocked', 'spark', button('equip-cosmetic', profile.selectedCosmetic === id ? 'Equipped' : 'Equip', { value: id, disabled: profile.selectedCosmetic === id, graphic: 'spark' }))).join('')}</div>`,
     'player', button('nav', 'Achievements', { value: 'achievements', graphic: 'trophy' }));
 }
 
-const settingLabels: Record<Exclude<keyof Settings, 'quality'>, string> = {
+const settingLabels: Record<Exclude<keyof Settings, 'quality' | 'musicVolume' | 'soundVolume'>, string> = {
   music: 'Music', sound: 'Sound effects', haptics: 'Haptic feedback', reducedMotion: 'Reduced motion',
   reducedFlashing: 'Reduced flashing', trackStreaks: 'Track optional daily gift streak',
 };
 
 export function settingsPage(profile: PlayerProfile): string {
+  const volume = (key: 'musicVolume' | 'soundVolume', label: string) =>
+    `<label class="setting-row setting-range"><span>${label}</span><input data-setting="${key}" type="range" min="0" max="100" step="1" value="${profile.settings[key]}"></label>`;
   return page('Settings', 'Player', 'Adjust audio, graphics, and accessibility for your device.',
-    `<div class="switch-list">${Object.entries(settingLabels).map(([key, label]) => `<label class="setting-row"><span>${escape(label)}</span><input data-setting="${key}" type="checkbox"${profile.settings[key as keyof Settings] === true ? ' checked' : ''}></label>`).join('')}
+    `<div class="switch-list">${Object.entries(settingLabels).map(([key, label]) => `<label class="setting-row"><span>${escape(label)}</span><input data-setting="${key}" type="checkbox"${profile.settings[key as keyof Settings] === true ? ' checked' : ''}></label>${key === 'music' ? volume('musicVolume', 'Music volume') : key === 'sound' ? volume('soundVolume', 'Sound effects volume') : ''}`).join('')}
       <label class="setting-row"><span>Graphics quality</span><select data-setting="quality"><option value="high"${profile.settings.quality === 'high' ? ' selected' : ''}>High</option><option value="low"${profile.settings.quality === 'low' ? ' selected' : ''}>Low</option></select></label>
       </div><div class="story-actions">${button('settings-back', 'Done', { tone: 'gold', graphic: 'check' })}${arcadeLink()}</div>`, 'gear');
 }

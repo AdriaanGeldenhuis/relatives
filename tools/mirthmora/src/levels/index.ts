@@ -1,5 +1,7 @@
 import type { LevelDefinition } from '../core/types'
 import campaignPack from './campaign.json'
+import frozenPack from './frozen.json'
+import oceanPack from './ocean.json'
 import replayPack from './replay.json'
 import worldPack from './world.json'
 import { parseLevel, validateLevel } from './validation'
@@ -13,6 +15,7 @@ export interface MasteryDefinition {
 }
 
 export interface CampaignLevel extends LevelDefinition {
+  worldId: WorldId
   number: number
   chapter: number
   gold: number
@@ -37,11 +40,31 @@ export interface ExpeditionRoute {
 
 export interface LandmarkDefinition {
   id: string
+  worldId: WorldId
   name: string
   description: string
   restoredDescription: string
   level: number
   cost: number
+}
+
+export type WorldId = 'enchanted-forest' | 'frozen-kingdom' | 'ocean-of-secrets'
+
+export interface ChapterDefinition {
+  number: number
+  name: string
+  focus: string
+  firstLevel: number
+  lastLevel: number
+}
+
+export interface WorldDefinition {
+  id: WorldId
+  name: string
+  version: number
+  firstLevel: number
+  lastLevel: number
+  chapters: readonly ChapterDefinition[]
 }
 
 interface VariantDefinition {
@@ -51,18 +74,41 @@ interface VariantDefinition {
 
 const dayLength = 86_400_000
 
-export const contentVersion = campaignPack.version
-export const world = {
-  id: worldPack.id,
-  name: worldPack.name,
-  version: worldPack.version,
-}
-export const landmarks: readonly LandmarkDefinition[] = worldPack.landmarks
+export const contentVersion = 2
+export const world = readWorld(worldPack, 'enchanted-forest')
+export const FOREST_FINALE = world.lastLevel
 
-export const campaignLevels: readonly CampaignLevel[] = campaignPack.levels.map(level => {
+const campaignPacks = [
+  { world, landmarks: worldPack.landmarks, levels: campaignPack.levels },
+  { world: readWorld(frozenPack, 'frozen-kingdom'), landmarks: frozenPack.landmarks, levels: frozenPack.levels },
+  { world: readWorld(oceanPack, 'ocean-of-secrets'), landmarks: oceanPack.landmarks, levels: oceanPack.levels },
+]
+
+function readWorld(pack: Omit<WorldDefinition, 'id'> & { id: string }, id: WorldId): WorldDefinition {
+  if (pack.id !== id) throw new Error(`Expected world ${id}, found ${pack.id}.`)
+  const { name, version, firstLevel, lastLevel, chapters } = pack
+  return { id, name, version, firstLevel, lastLevel, chapters }
+}
+
+export const worlds: readonly WorldDefinition[] = campaignPacks.map(pack => pack.world)
+
+export function getWorld(id: string): WorldDefinition | undefined {
+  return worlds.find(candidate => candidate.id === id)
+}
+
+export function getLevelContentVersion(level: Pick<LevelDefinition, 'worldId'>): number {
+  return getWorld(level.worldId)?.version ?? contentVersion
+}
+
+export const landmarks: readonly LandmarkDefinition[] = campaignPacks.flatMap(({ world, landmarks }) => (
+  landmarks.map(landmark => ({ ...landmark, worldId: world.id }))
+))
+
+export const campaignLevels: readonly CampaignLevel[] = campaignPacks.flatMap(({ world, levels }) => levels.map(level => {
   parseLevel(level)
+  if (level.worldId !== world.id) throw new Error(`${level.id} belongs to ${world.id}.`)
   return level as CampaignLevel
-})
+}))
 
 export function getCampaignLevel(number: number): CampaignLevel | undefined {
   return campaignLevels.find(level => level.number === number)

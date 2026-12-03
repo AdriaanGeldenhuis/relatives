@@ -2,6 +2,16 @@
   "version": 1,
   "id": "enchanted-forest",
   "name": "Enchanted Forest",
+  "firstLevel": 1,
+  "lastLevel": 30,
+  "chapters": [
+    { "number": 1, "name": "Lantern Hollow", "focus": "Match gems and spark the first Realm Shift.", "firstLevel": 1, "lastLevel": 5 },
+    { "number": 2, "name": "Whisperbridge", "focus": "Clear obstacles to free forest creatures.", "firstLevel": 6, "lastLevel": 10 },
+    { "number": 3, "name": "Wildwood", "focus": "Combine specials across split lanes.", "firstLevel": 11, "lastLevel": 15 },
+    { "number": 4, "name": "Realm Crossings", "focus": "Choose which direction the gems fall on your next match.", "firstLevel": 16, "lastLevel": 20 },
+    { "number": 5, "name": "Moonroot Trail", "focus": "Guide creatures through irregular paths and exits.", "firstLevel": 21, "lastLevel": 25 },
+    { "number": 6, "name": "Heartgrove", "focus": "Restore the grove with chained specials and well-timed shifts.", "firstLevel": 26, "lastLevel": 30 }
+  ],
   "landmarks": [
     {
       "id": "lantern-hollow",

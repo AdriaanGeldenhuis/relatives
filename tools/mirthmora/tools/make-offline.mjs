@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { output, scanOfflineAssets, serviceWorkerName } from './offline-assets.mjs'
+import { isOnDemandAsset, output, scanOfflineAssets, serviceWorkerName } from './offline-assets.mjs'
 
 const relatives = process.env.MIRTHMORA_RELATIVES === '1'
 const { resources, version } = await scanOfflineAssets()
 const entry = relatives ? './' : 'index.html'
-const urls = resources.map(({ name }) => name === 'index.html' ? entry : name.split('/').map(encodeURIComponent).join('/'))
+const assetUrl = ({ name }) => name === 'index.html' ? entry : name.split('/').map(encodeURIComponent).join('/')
+const urls = resources.filter(({ name }) => !isOnDemandAsset(name)).map(assetUrl)
+const onDemand = resources.filter(({ name }) => isOnDemandAsset(name)).map(assetUrl)
 
 const worker = `
 const SCOPE = new URL(self.registration.scope)
@@ -13,6 +15,7 @@ const CACHE_PREFIX = 'mirthmora-offline:' + SCOPE.pathname + ':'
 const CURRENT_CACHE = CACHE_PREFIX + ${JSON.stringify(version)}
 const PRECACHE = ${JSON.stringify(urls)}.map((name) => new URL(name, SCOPE).href)
 const KNOWN_ASSETS = new Set(PRECACHE)
+const ON_DEMAND = new Set(${JSON.stringify(onDemand)}.map((name) => new URL(name, SCOPE).href))
 const INDEX = new URL(${JSON.stringify(entry)}, SCOPE).href
 const RELATIVES = ${relatives}
 
@@ -74,11 +77,16 @@ self.addEventListener('fetch', (event) => {
         if (archived) return archived
       }
     }
-    return fetch(request)
+    const response = await fetch(request)
+    if (response.ok && ON_DEMAND.has(url.href)) {
+      try { await cache.put(request, response.clone()) }
+      catch (error) { console.warn('The optional scenery could not be cached.', error) }
+    }
+    return response
   }
   event.respondWith(respond())
 })
 `
 
 await writeFile(join(output, serviceWorkerName), worker.trimStart())
-console.log(`Precached ${resources.length} resources (${version}).`)
+console.log(`Precached ${urls.length} resources (${version}).`)
