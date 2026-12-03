@@ -1,0 +1,2176 @@
+{
+  "contentVersion": 1,
+  "rulesVersion": 1,
+  "replays": [
+    {
+      "levelId": "forest-01",
+      "seed": 21319,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 4
+          },
+          "to": {
+            "row": 6,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "b15defb1e4f9be0d021fcba321692cded9ffc2a80454054effadd21574521d29",
+      "movesLeft": 10,
+      "score": 4000
+    },
+    {
+      "levelId": "forest-02",
+      "seed": 1319,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 4
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 0
+          },
+          "to": {
+            "row": 6,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 6,
+            "col": 5
+          }
+        }
+      ],
+      "hash": "8338b524eae6084b5b1fc7ef63c94d857ac68f5c4b4b4cf644426391f7025534",
+      "movesLeft": 15,
+      "score": 2050
+    },
+    {
+      "levelId": "forest-03",
+      "seed": 37821,
+      "actions": [
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 7
+          },
+          "to": {
+            "row": 4,
+            "col": 7
+          }
+        }
+      ],
+      "hash": "7c4a531cd85e5773eed71ca14baebcdde758d7ba402aab26dfa1fe962894d1d7",
+      "movesLeft": 12,
+      "score": 1250
+    },
+    {
+      "levelId": "forest-04",
+      "seed": 76151,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 6
+          },
+          "to": {
+            "row": 1,
+            "col": 6
+          }
+        }
+      ],
+      "hash": "b334d3a61ca134f0188f3e320079597a9913e7f8241668f70d95f27ebf85fc6c",
+      "movesLeft": 14,
+      "score": 1400
+    },
+    {
+      "levelId": "forest-05",
+      "seed": 95273,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 2
+          },
+          "to": {
+            "row": 6,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "2323645576cd95905c2f5ad737548a5295e315b16af506acc991543728ab52c9",
+      "movesLeft": 18,
+      "score": 650
+    },
+    {
+      "levelId": "forest-06",
+      "seed": 51991,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 1
+          },
+          "to": {
+            "row": 1,
+            "col": 2
+          }
+        }
+      ],
+      "hash": "62a2074ebbc5f86e00a66db8d852cee784cca5b53413ea14c563b5a5d64e0588",
+      "movesLeft": 18,
+      "score": 2200
+    },
+    {
+      "levelId": "forest-07",
+      "seed": 62147,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 5
+          },
+          "to": {
+            "row": 6,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 7,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 2
+          },
+          "to": {
+            "row": 6,
+            "col": 2
+          }
+        }
+      ],
+      "hash": "82f72565057fd82149922e7fb808ba367fa87a0599d58418750c290397dca1db",
+      "movesLeft": 14,
+      "score": 5050
+    },
+    {
+      "levelId": "forest-08",
+      "seed": 13967,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 2
+          },
+          "to": {
+            "row": 7,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 6,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 3
+          },
+          "to": {
+            "row": 7,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 7,
+            "col": 5
+          },
+          "to": {
+            "row": 7,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 4
+          },
+          "to": {
+            "row": 0,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 4
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 5
+          }
+        }
+      ],
+      "hash": "30a85d51665fd221f1bb7a5d70c85801d7ff16eb0d292da467b156b9e4fbf43d",
+      "movesLeft": 12,
+      "score": 11700
+    },
+    {
+      "levelId": "forest-09",
+      "seed": 41461,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 3
+          },
+          "to": {
+            "row": 0,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 3
+          },
+          "to": {
+            "row": 6,
+            "col": 4
+          }
+        }
+      ],
+      "hash": "99dd826562b858ce7a228ef2a57edae0fc259055b83c2e81bddc01157f9516a2",
+      "movesLeft": 20,
+      "score": 4700
+    },
+    {
+      "levelId": "forest-10",
+      "seed": 90013,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 2
+          },
+          "to": {
+            "row": 6,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 2
+          },
+          "to": {
+            "row": 2,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 5
+          },
+          "to": {
+            "row": 1,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 4
+          },
+          "to": {
+            "row": 1,
+            "col": 5
+          }
+        }
+      ],
+      "hash": "51a45aa731d3493b3765225428807d425f2feecde24c0c67caab2b030158a8be",
+      "movesLeft": 17,
+      "score": 5100
+    },
+    {
+      "levelId": "forest-11",
+      "seed": 47521,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "d0df1af9c33636ccf04cb721ca3837a66399eb856d93ad90291602d42eaa044d",
+      "movesLeft": 16,
+      "score": 3000
+    },
+    {
+      "levelId": "forest-12",
+      "seed": 10753,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 1
+          },
+          "to": {
+            "row": 2,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 6,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 7,
+            "col": 4
+          }
+        }
+      ],
+      "hash": "6c4c781dcc651e770221653a5860e640870b8c14bdb842222cf25398163708e8",
+      "movesLeft": 14,
+      "score": 7100
+    },
+    {
+      "levelId": "forest-13",
+      "seed": 11939,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 2
+          }
+        }
+      ],
+      "hash": "b3cd690dae174ddca12e75248ab02099c2ed74b1453c9bbbea050aedbbf0a595",
+      "movesLeft": 19,
+      "score": 7950
+    },
+    {
+      "levelId": "forest-14",
+      "seed": 19727,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 2
+          },
+          "to": {
+            "row": 5,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "316f9c7bb063a8d6114b7b790465acc2637d8edf8a3d743d26517d4245fde5ea",
+      "movesLeft": 17,
+      "score": 8350
+    },
+    {
+      "levelId": "forest-15",
+      "seed": 38609,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 6
+          },
+          "to": {
+            "row": 5,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 6
+          },
+          "to": {
+            "row": 5,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 1
+          },
+          "to": {
+            "row": 6,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 6
+          },
+          "to": {
+            "row": 4,
+            "col": 7
+          }
+        }
+      ],
+      "hash": "f9e86bba527a95e4a26f7d1f84e4b8ca16ca55c05f47d3630e711dbb843f5844",
+      "movesLeft": 15,
+      "score": 5950
+    },
+    {
+      "levelId": "forest-16",
+      "seed": 45751,
+      "actions": [
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 7
+          },
+          "to": {
+            "row": 4,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 0
+          },
+          "to": {
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "hash": "9f20734eb561172df7bc2a4ad16e4b20f564f4b87f00f74265fcf03fb9ed1fef",
+      "movesLeft": 15,
+      "score": 2350
+    },
+    {
+      "levelId": "forest-17",
+      "seed": 77101,
+      "actions": [
+        {
+          "type": "queue-shift",
+          "direction": "left"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 0
+          },
+          "to": {
+            "row": 4,
+            "col": 0
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 4
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        }
+      ],
+      "hash": "edc35a9af8b94cf37bb30aa90103f2da5559571bec65859d5b0c60910c222c27",
+      "movesLeft": 15,
+      "score": 2350
+    },
+    {
+      "levelId": "forest-18",
+      "seed": 54217,
+      "actions": [
+        {
+          "type": "queue-shift",
+          "direction": "up"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 5
+          },
+          "to": {
+            "row": 0,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 5,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 6
+          },
+          "to": {
+            "row": 2,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 6
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 5
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        }
+      ],
+      "hash": "c34071531823bb1b48fc541f40df2ea756e870fc4bac716bc453a79379460a3d",
+      "movesLeft": 14,
+      "score": 4450
+    },
+    {
+      "levelId": "forest-19",
+      "seed": 69029,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 5
+          },
+          "to": {
+            "row": 7,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        }
+      ],
+      "hash": "933a4494d424f4cf0e1a2c5c3f2cc5129de71a393d2b175d08a733065e113a00",
+      "movesLeft": 17,
+      "score": 15200
+    },
+    {
+      "levelId": "forest-20",
+      "seed": 17791,
+      "actions": [
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 7
+          },
+          "to": {
+            "row": 6,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 7,
+            "col": 5
+          },
+          "to": {
+            "row": 7,
+            "col": 6
+          }
+        }
+      ],
+      "hash": "1fbc82004cf903b07a9b113dd5c9677b47d7e15cd748c0ffa8a42f29acf71628",
+      "movesLeft": 19,
+      "score": 6700
+    },
+    {
+      "levelId": "forest-21",
+      "seed": 27691,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 1
+          },
+          "to": {
+            "row": 1,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 3
+          },
+          "to": {
+            "row": 7,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 3
+          },
+          "to": {
+            "row": 7,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 1
+          },
+          "to": {
+            "row": 2,
+            "col": 2
+          }
+        }
+      ],
+      "hash": "738166ed92e89f5c31965e1d0d2cfed1eb9b7eded0403dfc9c49a995ea44c8cc",
+      "movesLeft": 13,
+      "score": 6350
+    },
+    {
+      "levelId": "forest-22",
+      "seed": 99923,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 6
+          },
+          "to": {
+            "row": 2,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 0
+          },
+          "to": {
+            "row": 5,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 7,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 0
+          },
+          "to": {
+            "row": 3,
+            "col": 0
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 1
+          },
+          "to": {
+            "row": 3,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 0
+          },
+          "to": {
+            "row": 2,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 5
+          },
+          "to": {
+            "row": 3,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 6
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 5
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 6
+          },
+          "to": {
+            "row": 1,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 6
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 1
+          },
+          "to": {
+            "row": 1,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 1
+          },
+          "to": {
+            "row": 1,
+            "col": 2
+          }
+        }
+      ],
+      "hash": "e5aebff9483f1b677fd7bdfbf268d0a85820651d84d6d1e2dad7f0e159aa7f1a",
+      "movesLeft": 4,
+      "score": 7350
+    },
+    {
+      "levelId": "forest-23",
+      "seed": 54833,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 3
+          },
+          "to": {
+            "row": 1,
+            "col": 4
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 0
+          },
+          "to": {
+            "row": 1,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 4
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 2
+          },
+          "to": {
+            "row": 2,
+            "col": 2
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 0
+          },
+          "to": {
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "hash": "6a65387645a4404c3d4582c9c4c3eaf001d5931b2d2350df03610b3fe076a667",
+      "movesLeft": 8,
+      "score": 15200
+    },
+    {
+      "levelId": "forest-24",
+      "seed": 71563,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 4
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 6
+          },
+          "to": {
+            "row": 5,
+            "col": 6
+          }
+        }
+      ],
+      "hash": "54d4716af8f75a9456cdebcd51453181874f6102bc5a8fccffeab6728523cbae",
+      "movesLeft": 14,
+      "score": 15050
+    },
+    {
+      "levelId": "forest-25",
+      "seed": 61543,
+      "actions": [
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 4
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 2
+          },
+          "to": {
+            "row": 2,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 3
+          },
+          "to": {
+            "row": 1,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 6
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 4
+          },
+          "to": {
+            "row": 1,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 2
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 0
+          },
+          "to": {
+            "row": 0,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 4,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 4
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 3
+          },
+          "to": {
+            "row": 6,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "b5cbd8859d09ac48d8879a3e14fa6f91d445c712fd0300ac8ee3f32c1197a8d5",
+      "movesLeft": 9,
+      "score": 11650
+    },
+    {
+      "levelId": "forest-26",
+      "seed": 42719,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 1
+          },
+          "to": {
+            "row": 0,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 5
+          },
+          "to": {
+            "row": 4,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 5,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 7,
+            "col": 4
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 3
+          },
+          "to": {
+            "row": 1,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "a50935a41bb0536d69ebf35bc68c928b7c30e6802c8af66ba3de9d67c7e9f0a9",
+      "movesLeft": 9,
+      "score": 13400
+    },
+    {
+      "levelId": "forest-27",
+      "seed": 96157,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 4
+          }
+        }
+      ],
+      "hash": "5dfdc05aec147249cc2eeac758c175078b8d3dff7aa2d15f2bfddade7a7ac56d",
+      "movesLeft": 17,
+      "score": 8150
+    },
+    {
+      "levelId": "forest-28",
+      "seed": 59011,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 1
+          },
+          "to": {
+            "row": 3,
+            "col": 2
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "right"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 7
+          },
+          "to": {
+            "row": 3,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 4,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 0
+          },
+          "to": {
+            "row": 3,
+            "col": 0
+          }
+        }
+      ],
+      "hash": "e5d893b3058a711d3f1d42276443e0605a73ab56a09f3e02f074ca5b8857c04e",
+      "movesLeft": 19,
+      "score": 7450
+    },
+    {
+      "levelId": "forest-29",
+      "seed": 68437,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 2
+          },
+          "to": {
+            "row": 6,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 3
+          },
+          "to": {
+            "row": 0,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 1
+          },
+          "to": {
+            "row": 6,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        }
+      ],
+      "hash": "a8cf6768d5d8d3e17d53fd44c85c5eea43fcb4f7638c35eee1764cb52eacf91e",
+      "movesLeft": 10,
+      "score": 8850
+    },
+    {
+      "levelId": "forest-30",
+      "seed": 92369,
+      "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 3
+          },
+          "to": {
+            "row": 6,
+            "col": 4
+          }
+        },
+        {
+          "type": "queue-shift",
+          "direction": "left"
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 2
+          },
+          "to": {
+            "row": 7,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 7,
+            "col": 4
+          }
+        }
+      ],
+      "hash": "5ca6c915ab5422468bbd63ea9c009b770dc7ca03bb28159ff274d4b1bc356e43",
+      "movesLeft": 15,
+      "score": 16450
+    }
+  ]
+}

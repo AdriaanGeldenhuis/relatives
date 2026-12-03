@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "enchanted-forest",
+  "name": "Enchanted Forest",
+  "landmarks": [
+    {
+      "id": "lantern-hollow",
+      "name": "Lantern Hollow",
+      "description": "An unlit lantern rests among the fern roots.",
+      "restoredDescription": "Fireflies gather beneath the lantern and guide wandering sprites home.",
+      "level": 3,
+      "cost": 3
+    },
+    {
+      "id": "whisperbridge",
+      "name": "Whisperbridge",
+      "description": "Silver mist drifts through the broken bridge.",
+      "restoredDescription": "The bridge carries Lumi and the forest owls safely over the brook.",
+      "level": 10,
+      "cost": 7
+    },
+    {
+      "id": "heartgrove",
+      "name": "Heartgrove",
+      "description": "A silent tree holds the last light of the forest.",
+      "restoredDescription": "The canopy wakes and the creatures return to Heartgrove.",
+      "level": 30,
+      "cost": 15
+    }
+  ]
+}

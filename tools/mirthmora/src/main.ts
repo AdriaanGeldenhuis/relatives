@@ -1,0 +1,839 @@
+import '@fontsource-variable/cinzel';
+import '@fontsource-variable/outfit';
+import './ui/style.css';
+import { mountBoard } from './board';
+import type { BoardView } from './board';
+import { BoardEngine } from './core/BoardEngine';
+import { adjacent } from './core/rules';
+import type { ActionResult, BoardSnapshot, Direction, GameAction, Position } from './core/types';
+import { campaignLevels, dailyForDate, expeditions, getCampaignLevel, landmarks, utcDateString } from './levels';
+import { applyReadyUpdate, registerOfflineSupport } from './platform/pwa';
+import {
+  ACHIEVEMENTS, BOOSTER_IDS, BOOSTERS, createMemoryPlayerStore, DAILY_REWARD_GOLD, EXTRA_MOVES_PRICE,
+  openPlayerStore, ProfileConflictError, UnsupportedSaveVersionError,
+} from './storage';
+import type { BoosterId, GameRun, PlayerCommand, PlayerProfile, PlayerStore, Settings } from './storage';
+import { GameAudio } from './ui/audio';
+import { icon } from './ui/icons';
+import { showBoardPreview } from './ui/preview';
+import { levelLabel, levelRating, mastered, matchSavedRun, newRun, recordAction, savedChallenge } from './ui/runs';
+import type { ActiveGame, Challenge } from './ui/runs';
+import {
+  achievementsPage, artUrl, boardControls, boardStats, button, chrome, dailyPage, dialogMarkup, escape, expeditionPage,
+  format, gameLayout, inventoryPage, mapPage, modalText, objectives, profilePage, restorationPage, settingsPage, stars, wallet,
+} from './ui/screens';
+import type { Screen } from './ui/screens';
+import type { ForestAnchors, ForestLandmarkId, ForestView } from './world/forest';
+
+type DialogKind = 'level' | 'pause' | 'realm' | 'victory' | 'defeat' | 'landmark' | 'leave' | 'reward' | 'replace';
+type Targeting = { booster: BoosterId; from?: Position };
+
+const APP = document.querySelector<HTMLDivElement>('#app')!;
+const firstLevel = campaignLevels[0]!;
+const pages = new Set<Screen>(['home', 'map', 'levels', 'daily', 'expeditions', 'inventory', 'restoration', 'achievements', 'settings', 'profile']);
+const directions = ['down', 'up', 'left', 'right'] as const;
+const cascadeWords = ['Magical!', 'Spectacular!', 'Unstoppable!', 'Realm Master!', 'MIRTHMORA!'];
+const gestureOptions = { passive: true } as const;
+const forestId: Record<string, ForestLandmarkId> = { 'lantern-hollow': 'lantern', whisperbridge: 'bridge', heartgrove: 'heartgrove' };
+
+class GameApp {
+  private screen: Screen = 'home';
+  private settingsReturn: Screen = 'home';
+  private inventoryReturn: Screen = 'home';
+  private profile: PlayerProfile;
+  private board?: BoardView;
+  private forest?: ForestView;
+  private viewRevision = 0;
+  private active?: ActiveGame;
+  private pending?: Challenge;
+  private landmarkId = '';
+  private afterLeave: Screen = 'home';
+  private modalKind?: DialogKind;
+  private targeting?: Targeting;
+  private busy = false;
+  private updateReady = false;
+  private readonly audio = new GameAudio();
+
+  constructor(private readonly store: PlayerStore, profile: PlayerProfile) {
+    this.profile = profile;
+    APP.addEventListener('click', event => {
+      const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-action]') : null;
+      if (!trigger || trigger.matches(':disabled')) return;
+      event.preventDefault();
+      this.audio.unlock();
+      this.audio.play('tap');
+      void this.handle(trigger.dataset.action!, trigger.dataset.value).catch(error => this.report(error));
+    });
+    APP.addEventListener('change', event => { void this.changeSetting(event).catch(error => this.report(error)); });
+    document.addEventListener('visibilitychange', () => this.audio.onVisibility(document.hidden));
+    document.addEventListener('pointerdown', () => this.audio.unlock(), gestureOptions);
+    document.addEventListener('keydown', () => this.audio.unlock(), gestureOptions);
+    this.applySettings();
+    this.render('home');
+    void registerOfflineSupport({
+      canUpdate: () => this.screen !== 'game' && !this.busy,
+      onUpdateReady: () => {
+        this.updateReady = true;
+        this.addUpdateButton();
+      },
+      onError: error => {
+        console.error('MIRTHMORA offline setup', error);
+        this.toast('Offline installation could not finish. The game is still available in this tab.');
+      },
+    });
+  }
+
+  toast(message: string): void {
+    const container = APP.querySelector('#toast-stack');
+    if (!container) return;
+    const notice = document.createElement('div');
+    notice.className = 'toast';
+    notice.textContent = message;
+    container.append(notice);
+    setTimeout(() => notice.remove(), 4200);
+  }
+
+  private report(error: unknown): void {
+    console.error('MIRTHMORA', error);
+    this.toast(error instanceof Error ? error.message : 'That action could not be completed.');
+  }
+
+  private async commit(command: PlayerCommand): Promise<void> {
+    try {
+      this.profile = await this.store.update(this.profile.revision, command);
+    } catch (error) {
+      if (error instanceof ProfileConflictError) {
+        this.profile = (await this.store.read()).profile;
+        this.updateWallet();
+      }
+      throw error;
+    }
+    this.applySettings();
+    this.updateWallet();
+  }
+
+  private applySettings(): void {
+    APP.dataset.motion = this.profile.settings.reducedMotion ? 'reduced' : 'full';
+    this.audio.configure(this.profile.settings);
+  }
+
+  private updateWallet(): void {
+    const current = APP.querySelector('.wallet');
+    if (current) current.outerHTML = wallet(this.profile);
+  }
+
+  private addUpdateButton(): void {
+    const bar = APP.querySelector('.top-actions');
+    if (!this.updateReady || !bar || this.screen === 'game' || bar.querySelector('[data-action="update"]')) return;
+    bar.insertAdjacentHTML('afterbegin', button('update', 'Update', { graphic: 'spark' }));
+  }
+
+  private render(screen: Screen): void {
+    this.viewRevision++;
+    this.board?.destroy();
+    this.board = undefined;
+    this.forest?.dispose();
+    this.forest = undefined;
+    this.targeting = undefined;
+    this.modalKind = undefined;
+    this.screen = screen;
+    if (screen === 'home') this.active = undefined;
+    APP.innerHTML = chrome(this.profile, screen);
+    const dialog = this.dialog();
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      void this.dismiss().catch(error => this.report(error));
+    });
+    const main = APP.querySelector<HTMLElement>('#screen-content')!;
+    if (screen === 'home') this.renderHome(main);
+    else if (screen === 'game') this.renderGame(main);
+    else if (screen === 'map' || screen === 'levels') {
+      main.innerHTML = mapPage(this.profile, screen === 'map');
+      if (screen === 'map') this.mountWorld();
+    } else if (screen === 'daily') main.innerHTML = dailyPage(this.profile);
+    else if (screen === 'expeditions') main.innerHTML = expeditionPage(this.profile);
+    else if (screen === 'inventory') {
+      main.innerHTML = inventoryPage(this.profile);
+      if (this.inventoryReturn === 'game') main.querySelector('.page-head')?.insertAdjacentHTML('beforeend', button('inventory-back', 'Return to board', { graphic: 'back' }));
+    } else if (screen === 'restoration') main.innerHTML = restorationPage(this.profile);
+    else if (screen === 'achievements') main.innerHTML = achievementsPage(this.profile);
+    else if (screen === 'profile') main.innerHTML = profilePage(this.profile);
+    else if (screen === 'settings') {
+      main.innerHTML = settingsPage(this.profile);
+      const actions = main.querySelector('.story-actions');
+      actions?.insertAdjacentHTML('beforeend', button('nav', 'Restore the Forest', { value: 'restoration', graphic: 'leaf' }) + button('nav', 'Achievements', { value: 'achievements', graphic: 'trophy' }) + button('inventory', 'Booster inventory', { graphic: 'chest' }));
+      if (import.meta.env.DEV) actions?.insertAdjacentHTML('beforeend', button('editor', 'Level editor', { graphic: 'gear' }));
+    } else if (screen === 'editor' && import.meta.env.DEV) {
+      const revision = this.viewRevision;
+      void import('./ui/editor').then(({ mountEditor }) => {
+        if (revision === this.viewRevision) mountEditor(main, level => { void this.start({ mode: 'test', level }).catch(error => this.report(error)); });
+      }).catch(error => this.report(error));
+    }
+    this.addUpdateButton();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  private favoriteChallenge(): Challenge & { mode: 'campaign' } {
+    const saved = this.profile.runs.campaign;
+    const challenge = saved ? savedChallenge(saved) : undefined;
+    if (challenge?.mode === 'campaign') return challenge;
+    return { mode: 'campaign', level: getCampaignLevel(Math.min(this.profile.unlockedLevel, campaignLevels.length)) ?? firstLevel };
+  }
+
+  private renderHome(main: HTMLElement): void {
+    const challenge = this.favoriteChallenge();
+    const saved = matchSavedRun(challenge, this.profile);
+    const engine = new BoardEngine(challenge.level, saved?.snapshot);
+    const snapshot = engine.getSnapshot();
+    main.innerHTML = gameLayout(this.profile, snapshot, challenge.level, levelLabel(challenge), true);
+    const host = main.querySelector<HTMLElement>('#board-host');
+    if (host) showBoardPreview(host, snapshot, challenge.level);
+    const hero = main.querySelector<HTMLElement>('#lumi-scene');
+    if (hero) this.mountHero(hero);
+  }
+
+  private renderGame(main: HTMLElement): void {
+    const active = this.active;
+    if (!active) { this.render('home'); return; }
+    const { challenge, engine } = active;
+    const snapshot = engine.getSnapshot();
+    const tutorial = challenge.level.tutorial;
+    const message = tutorial && (snapshot.turn === 0 || challenge.mode === 'campaign' && challenge.level.number >= 16)
+      ? tutorial.text : undefined;
+    main.innerHTML = gameLayout(this.profile, snapshot, challenge.level, levelLabel(challenge), false, undefined, message);
+    this.mountGameBoard(challenge, snapshot);
+    if (snapshot.phase === 'PAUSED') this.showPause();
+    else if (snapshot.phase === 'DEFEAT') this.showDefeat();
+  }
+
+  private mountGameBoard(challenge: Challenge, snapshot: BoardSnapshot): void {
+    const host = APP.querySelector<HTMLElement>('#board-host');
+    if (!host) return;
+    const tutorial = snapshot.turn === 0 ? challenge.level.tutorial?.highlight : undefined;
+    this.board = mountBoard(host, {
+      snapshot, mask: challenge.level.mask, exits: challenge.level.exits,
+      quality: this.profile.settings.quality, reducedMotion: this.profile.settings.reducedMotion,
+      reducedFlashing: this.profile.settings.reducedFlashing,
+      onSwap: (from, to) => this.action({ type: 'swap', from, to }),
+      onCell: position => this.chooseTarget(position),
+      onError: error => this.report(error),
+      onReady: () => {
+        if (tutorial) this.board?.setHint(tutorial);
+        if (snapshot.queuedShift) this.board?.setDirectionPreview(snapshot.queuedShift);
+      },
+    });
+  }
+
+  private mountHero(host: HTMLElement): void {
+    const revision = this.viewRevision;
+    if (this.profile.settings.quality === 'low') return;
+    void import('./world/forest').then(({ mountForestWorld }) => {
+      if (revision !== this.viewRevision || !host.isConnected) return;
+      this.forest = mountForestWorld(host, {
+        mode: 'hero', restored: 0, cosmetic: this.profile.selectedCosmetic, transparentBackdrop: true,
+        reducedMotion: this.profile.settings.reducedMotion, quality: this.profile.settings.quality,
+        fallbackImage: artUrl('lumi.webp'),
+      });
+    }).catch(error => console.error('MIRTHMORA companion preview', error));
+  }
+
+  private mountWorld(): void {
+    const host = APP.querySelector<HTMLElement>('#forest-scene');
+    const map = host?.parentElement;
+    if (!host || !map) return;
+    const revision = this.viewRevision;
+    void import('./world/forest').then(({ mountForestWorld }) => {
+      if (revision !== this.viewRevision || !host.isConnected) return;
+      this.forest = mountForestWorld(host, {
+        mode: 'map', restored: this.restoredLandmarks(), reducedMotion: this.profile.settings.reducedMotion,
+        quality: this.profile.settings.quality, cosmetic: this.profile.selectedCosmetic, fallbackImage: artUrl('forest.webp'),
+        onAnchorsChange: anchors => this.positionLandmarks(map, anchors),
+      });
+    }).catch(error => this.report(error));
+  }
+
+  private restoredLandmarks(): ForestLandmarkId[] {
+    return this.profile.restored.flatMap(id => forestId[id] ? [forestId[id]] : []);
+  }
+
+  private positionLandmarks(map: HTMLElement, anchors: ForestAnchors): void {
+    for (const site of landmarks) {
+      const anchor = anchors[forestId[site.id]];
+      const marker = map.querySelector<HTMLElement>(`button[data-value="${site.id}"]`);
+      if (!anchor || !marker) continue;
+      marker.style.setProperty('--x', `${Math.max(18, Math.min(82, anchor.x * 100))}%`);
+      marker.style.setProperty('--y', `${Math.max(13, Math.min(78, anchor.y * 100))}%`);
+    }
+  }
+
+  private dialog(): HTMLDialogElement {
+    return APP.querySelector<HTMLDialogElement>('#game-dialog')!;
+  }
+
+  private openDialog(kind: DialogKind, markup: string): void {
+    const dialog = this.dialog();
+    this.modalKind = kind;
+    dialog.innerHTML = markup;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  private closeDialog(): void {
+    this.modalKind = undefined;
+    this.dialog().close();
+  }
+
+  private async dismiss(): Promise<void> {
+    if (this.busy) return;
+    if (this.modalKind === 'pause') await this.action({ type: 'resume' });
+    else if (this.modalKind === 'defeat' || this.modalKind === 'victory') this.leaveResult();
+    else this.closeDialog();
+  }
+
+  private showChallenge(challenge: Challenge): void {
+    challenge = this.resumeFor(challenge);
+    this.pending = challenge;
+    const { level } = challenge;
+    const saved = challenge.mode === 'expedition' ? this.profile.runs.expedition?.routeId === challenge.route.id : Boolean(matchSavedRun(challenge, this.profile));
+    const label = challenge.mode === 'campaign' ? `Level ${levelLabel(challenge)}`
+      : challenge.mode === 'expedition' ? `Expedition · Tier ${challenge.route.tier}`
+      : challenge.mode === 'daily' ? challenge.daily.date : 'Editor';
+    const title = challenge.mode === 'expedition' ? challenge.route.name : level.name;
+    const progress = challenge.mode === 'campaign' ? this.profile.levels[level.id] : undefined;
+    const resume = matchSavedRun(challenge, this.profile)?.snapshot;
+    const moves = resume ? `${resume.movesRemaining} moves left` : `${level.moves} moves`;
+    const subtitle = challenge.mode === 'expedition' ? `Board ${challenge.index + 1} of ${challenge.route.levels.length} · ${moves}` : moves;
+    const body = modalText(subtitle)
+      + objectives(resume?.objectives ?? level.objectives.map(definition => ({ definition, progress: 0 })))
+      + (progress && challenge.mode === 'campaign' ? `<p class="goal-caption">Best score ${format(progress.bestScore)} · ${progress.mastered ? 'Mastered' : escape(challenge.level.mastery.text)}</p>` : '');
+    this.openDialog('level', dialogMarkup(title, label, body, button('start-level', saved ? 'Continue' : 'Play', { tone: 'gold', graphic: 'play', large: true })));
+  }
+
+  private resumeFor(challenge: Challenge): Challenge {
+    if (challenge.mode !== 'expedition') return challenge;
+    const saved = this.profile.runs.expedition;
+    if (saved?.routeId !== challenge.route.id) return challenge;
+    const resumed = savedChallenge(saved);
+    return resumed?.mode === 'expedition' ? resumed : challenge;
+  }
+
+  private async start(challenge: Challenge, fresh = false): Promise<void> {
+    if (this.busy) return;
+    challenge = fresh ? challenge : this.resumeFor(challenge);
+    const saved = fresh ? undefined : matchSavedRun(challenge, this.profile);
+    this.busy = true;
+    try {
+      const engine = new BoardEngine(challenge.level, saved?.snapshot);
+      if (engine.getSnapshot().phase === 'PAUSED') engine.dispatch({ type: 'resume' });
+      if (challenge.mode === 'campaign' && challenge.level.number === 3 && engine.getSnapshot().turn === 0 && !engine.getSnapshot().queuedShift) {
+        engine.dispatch({ type: 'queue-shift', direction: 'right' });
+      }
+      const snapshot = engine.getSnapshot();
+      const run = challenge.mode === 'test' ? undefined : saved ? { ...saved, snapshot } : newRun(challenge, snapshot);
+      if (run && (!saved || saved.snapshot.phase !== snapshot.phase)) await this.commit({ type: 'saveRun', run });
+      this.active = { challenge, engine, run };
+      this.render('game');
+      if (snapshot.phase === 'VICTORY') await this.presentVictory();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async action(action: GameAction): Promise<void> {
+    const game = this.active;
+    if (!game || this.screen !== 'game' || this.busy) return;
+    const prior = game.engine.getSnapshot();
+    if (action.type === 'swap' && this.targeting) return;
+    this.busy = true;
+    this.board?.setLocked(true);
+    try {
+      const result = game.engine.dispatch(action);
+      this.audio.playResolution(result);
+      if (result.accepted && game.run) {
+        const run: GameRun = {
+          ...game.run, snapshot: result.snapshot,
+          extended: game.run.extended || action.type === 'continue',
+          statistics: recordAction(prior, result, action, game.run.statistics),
+        };
+        try {
+          await this.commit({
+            type: 'saveRun', run,
+            ...(action.type === 'booster' ? { consumeBooster: action.booster } : {}),
+            ...(action.type === 'continue' ? { purchaseExtraMoves: true } : {}),
+          });
+          game.run = run;
+        } catch (error) {
+          game.engine = new BoardEngine(game.challenge.level, prior);
+          this.board?.render(prior);
+          const latest = this.profile.runs[game.run.mode];
+          if (error instanceof ProfileConflictError && latest?.id === game.run.id && latest.levelId === game.run.levelId) {
+            game.run = latest;
+            game.engine = new BoardEngine(game.challenge.level, latest.snapshot);
+            this.board?.render(latest.snapshot);
+          } else if (error instanceof ProfileConflictError) {
+            this.leaveResult();
+          }
+          this.updateGame(game.engine.getSnapshot());
+          throw error;
+        }
+      }
+      if (result.accepted && action.type === 'booster') this.cancelTargeting();
+      if (result.accepted && (action.type === 'resume' || action.type === 'queue-shift' || action.type === 'continue')) this.closeDialog();
+      this.updateGame(result.snapshot);
+      if (result.accepted && action.type === 'swap' && prior.turn === 0 && game.challenge.mode === 'campaign' && game.challenge.level.number === 1) {
+        const message = APP.querySelector('[data-lumi-message]');
+        if (message) message.textContent = 'Keep matching Ruby Hearts to relight the trail.';
+      }
+      this.showCascade(result);
+      if (result.events.length) {
+        try { await this.board?.play(result); }
+        catch (error) { this.board?.render(result.snapshot); this.report(error); }
+      }
+      if (!result.accepted) {
+        if (result.reason === 'resolution-limit' || result.reason === 'unshufflable') {
+          console.warn('MIRTHMORA checkpoint restored', { seed: prior.seed, level: prior.levelId, action, reason: result.reason });
+          this.toast('That move could not settle. Your board was restored. Try another move.');
+        } else if (action.type === 'booster') this.toast('Choose an eligible target for that booster.');
+        return;
+      }
+      if (action.type === 'pause') this.showPause();
+      else if (result.snapshot.phase === 'VICTORY') await this.presentVictory();
+      else if (result.snapshot.phase === 'DEFEAT') this.showDefeat();
+    } finally {
+      this.busy = false;
+      this.board?.setLocked(false);
+    }
+  }
+
+  private updateGame(snapshot: BoardSnapshot): void {
+    const challenge = this.active?.challenge;
+    if (!challenge) return;
+    const stats = APP.querySelector('[data-board-stats]');
+    const tools = APP.querySelector('[data-board-tools]');
+    const goals = APP.querySelector('[data-objectives]');
+    if (stats) {
+      const score = stats.querySelector('[data-testid="score"]')?.textContent;
+      stats.innerHTML = boardStats(levelLabel(challenge), snapshot, challenge.level, false);
+      if (score !== format(snapshot.score)) stats.querySelector('[data-testid="score"]')?.classList.add('count-pop');
+    }
+    if (tools) tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster);
+    if (goals) {
+      const previous = [...goals.querySelectorAll('.progress-counter')].map(counter => counter.textContent);
+      goals.innerHTML = objectives(snapshot.objectives, 'objectives');
+      goals.querySelectorAll('.progress-counter').forEach((counter, index) => {
+        if (previous[index] !== counter.textContent) counter.classList.add('count-pop');
+      });
+    }
+    this.board?.setDirectionPreview(snapshot.queuedShift);
+    this.updateTargetingNote();
+  }
+
+  private showCascade(result: ActionResult): void {
+    const wins = result.events.filter(event => event.type === 'clear');
+    const highest = Math.max(0, ...wins.map(wave => wave.cascade));
+    if (highest < 2 || this.profile.settings.reducedMotion) return;
+    const area = APP.querySelector('.board-frame');
+    if (!area) return;
+    area.querySelector('.cascade-banner')?.remove();
+    const tag = document.createElement('div');
+    tag.className = 'cascade-banner';
+    tag.textContent = cascadeWords[Math.min(highest - 2, cascadeWords.length - 1)];
+    tag.setAttribute('aria-hidden', 'true');
+    area.append(tag);
+    setTimeout(() => tag.remove(), 930);
+  }
+
+  private async presentVictory(): Promise<void> {
+    try {
+      await this.finishWin();
+    } catch (error) {
+      this.report(error);
+      this.openDialog('victory', dialogMarkup('Victory saved', 'Reward pending',
+        modalText('Your last turn is saved. Retry to collect the reward, or return to this board later.'),
+        button('retry-reward', 'Retry reward', { tone: 'gold', graphic: 'chest' }) + button('result-exit', 'Save and exit', { graphic: 'back' }),
+        { result: true, dismiss: false }));
+    }
+  }
+
+  private async finishWin(): Promise<void> {
+    const active = this.active;
+    if (!active) return;
+    const { challenge, run } = active;
+    const snapshot = active.engine.getSnapshot();
+    const rating = levelRating(challenge.level, snapshot.score);
+    const startGold = this.profile.gold;
+    const startStars = this.profile.lifetimeStars;
+    let actions = '';
+    let title = 'Level complete';
+    if (challenge.mode === 'campaign' && run) {
+      const level = challenge.level;
+      await this.commit({ type: 'finishCampaign', runId: run.id, level: level.number, levelId: level.id, score: snapshot.score,
+        stars: rating, rewardGold: level.gold, mastered: mastered(level, snapshot, run) });
+      const site = landmarks.find(item => item.level === level.number && !this.profile.restored.includes(item.id));
+      const next = getCampaignLevel(level.number + 1);
+      if (site) actions += button('victory-restore', `Restore ${site.name}`, { tone: 'gold', graphic: 'star', value: site.id });
+      if (next) actions += button('next-level', 'Next level', { tone: site ? undefined : 'gold', value: next.number, graphic: 'play' });
+      actions += button('result-exit', 'World Map', { graphic: 'map' });
+      if (!next) actions += button('result-expeditions', 'Expeditions', { tone: site ? undefined : 'gold', graphic: 'compass' });
+    } else if (challenge.mode === 'daily' && run) {
+      await this.commit({ type: 'finishDaily', runId: run.id, date: challenge.daily.date, score: snapshot.score, rewardGold: challenge.daily.reward });
+      title = 'Daily complete';
+      actions = button('result-exit', 'Daily challenges', { tone: 'gold', graphic: 'sun' });
+    } else if (challenge.mode === 'expedition' && run) {
+      if (challenge.index + 1 < challenge.route.levels.length) {
+        title = `Board ${challenge.index + 1} complete`;
+        actions = button('next-board', 'Next board', { tone: 'gold', graphic: 'play' }) + button('result-exit', 'Save and exit', { graphic: 'compass' });
+      } else {
+        await this.commit({ type: 'finishExpedition', runId: run.id, routeId: challenge.route.id,
+          score: snapshot.score + (run.routeScore ?? 0), movesRemaining: snapshot.movesRemaining + (run.routeMoves ?? 0) });
+        title = 'Expedition complete';
+        actions = button('result-exit', 'Expeditions', { tone: 'gold', graphic: 'compass' });
+      }
+    } else actions = button('result-exit', 'Level editor', { tone: 'gold', graphic: 'gear' });
+    const gains = [
+      this.profile.gold > startGold ? `+${this.profile.gold - startGold} Gold` : '',
+      this.profile.lifetimeStars > startStars ? `+${this.profile.lifetimeStars - startStars} Stars` : '',
+    ].filter(Boolean);
+    this.audio.play('victory');
+    this.openDialog('victory', dialogMarkup(title, 'Victory', stars(rating, 'result-stars')
+      + modalText(`Score ${format(snapshot.score)}${gains.length ? ` · ${gains.join(' · ')}` : ''}`), actions, { result: true, dismiss: false }));
+  }
+
+  private async nextExpeditionBoard(): Promise<void> {
+    const active = this.active;
+    if (!active?.run || active.challenge.mode !== 'expedition' || this.busy) return;
+    const { challenge, run, engine } = active;
+    const index = challenge.index + 1;
+    const level = challenge.route.levels[index];
+    if (!level) return;
+    const after = new BoardEngine(level);
+    const previous = engine.getSnapshot();
+    const next: GameRun = {
+      ...run, levelId: level.id, boardIndex: index, snapshot: after.getSnapshot(), statistics: {},
+      routeScore: (run.routeScore ?? 0) + previous.score, routeMoves: (run.routeMoves ?? 0) + previous.movesRemaining,
+    };
+    this.busy = true;
+    try {
+      await this.commit({ type: 'saveRun', run: next });
+      this.active = { challenge: { ...challenge, index, level }, run: next, engine: after };
+      this.render('game');
+    } finally { this.busy = false; }
+  }
+
+  private showDefeat(): void {
+    const game = this.active;
+    if (!game) return;
+    const extension = game.challenge.mode === 'campaign' && !game.run?.extended
+      ? button('extra-moves', `+5 moves · ${EXTRA_MOVES_PRICE} Gold`, { tone: 'gold', graphic: 'coin', disabled: this.profile.gold < EXTRA_MOVES_PRICE }) : '';
+    this.audio.play('defeat');
+    this.openDialog('defeat', dialogMarkup('Out of moves', 'Attempt ended', modalText('Give the puzzle another try with a different approach.'),
+      extension + button('retry', 'Retry', { tone: extension ? undefined : 'gold', graphic: 'play' }) + button('result-exit', 'Exit', { graphic: 'back' }),
+      { result: true, dismiss: false }));
+  }
+
+  private showPause(): void {
+    this.openDialog('pause', dialogMarkup('Paused', 'MIRTHMORA', modalText('Your board is saved at the current turn.'),
+      button('resume', 'Resume', { tone: 'gold', graphic: 'play' }) + button('settings', 'Settings', { graphic: 'gear' })
+      + button('retry', 'Restart level', { graphic: 'shuffle' }) + button('leave-now', 'Save and exit', { graphic: 'back' })));
+  }
+
+  private leaveResult(): void {
+    const mode = this.active?.challenge.mode;
+    this.active = undefined;
+    this.render(mode === 'daily' ? 'daily' : mode === 'expedition' ? 'expeditions' : mode === 'test' ? 'editor' : 'map');
+  }
+
+  private showRealm(): void {
+    const game = this.screen === 'game' ? this.active : undefined;
+    const current = game?.engine.getSnapshot();
+    const allowed = game?.challenge.level.realmShift ?? [];
+    const available = Boolean(current && current.energy >= 100 && allowed.length && current.phase === 'WAITING_FOR_INPUT');
+    const copy = !game ? 'Match gems to charge a direction change for a future move.'
+      : !allowed.length ? 'Realm Shift is introduced in later levels. Clears charge the meter where Shift is allowed.'
+      : available ? 'Choose gravity for the next valid move and all of its cascades.'
+      : `The meter is at ${current?.energy ?? 0} of 100. Each cleared gem adds two energy.`;
+    const controls = current && available ? `<div class="direction-grid">${directions.map(direction =>
+      button('shift-direction', direction[0].toUpperCase() + direction.slice(1), { value: direction, graphic: direction, disabled: !allowed.includes(direction) })
+        .replace('data-action=', `data-active="${current.queuedShift === direction}" data-action=`)).join('')}</div>` : '';
+    this.openDialog('realm', dialogMarkup('Realm Shift', 'Gravity', modalText(copy) + controls, current?.queuedShift
+      ? button('shift-clear', 'Clear direction', { tone: 'text' }) : ''));
+  }
+
+  private showLandmark(id: string): void {
+    const site = landmarks.find(value => value.id === id);
+    if (!site) return;
+    this.landmarkId = id;
+    const restored = this.profile.restored.includes(id);
+    const unlocked = this.profile.unlockedLevel > site.level;
+    const body = modalText(restored ? site.restoredDescription : site.description)
+      + (restored ? '' : `<p class="goal-caption">Complete level ${site.level} · Costs ${site.cost} Stars</p>`);
+    const call = restored ? button('dismiss', 'Done', { tone: 'gold', graphic: 'check' })
+      : button('restore', `Restore for ${site.cost} Stars`, { graphic: 'star', tone: 'gold', disabled: !unlocked || this.profile.stars < site.cost });
+    this.openDialog('landmark', dialogMarkup(site.name, restored ? 'Restored' : 'World restoration', body, call));
+  }
+
+  private selectBooster(booster: BoosterId): void {
+    const game = this.active;
+    if (!game || game.engine.getSnapshot().phase !== 'WAITING_FOR_INPUT' || this.busy) return;
+    if (this.targeting?.booster === booster) { this.cancelTargeting(); return; }
+    if (!game.challenge.level.boosters?.includes(booster)) {
+      this.toast('This puzzle uses its own rules. Boosters are unavailable here.');
+      return;
+    }
+    if (!this.profile.inventory[booster]) {
+      this.toast(`You are out of ${BOOSTERS[booster].name}. Visit the booster inventory to get more.`);
+      return;
+    }
+    if (booster === 'shuffle') {
+      void this.action({ type: 'booster', booster }).catch(error => this.report(error));
+      return;
+    }
+    this.targeting = { booster };
+    this.board?.setTargeting(true);
+    this.updateGame(game.engine.getSnapshot());
+  }
+
+  private async chooseTarget(at: Position): Promise<void> {
+    const target = this.targeting;
+    if (!target || this.busy) return;
+    if (target.booster === 'swap') {
+      if (!target.from || !adjacent(target.from, at)) {
+        target.from = at;
+        this.board?.setHint([at]);
+        this.updateTargetingNote();
+        return;
+      }
+      await this.action({ type: 'booster', booster: 'swap', at: target.from, to: at });
+    } else await this.action({ type: 'booster', booster: target.booster, at });
+  }
+
+  private cancelTargeting(): void {
+    if (!this.targeting) return;
+    this.targeting = undefined;
+    this.board?.setTargeting(false);
+    this.board?.clearHint();
+    if (this.active) this.updateGame(this.active.engine.getSnapshot());
+  }
+
+  private updateTargetingNote(): void {
+    const note = APP.querySelector('[data-input-note]');
+    if (!note) return;
+    if (!this.targeting) {
+      note.innerHTML = button('hint', 'Hint', { graphic: 'hint', tone: 'text' });
+      return;
+    }
+    const text = this.targeting.booster === 'swap' ? this.targeting.from ? 'Choose an adjacent gem.' : 'Choose the first gem.'
+      : `Choose a target for ${BOOSTERS[this.targeting.booster].name}.`;
+    note.innerHTML = `<span>${escape(text)}</span> ${button('cancel-booster', 'Cancel', { graphic: 'close', tone: 'text' })}`;
+  }
+
+  private navigate(screen: Screen): void {
+    if (this.screen === 'game' && this.active) {
+      if (this.active.engine.getSnapshot().phase === 'WAITING_FOR_INPUT') {
+        this.afterLeave = screen;
+        this.openDialog('leave', dialogMarkup('Leave the board?', 'Adventure saved', modalText('Continue later from the last settled turn.'),
+          button('stay', 'Keep playing', { tone: 'gold', graphic: 'play' }) + button('confirm-leave', 'Save and leave', { graphic: 'back' })));
+        return;
+      }
+      this.active = undefined;
+    }
+    this.render(screen);
+  }
+
+  private async changeSetting(event: Event): Promise<void> {
+    const item = event.target;
+    if (!(item instanceof HTMLInputElement || item instanceof HTMLSelectElement) || !item.dataset.setting) return;
+    const key = item.dataset.setting as keyof Settings;
+    if (!(key in this.profile.settings)) return;
+    const value = item instanceof HTMLInputElement ? item.checked : item.value === 'low' ? 'low' : 'high';
+    try { await this.commit({ type: 'settings', settings: { [key]: value } }); }
+    catch (error) { this.render('settings'); throw error; }
+  }
+
+  private reward(title: string, description: string): void {
+    this.audio.play('reward');
+    this.openDialog('reward', dialogMarkup(title, 'Reward chest',
+      `<div class="reward-chest" aria-hidden="true">${icon('chest')}</div>${modalText(description)}`,
+      button('dismiss', 'Collect', { tone: 'gold', graphic: 'check' }), { result: true }));
+  }
+
+  private async handle(action: string, value?: string): Promise<void> {
+    if (this.busy) return;
+    switch (action) {
+      case 'play':
+      case 'preview-play': await this.start(this.favoriteChallenge()); break;
+      case 'nav':
+        if (value && pages.has(value as Screen)) this.navigate(value as Screen);
+        break;
+      case 'profile': this.navigate('profile'); break;
+      case 'settings':
+        this.settingsReturn = this.screen;
+        this.render('settings');
+        break;
+      case 'settings-back': this.render(this.settingsReturn); break;
+      case 'editor':
+        if (import.meta.env.DEV) this.render('editor');
+        break;
+      case 'select-level': {
+        const level = getCampaignLevel(Number(value));
+        if (level && level.number <= this.profile.unlockedLevel) this.showChallenge({ mode: 'campaign', level });
+        break;
+      }
+      case 'select-daily': {
+        if (!value || value !== utcDateString() && !this.profile.daily[value]) break;
+        const daily = dailyForDate(value);
+        this.showChallenge({ mode: 'daily', level: daily.level, daily });
+        break;
+      }
+      case 'select-route': {
+        const route = expeditions.find(item => item.id === value);
+        if (route && this.profile.unlockedLevel > campaignLevels.length) this.showChallenge({ mode: 'expedition', route, level: route.levels[0]!, index: 0 });
+        break;
+      }
+      case 'start-level': {
+        if (!this.pending) break;
+        const pending = this.resumeFor(this.pending);
+        const saved = pending.mode === 'test' ? undefined : this.profile.runs[pending.mode];
+        if (saved && saved.levelId !== pending.level.id) {
+          this.openDialog('replace', dialogMarkup('Start a different puzzle?', 'Saved puzzle',
+            modalText('Starting will replace the current board for this mode. Completed levels and rewards stay saved.'),
+            button('replace-level', 'Start puzzle', { tone: 'gold', graphic: 'play' }) + button('dismiss', 'Cancel', { graphic: 'close' })));
+        } else await this.start(pending);
+        break;
+      }
+      case 'replace-level': if (this.pending) await this.start(this.pending); break;
+      case 'pause': await this.action({ type: 'pause' }); break;
+      case 'resume': await this.action({ type: 'resume' }); break;
+      case 'dismiss': await this.dismiss(); break;
+      case 'stay': this.closeDialog(); break;
+      case 'confirm-leave':
+        this.active = undefined;
+        this.render(this.afterLeave);
+        break;
+      case 'leave-now': this.leaveResult(); break;
+      case 'result-exit': this.leaveResult(); break;
+      case 'retry-reward':
+        this.busy = true;
+        try { await this.presentVictory(); }
+        finally { this.busy = false; }
+        break;
+      case 'result-expeditions': this.active = undefined; this.render('expeditions'); break;
+      case 'next-level': {
+        const level = getCampaignLevel(Number(value));
+        if (level && level.number <= this.profile.unlockedLevel) await this.start({ mode: 'campaign', level });
+        break;
+      }
+      case 'next-board': await this.nextExpeditionBoard(); break;
+      case 'retry': {
+        const challenge = this.active?.challenge;
+        if (challenge) await this.start(challenge.mode === 'expedition' ? { ...challenge, index: 0, level: challenge.route.levels[0]! } : challenge, true);
+        break;
+      }
+      case 'extra-moves':
+        if (this.active?.challenge.mode === 'campaign' && !this.active.run?.extended && this.profile.gold >= EXTRA_MOVES_PRICE)
+          await this.action({ type: 'continue' });
+        break;
+      case 'realm': this.showRealm(); break;
+      case 'shift-direction':
+        if (value && directions.includes(value as Direction)) await this.action({ type: 'queue-shift', direction: value as Direction });
+        break;
+      case 'shift-clear': await this.action({ type: 'queue-shift', direction: null }); break;
+      case 'hint': {
+        if (this.targeting) break;
+        const swap = this.active?.engine.legalSwaps()[0];
+        if (swap) this.board?.previewHint(swap.from, swap.to);
+        break;
+      }
+      case 'booster':
+        if (value && BOOSTER_IDS.includes(value as BoosterId)) this.selectBooster(value as BoosterId);
+        break;
+      case 'cancel-booster': this.cancelTargeting(); break;
+      case 'inventory':
+        this.inventoryReturn = this.screen;
+        this.render('inventory');
+        break;
+      case 'inventory-back': this.render(this.inventoryReturn); break;
+      case 'buy-booster':
+        if (value && BOOSTER_IDS.includes(value as BoosterId)) {
+          await this.commit({ type: 'buyBooster', booster: value as BoosterId });
+          this.render('inventory');
+          this.toast(`${BOOSTERS[value as BoosterId].name} added.`);
+        }
+        break;
+      case 'victory-restore':
+        this.active = undefined;
+        this.render('map');
+        if (value) this.showLandmark(value);
+        break;
+      case 'landmark': if (value) this.showLandmark(value); break;
+      case 'restore': {
+        const site = landmarks.find(candidate => candidate.id === this.landmarkId);
+        if (!site) break;
+        await this.commit({ type: 'restoreLandmark', id: site.id, levelRequired: site.level, cost: site.cost });
+        this.closeDialog();
+        if (this.screen === 'map' && this.forest) {
+          this.forest.setRestored(this.restoredLandmarks());
+          const marker = APP.querySelector<HTMLElement>(`[data-action="landmark"][data-value="${site.id}"]`);
+          if (marker) {
+            marker.dataset.restored = 'true';
+            marker.innerHTML = `${icon('check')} ${escape(site.name)}`;
+          }
+          const caption = APP.querySelector('.world-map-caption');
+          if (caption) caption.textContent = `${this.profile.restored.length} / ${landmarks.length} landmarks restored`;
+        } else this.render(this.screen);
+        this.audio.play('reward');
+        this.toast(site.restoredDescription);
+        break;
+      }
+      case 'daily-gift': {
+        const date = value ?? utcDateString();
+        if (this.profile.claimedRewards[`visit:${date}`]) break;
+        await this.commit({ type: 'claimDailyReward', date });
+        this.render('daily');
+        this.reward('Daily Gift', `${DAILY_REWARD_GOLD} Gold added to your wallet.`);
+        break;
+      }
+      case 'claim-achievement': {
+        const item = ACHIEVEMENTS.find(candidate => candidate.id === value);
+        if (!item || this.profile.achievements[item.id]?.claimed) break;
+        await this.commit({ type: 'claimAchievement', id: item.id });
+        this.render('achievements');
+        this.reward(item.name, `${item.gold} Gold${item.booster ? ` and ${BOOSTERS[item.booster].name}` : ''}${item.cosmetic ? ' and a Lumi cosmetic' : ''} unlocked.`);
+        break;
+      }
+      case 'equip-cosmetic':
+        if (value && this.profile.cosmetics.includes(value)) {
+          await this.commit({ type: 'selectCosmetic', id: value });
+          this.render('profile');
+        }
+        break;
+      case 'update': applyReadyUpdate(); break;
+    }
+  }
+}
+
+async function boot(): Promise<void> {
+  let store: PlayerStore;
+  let state: Awaited<ReturnType<PlayerStore['read']>>;
+  let localSave = true;
+  try {
+    store = await openPlayerStore();
+    state = await store.read();
+  } catch (error) {
+    console.error('MIRTHMORA startup', error);
+    if (error instanceof UnsupportedSaveVersionError) {
+      APP.innerHTML = '<div class="splash" role="alert"><strong>MIRTHMORA</strong><span>This save needs a newer version of the game. Reload to check for updates.</span></div>';
+      return;
+    }
+    store = createMemoryPlayerStore();
+    state = await store.read();
+    localSave = false;
+  }
+  const game = new GameApp(store, state.profile);
+  if (state.recovered) game.toast('Recovered your last valid forest save.');
+  if (!localSave) game.toast('Persistent storage is unavailable. Progress lasts for this session.');
+}
+
+void boot().catch(error => {
+  console.error('MIRTHMORA could not start', error);
+  APP.innerHTML = '<div class="splash" role="alert"><strong>MIRTHMORA</strong><span>The game could not start. Reload the page to try again.</span></div>';
+});

@@ -23,3 +23,10 @@ App Files/build/
 App Files/local.properties
 
 /vendor/
+/tools/mirthmora/node_modules
+/tools/mirthmora/dist/
+/tools/mirthmora/test-results/
+/tools/mirthmora/playwright-report/
+/games/mirthmora/*
+!/games/mirthmora/index.php
+!/games/mirthmora/.htaccess

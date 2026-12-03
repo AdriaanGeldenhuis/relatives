@@ -1,0 +1,2628 @@
+{
+  "version": 1,
+  "worldId": "enchanted-forest",
+  "levels": [
+    {
+      "id": "forest-01",
+      "worldId": "enchanted-forest",
+      "name": "A Spark in the Dark",
+      "rows": 8,
+      "cols": 8,
+      "seed": 21319,
+      "moves": 14,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "collect",
+          "color": "ruby",
+          "target": 9
+        }
+      ],
+      "starThresholds": [0, 1450, 2350],
+      "difficulty": "tutorial",
+      "boosters": [],
+      "startingBoard": [
+        ["emerald", "sapphire", "sapphire", "amethyst", "emerald", "amber", "emerald", "amethyst"],
+        ["amethyst", "gold", "sapphire", "ruby", "ruby", "emerald", "sapphire", "sapphire"],
+        ["ruby", "amber", "amber", "ruby", "emerald", "emerald", "gold", "sapphire"],
+        ["gold", "amethyst", "ruby", "sapphire", "ruby", "amber", "gold", "emerald"],
+        ["gold", "emerald", "emerald", "ruby", "sapphire", "amethyst", "emerald", "ruby"],
+        ["sapphire", "amber", "emerald", "gold", "ruby", "amethyst", "emerald", "sapphire"],
+        ["sapphire", "gold", "ruby", "ruby", "emerald", "amber", "sapphire", "emerald"],
+        ["gold", "amethyst", "ruby", "emerald", "amethyst", "sapphire", "ruby", "ruby"]
+      ],
+      "tutorial": {
+        "title": "A spark in the dark",
+        "text": "Swap the highlighted heart upward to line up three Ruby Hearts.",
+        "highlight": [
+          {
+            "row": 4,
+            "col": 3
+          },
+          {
+            "row": 3,
+            "col": 3
+          }
+        ]
+      },
+      "number": 1,
+      "chapter": 1,
+      "gold": 20,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Finish with 5 moves left."
+      }
+    },
+    {
+      "id": "forest-02",
+      "worldId": "enchanted-forest",
+      "name": "Glimmer Trail",
+      "rows": 8,
+      "cols": 8,
+      "seed": 1319,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "collect",
+          "color": "gold",
+          "target": 8
+        },
+        {
+          "kind": "activate",
+          "special": "lightning",
+          "target": 1
+        }
+      ],
+      "starThresholds": [0, 1400, 2450],
+      "difficulty": "tutorial",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, "gold", "gold", "sapphire", "gold", null, null],
+        [null, null, null, null, "gold", null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          {
+            "color": "ruby",
+            "special": "lightning-row"
+          },
+          {
+            "color": "emerald",
+            "special": "lightning-column"
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "tutorial": {
+        "title": "Make lightning",
+        "text": "Four gems in a line create Lightning. Match a Lightning gem or swap two specials to fire it.",
+        "highlight": [
+          {
+            "row": 3,
+            "col": 4
+          },
+          {
+            "row": 2,
+            "col": 4
+          }
+        ]
+      },
+      "number": 2,
+      "chapter": 1,
+      "gold": 20,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Finish with 5 moves left."
+      }
+    },
+    {
+      "id": "forest-03",
+      "worldId": "enchanted-forest",
+      "name": "The Lantern Keeper",
+      "rows": 8,
+      "cols": 8,
+      "seed": 37821,
+      "moves": 13,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "lantern-sprite"
+        },
+        {
+          "kind": "collect",
+          "color": "sapphire",
+          "target": 3
+        }
+      ],
+      "starThresholds": [0, 850, 1250],
+      "difficulty": "tutorial",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, "sapphire"],
+        [null, null, null, null, null, null, null, "sapphire"],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "objectId": "lantern-sprite"
+          },
+          "gold"
+        ],
+        [null, null, null, null, null, null, null, "sapphire"],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {
+          "row": 4,
+          "col": 7
+        }
+      ],
+      "realmShift": ["right"],
+      "initialEnergy": 100,
+      "tutorial": {
+        "title": "Turn the flow",
+        "text": "Select Right on the charged Realm Shift meter, then swap the highlighted crystals. The sprite will slide into its lantern.",
+        "highlight": [
+          {
+            "row": 5,
+            "col": 7
+          },
+          {
+            "row": 4,
+            "col": 7
+          }
+        ]
+      },
+      "number": 3,
+      "chapter": 1,
+      "gold": 22,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Use Realm Shift and complete the delivery."
+      }
+    },
+    {
+      "id": "forest-04",
+      "worldId": "enchanted-forest",
+      "name": "Frost on the Ferns",
+      "rows": 8,
+      "cols": 8,
+      "seed": 76151,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 3
+        },
+        {
+          "kind": "collect",
+          "color": "sapphire",
+          "target": 8
+        }
+      ],
+      "starThresholds": [0, 1700, 2800],
+      "difficulty": "tutorial",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, "sapphire", "sapphire", "gold", null, null, null, null],
+        [null, null, null, "sapphire", null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 3,
+          "col": 1,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "ice"
+        }
+      ],
+      "tutorial": {
+        "title": "Break the frost",
+        "text": "Match the gems embedded in ice to melt it.",
+        "highlight": [
+          {
+            "row": 4,
+            "col": 3
+          },
+          {
+            "row": 3,
+            "col": 3
+          }
+        ]
+      },
+      "number": 4,
+      "chapter": 1,
+      "gold": 22,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Finish with 5 moves left."
+      }
+    },
+    {
+      "id": "forest-05",
+      "worldId": "enchanted-forest",
+      "name": "A Wing in the Canopy",
+      "rows": 8,
+      "cols": 8,
+      "seed": 95273,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "butterfly",
+          "target": 1
+        },
+        {
+          "kind": "rescue",
+          "target": 1,
+          "objectId": "fern-moth"
+        }
+      ],
+      "starThresholds": [0, 1100, 1900],
+      "difficulty": "tutorial",
+      "boosters": ["hammer"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, "emerald", "emerald", null, null, null, null],
+        [null, null, "emerald", "ruby", null, null, null, null],
+        [null, null, null, "emerald", null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "butterfly"
+          },
+          {
+            "color": "emerald",
+            "special": "butterfly"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "ice",
+          "hp": 1,
+          "rescueId": "fern-moth"
+        }
+      ],
+      "tutorial": {
+        "title": "Find your wings",
+        "text": "Make a two-by-two square for a Mystic Butterfly. Activate one to send it after a target.",
+        "highlight": [
+          {
+            "row": 5,
+            "col": 3
+          },
+          {
+            "row": 4,
+            "col": 3
+          }
+        ]
+      },
+      "number": 5,
+      "chapter": 1,
+      "gold": 24,
+      "mastery": {
+        "kind": "score",
+        "target": 1700,
+        "text": "Reach 1,700 points on this board."
+      }
+    },
+    {
+      "id": "forest-06",
+      "worldId": "enchanted-forest",
+      "name": "Crates at Bluebell Bend",
+      "rows": 8,
+      "cols": 8,
+      "seed": 51991,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "crate",
+          "target": 5
+        }
+      ],
+      "starThresholds": [0, 1800, 3400],
+      "difficulty": "easy",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "crate"
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "crate"
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "kind": "crate"
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "crate"
+        },
+        {
+          "row": 5,
+          "col": 3,
+          "kind": "crate"
+        }
+      ],
+      "number": 6,
+      "chapter": 2,
+      "gold": 24,
+      "mastery": {
+        "kind": "moves",
+        "target": 7,
+        "text": "Clear the crates with 7 moves left."
+      }
+    },
+    {
+      "id": "forest-07",
+      "worldId": "enchanted-forest",
+      "name": "The Dewglass Brook",
+      "rows": 8,
+      "cols": 8,
+      "seed": 62147,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 5
+        },
+        {
+          "kind": "collect",
+          "color": "emerald",
+          "target": 12
+        }
+      ],
+      "starThresholds": [0, 3000, 4800],
+      "difficulty": "easy",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 4,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "ice"
+        }
+      ],
+      "number": 7,
+      "chapter": 2,
+      "gold": 26,
+      "mastery": {
+        "kind": "score",
+        "target": 5200,
+        "text": "Reach 5,200 points."
+      }
+    },
+    {
+      "id": "forest-08",
+      "worldId": "enchanted-forest",
+      "name": "Thornbound Steps",
+      "rows": 8,
+      "cols": 8,
+      "seed": 13967,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "vines",
+          "target": 4
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "chain",
+          "target": 2
+        },
+        {
+          "kind": "collect",
+          "color": "emerald",
+          "target": 11
+        }
+      ],
+      "starThresholds": [0, 3050, 4900],
+      "difficulty": "easy",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "chain",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "chain",
+          "hp": 1
+        }
+      ],
+      "number": 8,
+      "chapter": 2,
+      "gold": 26,
+      "mastery": {
+        "kind": "moves",
+        "target": 6,
+        "text": "Free the steps with 6 moves left."
+      }
+    },
+    {
+      "id": "forest-09",
+      "worldId": "enchanted-forest",
+      "name": "Amber Hideaway",
+      "rows": 8,
+      "cols": 8,
+      "seed": 41461,
+      "moves": 22,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "treasure",
+          "target": 2
+        },
+        {
+          "kind": "score",
+          "target": 2400
+        }
+      ],
+      "starThresholds": [0, 3200, 5400],
+      "difficulty": "easy",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "color": "amber",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 3,
+          "col": 2,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "treasure",
+          "hp": 2
+        }
+      ],
+      "number": 9,
+      "chapter": 2,
+      "gold": 28,
+      "mastery": {
+        "kind": "score",
+        "target": 5250,
+        "text": "Reach 5,250 points while opening both boxes."
+      }
+    },
+    {
+      "id": "forest-10",
+      "worldId": "enchanted-forest",
+      "name": "Whisperbridge",
+      "rows": 8,
+      "cols": 8,
+      "seed": 90013,
+      "moves": 23,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "rescue",
+          "target": 1,
+          "objectId": "bridge-owl"
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "crate",
+          "target": 4
+        },
+        {
+          "kind": "collect",
+          "color": "sapphire",
+          "target": 10
+        }
+      ],
+      "starThresholds": [0, 4650, 6650],
+      "difficulty": "easy",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "lightning-column"
+          },
+          {
+            "color": "ruby",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 4,
+          "col": 3,
+          "kind": "chain",
+          "hp": 1,
+          "rescueId": "bridge-owl"
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "crate"
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "crate"
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "crate"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "crate"
+        }
+      ],
+      "number": 10,
+      "chapter": 2,
+      "gold": 28,
+      "mastery": {
+        "kind": "moves",
+        "target": 6,
+        "text": "Save the owl with 6 moves left."
+      }
+    },
+    {
+      "id": "forest-11",
+      "worldId": "enchanted-forest",
+      "name": "Crossing Sparks",
+      "rows": 8,
+      "cols": 8,
+      "seed": 47521,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "lightning",
+          "target": 2
+        },
+        {
+          "kind": "score",
+          "target": 1500
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "lightning-row"
+          },
+          {
+            "color": "sapphire",
+            "special": "lightning-column"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "tutorial": {
+        "title": "Cross the sparks",
+        "text": "Swap the two Lightning Crystals to strike a row and column together.",
+        "highlight": [
+          {
+            "row": 3,
+            "col": 2
+          },
+          {
+            "row": 3,
+            "col": 3
+          }
+        ]
+      },
+      "number": 11,
+      "chapter": 3,
+      "gold": 30,
+      "mastery": {
+        "kind": "combo",
+        "target": 1,
+        "text": "Trigger a special combination."
+      }
+    },
+    {
+      "id": "forest-12",
+      "worldId": "enchanted-forest",
+      "name": "The Nova Ring",
+      "rows": 8,
+      "cols": 8,
+      "seed": 10753,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "bomb",
+          "target": 1
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "barrier",
+          "target": 4
+        }
+      ],
+      "starThresholds": [0, 5300, 7800],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "amethyst",
+            "special": "bomb"
+          },
+          {
+            "color": "emerald",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "color": "ruby",
+            "special": "lightning-row"
+          },
+          {
+            "color": "emerald",
+            "special": "bomb"
+          },
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 6,
+          "col": 6,
+          "kind": "barrier",
+          "hp": 2
+        }
+      ],
+      "tutorial": {
+        "title": "Wake a Nova",
+        "text": "Swap the Nova Bomb with Lightning for a blast across three rows and three columns.",
+        "highlight": [
+          {
+            "row": 3,
+            "col": 2
+          },
+          {
+            "row": 3,
+            "col": 3
+          }
+        ]
+      },
+      "number": 12,
+      "chapter": 3,
+      "gold": 30,
+      "mastery": {
+        "kind": "combo",
+        "target": 1,
+        "text": "Trigger a special combination."
+      }
+    },
+    {
+      "id": "forest-13",
+      "worldId": "enchanted-forest",
+      "name": "Wing and Wildfire",
+      "rows": 8,
+      "cols": 8,
+      "seed": 11939,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "rescue",
+          "target": 3
+        },
+        {
+          "kind": "activate",
+          "special": "butterfly",
+          "target": 1
+        }
+      ],
+      "starThresholds": [0, 4100, 6850],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "butterfly"
+          },
+          {
+            "color": "ruby",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "butterfly"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "ice",
+          "hp": 1,
+          "rescueId": "briar-wisp"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "chain",
+          "hp": 1,
+          "rescueId": "dusk-moth"
+        },
+        {
+          "row": 0,
+          "col": 6,
+          "kind": "ice",
+          "hp": 2,
+          "rescueId": "gate-moth"
+        }
+      ],
+      "number": 13,
+      "chapter": 3,
+      "gold": 32,
+      "mastery": {
+        "kind": "combo",
+        "target": 1,
+        "text": "Send a combined special toward a rescue."
+      }
+    },
+    {
+      "id": "forest-14",
+      "worldId": "enchanted-forest",
+      "name": "The Prism Pool",
+      "rows": 8,
+      "cols": 8,
+      "seed": 19727,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "rainbow",
+          "target": 1
+        },
+        {
+          "kind": "collect",
+          "color": "amethyst",
+          "target": 15
+        }
+      ],
+      "starThresholds": [0, 4300, 7400],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "rainbow"
+          },
+          "amethyst",
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "tutorial": {
+        "title": "Wake the rainbow",
+        "text": "Swap a Rainbow Orb with a regular gem to clear every gem of that color.",
+        "highlight": [
+          {
+            "row": 3,
+            "col": 3
+          },
+          {
+            "row": 3,
+            "col": 4
+          }
+        ]
+      },
+      "number": 14,
+      "chapter": 3,
+      "gold": 32,
+      "mastery": {
+        "kind": "score",
+        "target": 8100,
+        "text": "Reach 8,100 points."
+      }
+    },
+    {
+      "id": "forest-15",
+      "worldId": "enchanted-forest",
+      "name": "Twin Cascades",
+      "rows": 8,
+      "cols": 8,
+      "seed": 38609,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "rainbow",
+          "target": 1
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 6
+        },
+        {
+          "kind": "collect",
+          "color": "amethyst",
+          "target": 18
+        }
+      ],
+      "starThresholds": [0, 5500, 8200],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          "amethyst",
+          {
+            "color": "sapphire",
+            "special": "rainbow"
+          },
+          {
+            "color": "amethyst",
+            "special": "lightning-column"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, "amethyst", null, null],
+        [null, null, null, null, null, "amethyst", null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 1,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "ice"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "ice"
+        },
+        {
+          "row": 5,
+          "col": 6,
+          "kind": "ice"
+        },
+        {
+          "row": 6,
+          "col": 6,
+          "kind": "ice",
+          "hp": 2
+        }
+      ],
+      "number": 15,
+      "chapter": 3,
+      "gold": 34,
+      "mastery": {
+        "kind": "combo",
+        "target": 1,
+        "text": "Trigger a rainbow combination."
+      }
+    },
+    {
+      "id": "forest-16",
+      "worldId": "enchanted-forest",
+      "name": "Eastwind Landing",
+      "rows": 8,
+      "cols": 8,
+      "seed": 45751,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "orchid-wisp"
+        },
+        {
+          "kind": "collect",
+          "color": "emerald",
+          "target": 7
+        }
+      ],
+      "starThresholds": [0, 2050, 3650],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, "emerald"],
+        [null, null, null, null, null, null, null, "emerald"],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "objectId": "orchid-wisp"
+          },
+          "ruby"
+        ],
+        [null, null, null, null, null, null, null, "emerald"],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {
+          "row": 4,
+          "col": 7
+        }
+      ],
+      "realmShift": ["right"],
+      "initialEnergy": 100,
+      "tutorial": {
+        "title": "Choose the current",
+        "text": "Arm Right before the matching swap. The shift lasts through every cascade on that move.",
+        "highlight": [
+          {
+            "row": 5,
+            "col": 7
+          },
+          {
+            "row": 4,
+            "col": 7
+          }
+        ]
+      },
+      "number": 16,
+      "chapter": 4,
+      "gold": 34,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Complete the delivery with a Realm Shift."
+      }
+    },
+    {
+      "id": "forest-17",
+      "worldId": "enchanted-forest",
+      "name": "Westwind Crossing",
+      "rows": 8,
+      "cols": 8,
+      "seed": 77101,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "reed-finch"
+        },
+        {
+          "kind": "collect",
+          "color": "gold",
+          "target": 8
+        }
+      ],
+      "starThresholds": [0, 2300, 4200],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        ["gold", null, null, null, null, null, null, null],
+        ["gold", null, null, null, null, null, null, null],
+        [
+          "emerald",
+          {
+            "objectId": "reed-finch"
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        ["gold", null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {
+          "row": 3,
+          "col": 0
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "initialEnergy": 100,
+      "number": 17,
+      "chapter": 4,
+      "gold": 36,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Complete the delivery with a Realm Shift."
+      }
+    },
+    {
+      "id": "forest-18",
+      "worldId": "enchanted-forest",
+      "name": "The Updraft",
+      "rows": 8,
+      "cols": 8,
+      "seed": 54217,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "pollen-sprite"
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 4
+        }
+      ],
+      "starThresholds": [0, 3650, 6300],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, "amber", "amber", "sapphire", "amber", null, null],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "objectId": "pollen-sprite"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 3,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "ice"
+        }
+      ],
+      "exits": [
+        {
+          "row": 0,
+          "col": 4
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "initialEnergy": 100,
+      "tutorial": {
+        "title": "Let the wind rise",
+        "text": "Choose Up and clear the space above the sprite to send it home.",
+        "highlight": [
+          {
+            "row": 0,
+            "col": 5
+          },
+          {
+            "row": 0,
+            "col": 4
+          }
+        ]
+      },
+      "number": 18,
+      "chapter": 4,
+      "gold": 36,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Use an upward Realm Shift during the level."
+      }
+    },
+    {
+      "id": "forest-19",
+      "worldId": "enchanted-forest",
+      "name": "The Turning Wheel",
+      "rows": 8,
+      "cols": 8,
+      "seed": 69029,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amber"],
+      "objectives": [
+        {
+          "kind": "score",
+          "target": 5900
+        },
+        {
+          "kind": "collect",
+          "color": "amber",
+          "target": 19
+        }
+      ],
+      "starThresholds": [0, 5900, 8250],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "obstacles": [
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 4,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "ice"
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "number": 19,
+      "chapter": 4,
+      "gold": 38,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Charge and use Realm Shift."
+      }
+    },
+    {
+      "id": "forest-20",
+      "worldId": "enchanted-forest",
+      "name": "Wind Through the Hollow",
+      "rows": 8,
+      "cols": 8,
+      "seed": 17791,
+      "moves": 22,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 2
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "vines",
+          "target": 3
+        }
+      ],
+      "starThresholds": [0, 4700, 7800],
+      "difficulty": "medium",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [
+          "gold",
+          "gold",
+          "sapphire",
+          {
+            "objectId": "kite-moth"
+          },
+          "gold",
+          "gold",
+          "sapphire",
+          null
+        ],
+        [null, null, "gold", null, null, null, "gold", null],
+        [null, null, null, null, null, null, null, "ruby"],
+        [null, null, null, null, null, null, null, "ruby"],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "objectId": "acorn-sprite"
+          },
+          "sapphire"
+        ],
+        [null, null, null, null, null, null, null, "ruby"],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 3,
+          "col": 2,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 4,
+          "kind": "vines",
+          "hp": 1
+        }
+      ],
+      "exits": [
+        {
+          "row": 5,
+          "col": 7
+        },
+        {
+          "row": 7,
+          "col": 3
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "initialEnergy": 100,
+      "number": 20,
+      "chapter": 4,
+      "gold": 38,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Finish both deliveries with 5 moves left."
+      }
+    },
+    {
+      "id": "forest-21",
+      "worldId": "enchanted-forest",
+      "name": "The Sleeping Arch",
+      "rows": 8,
+      "cols": 8,
+      "seed": 27691,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "crate",
+          "target": 4
+        },
+        {
+          "kind": "collect",
+          "color": "amethyst",
+          "target": 13
+        }
+      ],
+      "starThresholds": [0, 4900, 7600],
+      "difficulty": "hard",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [false, false, true, true, true, true, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [false, false, true, true, true, true, false, false]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "crate"
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "crate"
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "crate"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "crate"
+        }
+      ],
+      "number": 21,
+      "chapter": 5,
+      "gold": 40,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Clear the arch with 5 moves left."
+      }
+    },
+    {
+      "id": "forest-22",
+      "worldId": "enchanted-forest",
+      "name": "Owl in the Outcrop",
+      "rows": 8,
+      "cols": 8,
+      "seed": 99923,
+      "moves": 22,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "rescue",
+          "target": 3
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "stone",
+          "target": 3
+        }
+      ],
+      "starThresholds": [0, 3900, 6250],
+      "difficulty": "hard",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "lightning-row"
+          },
+          {
+            "color": "emerald",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "stone",
+          "hp": 1,
+          "rescueId": "fern-owl"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "stone",
+          "hp": 1,
+          "rescueId": "young-owl"
+        },
+        {
+          "row": 6,
+          "col": 7,
+          "kind": "stone",
+          "hp": 2,
+          "rescueId": "mist-owl"
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "number": 22,
+      "chapter": 5,
+      "gold": 40,
+      "mastery": {
+        "kind": "combo",
+        "target": 1,
+        "text": "Trigger a special combination during the rescue."
+      }
+    },
+    {
+      "id": "forest-23",
+      "worldId": "enchanted-forest",
+      "name": "The Wisp Fork",
+      "rows": 8,
+      "cols": 8,
+      "seed": 54833,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "moon-wisp"
+        },
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "moss-wisp"
+        },
+        {
+          "kind": "collect",
+          "color": "gold",
+          "target": 7
+        }
+      ],
+      "starThresholds": [0, 8500, 12500],
+      "difficulty": "hard",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "lightning-column"
+          },
+          {
+            "color": "emerald",
+            "special": "lightning-row"
+          }
+        ],
+        [
+          null,
+          {
+            "color": "sapphire",
+            "special": "lightning-column"
+          },
+          {
+            "color": "ruby",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          {
+            "objectId": "moon-wisp"
+          },
+          null,
+          null,
+          null,
+          null,
+          {
+            "objectId": "moss-wisp"
+          },
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {
+          "row": 7,
+          "col": 1
+        },
+        {
+          "row": 7,
+          "col": 6
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "number": 23,
+      "chapter": 5,
+      "gold": 42,
+      "mastery": {
+        "kind": "moves",
+        "target": 4,
+        "text": "Guide both wisps to safety with 4 moves left."
+      }
+    },
+    {
+      "id": "forest-24",
+      "worldId": "enchanted-forest",
+      "name": "The Violet Causeway",
+      "rows": 8,
+      "cols": 8,
+      "seed": 71563,
+      "moves": 23,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "bomb",
+          "target": 1
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "barrier",
+          "target": 6
+        },
+        {
+          "kind": "collect",
+          "color": "amethyst",
+          "target": 11
+        }
+      ],
+      "starThresholds": [0, 5000, 7900],
+      "difficulty": "hard",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [true, true, true, true, true, true, false, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "bomb"
+          },
+          {
+            "color": "amethyst",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 0,
+          "col": 0,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 3,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 6,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 7,
+          "col": 7,
+          "kind": "barrier",
+          "hp": 2
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "number": 24,
+      "chapter": 5,
+      "gold": 42,
+      "mastery": {
+        "kind": "score",
+        "target": 8200,
+        "text": "Reach 8,200 points."
+      }
+    },
+    {
+      "id": "forest-25",
+      "worldId": "enchanted-forest",
+      "name": "The Turning Path",
+      "rows": 8,
+      "cols": 8,
+      "seed": 61543,
+      "moves": 23,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "maple-sprite"
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 4
+        }
+      ],
+      "starThresholds": [0, 7400, 11500],
+      "difficulty": "hard",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [true, true, true, true, true, false, false, false],
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, false]
+      ],
+      "startingBoard": [
+        [null, null, null, null, "sapphire", null, null, null],
+        [null, null, null, null, "sapphire", null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "objectId": "maple-sprite"
+          },
+          "gold",
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, "sapphire", null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "stone"
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "ice"
+        },
+        {
+          "row": 5,
+          "col": 6,
+          "kind": "ice"
+        }
+      ],
+      "exits": [
+        {
+          "row": 7,
+          "col": 4
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "initialEnergy": 100,
+      "tutorial": {
+        "title": "Round the corner",
+        "text": "Shift Right to slide the sprite into the next lane, then clear space underneath it with normal down gravity.",
+        "highlight": [
+          {
+            "row": 3,
+            "col": 4
+          },
+          {
+            "row": 2,
+            "col": 4
+          }
+        ]
+      },
+      "number": 25,
+      "chapter": 5,
+      "gold": 44,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Use Realm Shift to put the sprite on its exit column."
+      }
+    },
+    {
+      "id": "forest-26",
+      "worldId": "enchanted-forest",
+      "name": "Moonlit Ascent",
+      "rows": 8,
+      "cols": 8,
+      "seed": 42719,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 2
+        },
+        {
+          "kind": "collect",
+          "color": "sapphire",
+          "target": 11
+        }
+      ],
+      "starThresholds": [0, 8100, 12600],
+      "difficulty": "expert",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false]
+      ],
+      "startingBoard": [
+        [null, "sapphire", "gold", "sapphire", "sapphire", "ruby", "sapphire", null],
+        [
+          null,
+          null,
+          {
+            "objectId": "moon-kit"
+          },
+          null,
+          null,
+          {
+            "objectId": "starlight-wisp"
+          },
+          null,
+          null
+        ],
+        [null, null, null, "sapphire", null, null, "sapphire", null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {
+          "row": 0,
+          "col": 2
+        },
+        {
+          "row": 0,
+          "col": 5
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "initialEnergy": 100,
+      "normalGravity": "up",
+      "tutorial": {
+        "title": "Gravity rises here",
+        "text": "The Moonlit Ascent refills upward. Save Realm Shift for when an opening needs a different direction."
+      },
+      "number": 26,
+      "chapter": 6,
+      "gold": 44,
+      "mastery": {
+        "kind": "shift",
+        "target": 1,
+        "text": "Complete the level after shifting gravity."
+      }
+    },
+    {
+      "id": "forest-27",
+      "worldId": "enchanted-forest",
+      "name": "The Locked Grove",
+      "rows": 8,
+      "cols": 8,
+      "seed": 96157,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "rescue",
+          "target": 3
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "chain",
+          "target": 3
+        },
+        {
+          "kind": "collect",
+          "color": "emerald",
+          "target": 14
+        }
+      ],
+      "starThresholds": [0, 6900, 10300],
+      "difficulty": "expert",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "emerald",
+            "special": "lightning-row"
+          },
+          {
+            "color": "sapphire",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "butterfly"
+          },
+          {
+            "color": "emerald",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "chain",
+          "hp": 2,
+          "rescueId": "twig-wisp"
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "chain",
+          "hp": 3,
+          "rescueId": "flower-wisp"
+        },
+        {
+          "row": 5,
+          "col": 4,
+          "kind": "chain",
+          "hp": 3,
+          "rescueId": "pond-wisp"
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "kind": "crate"
+        },
+        {
+          "row": 4,
+          "col": 6,
+          "kind": "crate"
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "number": 27,
+      "chapter": 6,
+      "gold": 46,
+      "mastery": {
+        "kind": "combo",
+        "target": 1,
+        "text": "Trigger a special combination while freeing the grove."
+      }
+    },
+    {
+      "id": "forest-28",
+      "worldId": "enchanted-forest",
+      "name": "Two Lights Home",
+      "rows": 8,
+      "cols": 8,
+      "seed": 59011,
+      "moves": 23,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "reed-light"
+        },
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "mist-light"
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 4
+        }
+      ],
+      "starThresholds": [0, 8100, 12400],
+      "difficulty": "expert",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [true, true, true, true, true, true, false, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          {
+            "color": "ruby",
+            "special": "lightning-column"
+          },
+          {
+            "color": "sapphire",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, "sapphire", null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "objectId": "reed-light"
+          },
+          null,
+          null,
+          {
+            "objectId": "mist-light"
+          },
+          null,
+          null
+        ],
+        [null, null, "gold", null, "emerald", "ruby", "emerald", null],
+        [null, null, "sapphire", null, null, "emerald", null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 1,
+          "kind": "ice"
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 5,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "ice"
+        }
+      ],
+      "exits": [
+        {
+          "row": 7,
+          "col": 2
+        },
+        {
+          "row": 7,
+          "col": 5
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "initialEnergy": 100,
+      "number": 28,
+      "chapter": 6,
+      "gold": 46,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Light both exits with at least 5 moves left."
+      }
+    },
+    {
+      "id": "forest-29",
+      "worldId": "enchanted-forest",
+      "name": "Prismfall",
+      "rows": 8,
+      "cols": 8,
+      "seed": 68437,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "rainbow",
+          "target": 1
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "treasure",
+          "target": 4
+        },
+        {
+          "kind": "collect",
+          "color": "amethyst",
+          "target": 22
+        }
+      ],
+      "starThresholds": [0, 7200, 11200],
+      "difficulty": "expert",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [false, false, true, true, true, true, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [false, false, true, true, true, true, false, false]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "rainbow"
+          },
+          {
+            "color": "amethyst",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, "amethyst", null, null, null, null],
+        [null, null, null, "amethyst", null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 6,
+          "col": 5,
+          "kind": "treasure",
+          "hp": 3
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "number": 29,
+      "chapter": 6,
+      "gold": 48,
+      "mastery": {
+        "kind": "score",
+        "target": 12000,
+        "text": "Reach 12,000 points."
+      }
+    },
+    {
+      "id": "forest-30",
+      "worldId": "enchanted-forest",
+      "name": "Heartgrove Awakens",
+      "rows": 8,
+      "cols": 8,
+      "seed": 92369,
+      "moves": 22,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "rescue",
+          "target": 2
+        },
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "heart-light"
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "barrier",
+          "target": 5
+        },
+        {
+          "kind": "score",
+          "target": 9900
+        }
+      ],
+      "starThresholds": [0, 9300, 15200],
+      "difficulty": "expert",
+      "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
+      "mask": [
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, "emerald", null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "amethyst",
+            "special": "rainbow"
+          },
+          {
+            "color": "emerald",
+            "special": "bomb"
+          },
+          "sapphire",
+          null,
+          null
+        ],
+        [null, null, null, null, null, "sapphire", null, null],
+        [
+          null,
+          null,
+          null,
+          "emerald",
+          null,
+          "gold",
+          {
+            "objectId": "heart-light"
+          },
+          null
+        ],
+        [null, null, null, null, "gold", "sapphire", "gold", null],
+        [null, null, null, null, null, "gold", null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 1,
+          "col": 0,
+          "kind": "barrier",
+          "hp": 2,
+          "rescueId": "crown-fawn"
+        },
+        {
+          "row": 6,
+          "col": 7,
+          "kind": "barrier",
+          "hp": 2,
+          "rescueId": "glow-owl"
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 4,
+          "kind": "stone"
+        }
+      ],
+      "exits": [
+        {
+          "row": 7,
+          "col": 5
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"],
+      "initialEnergy": 100,
+      "tutorial": {
+        "title": "Wake the Heartgrove",
+        "text": "Arm Left and clear the space beside the Heart Light. Return to down gravity once it lines up with the exit.",
+        "highlight": [
+          {
+            "row": 6,
+            "col": 5
+          },
+          {
+            "row": 5,
+            "col": 5
+          }
+        ]
+      },
+      "number": 30,
+      "chapter": 6,
+      "gold": 48,
+      "mastery": {
+        "kind": "moves",
+        "target": 5,
+        "text": "Awaken Heartgrove with 5 moves left."
+      }
+    }
+  ]
+}

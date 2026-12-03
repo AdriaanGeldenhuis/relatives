@@ -1,0 +1,71 @@
+{
+  "frames": {
+    "ruby": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 192,
+        "h": 192
+      },
+      "trimmed": false,
+      "rotated": false
+    },
+    "sapphire": {
+      "frame": {
+        "x": 192,
+        "y": 0,
+        "w": 192,
+        "h": 192
+      },
+      "trimmed": false,
+      "rotated": false
+    },
+    "gold": {
+      "frame": {
+        "x": 384,
+        "y": 0,
+        "w": 192,
+        "h": 192
+      },
+      "trimmed": false,
+      "rotated": false
+    },
+    "emerald": {
+      "frame": {
+        "x": 0,
+        "y": 192,
+        "w": 192,
+        "h": 192
+      },
+      "trimmed": false,
+      "rotated": false
+    },
+    "amethyst": {
+      "frame": {
+        "x": 192,
+        "y": 192,
+        "w": 192,
+        "h": 192
+      },
+      "trimmed": false,
+      "rotated": false
+    },
+    "amber": {
+      "frame": {
+        "x": 384,
+        "y": 192,
+        "w": 192,
+        "h": 192
+      },
+      "trimmed": false,
+      "rotated": false
+    }
+  },
+  "meta": {
+    "image": "forest-gems.webp",
+    "size": {
+      "w": 576,
+      "h": 384
+    }
+  }
+}

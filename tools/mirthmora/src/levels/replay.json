@@ -1,0 +1,1496 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "sun-petals",
+      "worldId": "enchanted-forest",
+      "name": "Sun Petals",
+      "rows": 8,
+      "cols": 8,
+      "seed": 1091,
+      "moves": 15,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
+      "objectives": [
+        {
+          "kind": "collect",
+          "color": "gold",
+          "target": 11
+        },
+        {
+          "kind": "collect",
+          "color": "emerald",
+          "target": 8
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "easy",
+      "boosters": []
+    },
+    {
+      "id": "violet-dew",
+      "worldId": "enchanted-forest",
+      "name": "Violet Dew",
+      "rows": 8,
+      "cols": 8,
+      "seed": 1997,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 5
+        },
+        {
+          "kind": "collect",
+          "color": "amethyst",
+          "target": 8
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "easy",
+      "boosters": [],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "ice"
+        },
+        {
+          "row": 3,
+          "col": 4,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "kind": "ice"
+        }
+      ]
+    },
+    {
+      "id": "bluebell-haul",
+      "worldId": "enchanted-forest",
+      "name": "Bluebell Haul",
+      "rows": 8,
+      "cols": 8,
+      "seed": 2081,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "crate",
+          "target": 5
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "easy",
+      "boosters": [],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "crate",
+          "hp": 1
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "crate",
+          "hp": 1
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "kind": "crate",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 4,
+          "kind": "crate",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "crate",
+          "hp": 1
+        }
+      ]
+    },
+    {
+      "id": "firefly-hour",
+      "worldId": "enchanted-forest",
+      "name": "Firefly Hour",
+      "rows": 8,
+      "cols": 8,
+      "seed": 2647,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "score",
+          "target": 3200
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "easy",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "amber",
+            "special": "lightning-row"
+          },
+          {
+            "color": "gold",
+            "special": "butterfly"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ]
+    },
+    {
+      "id": "the-two-towers",
+      "worldId": "enchanted-forest",
+      "name": "The Two Towers",
+      "rows": 8,
+      "cols": 8,
+      "seed": 1907,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "stone",
+          "target": 2
+        },
+        {
+          "kind": "score",
+          "target": 550
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "medium",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "bomb"
+          },
+          {
+            "color": "ruby",
+            "special": "lightning-row"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 3,
+          "kind": "stone",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 4,
+          "kind": "stone",
+          "hp": 1
+        }
+      ]
+    },
+    {
+      "id": "cross-breeze",
+      "worldId": "enchanted-forest",
+      "name": "Cross Breeze",
+      "rows": 8,
+      "cols": 8,
+      "seed": 1999,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 1,
+          "objectId": "pollen-wisp"
+        },
+        {
+          "kind": "collect",
+          "color": "sapphire",
+          "target": 10
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "medium",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, "sapphire"],
+        [null, null, null, null, null, null, null, "sapphire"],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "objectId": "pollen-wisp"
+          },
+          "gold"
+        ],
+        [null, null, null, null, null, null, null, "sapphire"],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {
+          "row": 3,
+          "col": 7
+        }
+      ],
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "treasure-thicket",
+      "worldId": "enchanted-forest",
+      "name": "Treasure Thicket",
+      "rows": 8,
+      "cols": 8,
+      "seed": 2987,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "treasure",
+          "target": 2
+        },
+        {
+          "kind": "collect",
+          "color": "amber",
+          "target": 8
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "medium",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "gold",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "treasure",
+          "hp": 2
+        }
+      ]
+    },
+    {
+      "id": "past-the-arch",
+      "worldId": "enchanted-forest",
+      "name": "Past the Arch",
+      "rows": 8,
+      "cols": 8,
+      "seed": 3329,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "rescue",
+          "target": 2
+        },
+        {
+          "kind": "collect",
+          "color": "emerald",
+          "target": 9
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "medium",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "emerald",
+            "special": "butterfly"
+          },
+          {
+            "color": "amber",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "ice",
+          "hp": 1,
+          "rescueId": "star-wisp"
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "chain",
+          "hp": 1,
+          "rescueId": "briar-owl"
+        }
+      ]
+    },
+    {
+      "id": "the-hollow-square",
+      "worldId": "enchanted-forest",
+      "name": "The Hollow Square",
+      "rows": 8,
+      "cols": 8,
+      "seed": 3761,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "bomb",
+          "target": 1
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "barrier",
+          "target": 4
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "hard",
+      "boosters": [],
+      "mask": [
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "bomb"
+          },
+          {
+            "color": "amethyst",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "barrier",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "barrier",
+          "hp": 2
+        }
+      ],
+      "realmShift": ["left", "right"]
+    },
+    {
+      "id": "a-pocket-of-nova",
+      "worldId": "enchanted-forest",
+      "name": "A Pocket of Nova",
+      "rows": 8,
+      "cols": 8,
+      "seed": 4079,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "activate",
+          "special": "rainbow",
+          "target": 1
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "treasure",
+          "target": 3
+        },
+        {
+          "kind": "score",
+          "target": 850
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "hard",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          null,
+          {
+            "color": "sapphire",
+            "special": "rainbow"
+          },
+          {
+            "color": "emerald",
+            "special": "bomb"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, "emerald", null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 3,
+          "col": 5,
+          "kind": "treasure",
+          "hp": 2
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "treasure",
+          "hp": 2
+        }
+      ]
+    },
+    {
+      "id": "split-lanterns",
+      "worldId": "enchanted-forest",
+      "name": "Split Lanterns",
+      "rows": 8,
+      "cols": 8,
+      "seed": 4327,
+      "moves": 22,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "deliver",
+          "target": 2
+        },
+        {
+          "kind": "destroy",
+          "obstacle": "ice",
+          "target": 4
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "hard",
+      "boosters": [],
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "objectId": "east-wisp"
+          },
+          null,
+          null,
+          {
+            "objectId": "west-wisp"
+          },
+          null,
+          null
+        ],
+        ["amber", "amber", "ruby", null, null, "emerald", "gold", "gold"],
+        [null, null, "amber", null, null, "gold", null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 1,
+          "kind": "ice"
+        },
+        {
+          "row": 2,
+          "col": 6,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "kind": "ice"
+        },
+        {
+          "row": 4,
+          "col": 5,
+          "kind": "ice"
+        }
+      ],
+      "exits": [
+        {
+          "row": 7,
+          "col": 2
+        },
+        {
+          "row": 7,
+          "col": 5
+        }
+      ],
+      "realmShift": ["left", "right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "the-vine-clock",
+      "worldId": "enchanted-forest",
+      "name": "The Vine Clock",
+      "rows": 8,
+      "cols": 8,
+      "seed": 4783,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {
+          "kind": "destroy",
+          "obstacle": "vines",
+          "target": 6
+        },
+        {
+          "kind": "collect",
+          "color": "ruby",
+          "target": 13
+        },
+        {
+          "kind": "score",
+          "target": 850
+        }
+      ],
+      "starThresholds": [0, 2200, 4100],
+      "difficulty": "hard",
+      "boosters": [],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [
+          null,
+          null,
+          {
+            "color": "ruby",
+            "special": "lightning-row"
+          },
+          null,
+          {
+            "color": "emerald",
+            "special": "butterfly"
+          },
+          null,
+          null,
+          null
+        ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "obstacles": [
+        {
+          "row": 2,
+          "col": 2,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 2,
+          "col": 5,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 4,
+          "col": 4,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "kind": "vines",
+          "hp": 1
+        },
+        {
+          "row": 5,
+          "col": 5,
+          "kind": "vines",
+          "hp": 1
+        }
+      ],
+      "realmShift": ["down", "up", "left", "right"]
+    }
+  ],
+  "dailyCycles": [
+    {
+      "version": 1,
+      "startsOn": "2026-01-01",
+      "boards": [
+        {
+          "templateId": "sun-petals",
+          "seed": 891859036
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 1283731106
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 1682014315
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 1434121275
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 1716765090
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 1272543276
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 775205848
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 847349901
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 1398195845
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 1989907263
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 1889065671
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 668676992
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 2044933334
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 1845242061
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 1113583898
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 504022998
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 1506529760
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 967646254
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 537794628
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 305115860
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 1691793643
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 1610967949
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 464765497
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 8946328
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 290660835
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 1732026623
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 382553521
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 1047937778
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 1874169105
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 2126854938
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 500122747
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 1911510194
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 766887859
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 1459191109
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 498203929
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 940300893
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 1595010642
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 530673288
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 199434467
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 996936002
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 334384545
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 1084100831
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 633385946
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 1450330603
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 962418460
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 645178032
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 15312405
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 718906797
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 1350910365
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 1550022380
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 942137109
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 2010850525
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 1688526616
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 146250517
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 1028752513
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 194946368
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 855134230
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 707733638
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 1041703198
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 530329315
+        }
+      ]
+    }
+  ],
+  "expeditions": [
+    {
+      "id": "forest-route-01",
+      "name": "Firefly Stroll",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "sun-petals",
+          "seed": 2006493851
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 1520107853
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 2136135186
+        }
+      ]
+    },
+    {
+      "id": "forest-route-02",
+      "name": "Bluebell Trace",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "bluebell-haul",
+          "seed": 2025159131
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 789288869
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 465735772
+        }
+      ]
+    },
+    {
+      "id": "forest-route-03",
+      "name": "Lantern Round",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "violet-dew",
+          "seed": 1059481256
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 388903621
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 2141149659
+        }
+      ]
+    },
+    {
+      "id": "forest-route-04",
+      "name": "Sunpetal Walk",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "sun-petals",
+          "seed": 459372912
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 728781356
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 1744537101
+        }
+      ]
+    },
+    {
+      "id": "forest-route-05",
+      "name": "Brookside Loop",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "violet-dew",
+          "seed": 1910978835
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 361062903
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 1764949136
+        }
+      ]
+    },
+    {
+      "id": "forest-route-06",
+      "name": "Dewglass Ramble",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "bluebell-haul",
+          "seed": 1235293236
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 1248354428
+        },
+        {
+          "templateId": "firefly-hour",
+          "seed": 1093112936
+        }
+      ]
+    },
+    {
+      "id": "forest-route-07",
+      "name": "Golden Hour",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "firefly-hour",
+          "seed": 412732094
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 42721411
+        },
+        {
+          "templateId": "bluebell-haul",
+          "seed": 661362053
+        }
+      ]
+    },
+    {
+      "id": "forest-route-08",
+      "name": "Mothwing Trail",
+      "tier": "I",
+      "description": "Three welcoming puzzles through the lower forest.",
+      "boards": [
+        {
+          "templateId": "firefly-hour",
+          "seed": 983793830
+        },
+        {
+          "templateId": "violet-dew",
+          "seed": 349463361
+        },
+        {
+          "templateId": "sun-petals",
+          "seed": 741868017
+        }
+      ]
+    },
+    {
+      "id": "forest-route-09",
+      "name": "Hollow Crossing",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "the-two-towers",
+          "seed": 1209396753
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 450966836
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 1968924217
+        }
+      ]
+    },
+    {
+      "id": "forest-route-10",
+      "name": "Foxfire Circuit",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "treasure-thicket",
+          "seed": 326473998
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 881092003
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 1775020168
+        }
+      ]
+    },
+    {
+      "id": "forest-route-11",
+      "name": "Thicket Run",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "cross-breeze",
+          "seed": 1882056007
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 755285668
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 1022203371
+        }
+      ]
+    },
+    {
+      "id": "forest-route-12",
+      "name": "Whisper Route",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "the-two-towers",
+          "seed": 554189598
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 1577662330
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 1326961485
+        }
+      ]
+    },
+    {
+      "id": "forest-route-13",
+      "name": "Windward Relay",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "cross-breeze",
+          "seed": 1122399640
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 768892709
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 57832833
+        }
+      ]
+    },
+    {
+      "id": "forest-route-14",
+      "name": "Amber Passage",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "treasure-thicket",
+          "seed": 335995660
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 1614376693
+        },
+        {
+          "templateId": "past-the-arch",
+          "seed": 378292903
+        }
+      ]
+    },
+    {
+      "id": "forest-route-15",
+      "name": "Nightbird Run",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "past-the-arch",
+          "seed": 1457883193
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 875736347
+        },
+        {
+          "templateId": "treasure-thicket",
+          "seed": 1680194421
+        }
+      ]
+    },
+    {
+      "id": "forest-route-16",
+      "name": "Canopy Circuit",
+      "tier": "II",
+      "description": "Three boards built around careful setups and special combinations.",
+      "boards": [
+        {
+          "templateId": "past-the-arch",
+          "seed": 238499259
+        },
+        {
+          "templateId": "cross-breeze",
+          "seed": 1592739583
+        },
+        {
+          "templateId": "the-two-towers",
+          "seed": 361295198
+        }
+      ]
+    },
+    {
+      "id": "forest-route-17",
+      "name": "Twin Lantern Passage",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "the-hollow-square",
+          "seed": 949070711
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 2129061385
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 142396339
+        }
+      ]
+    },
+    {
+      "id": "forest-route-18",
+      "name": "Vineclock Gauntlet",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "split-lanterns",
+          "seed": 124289451
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 1181948359
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 1916419622
+        }
+      ]
+    },
+    {
+      "id": "forest-route-19",
+      "name": "Nova Traverse",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 1881539415
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 795912572
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 1108132555
+        }
+      ]
+    },
+    {
+      "id": "forest-route-20",
+      "name": "Dusk Relay",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "the-hollow-square",
+          "seed": 2062164478
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 212797007
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 1451576563
+        }
+      ]
+    },
+    {
+      "id": "forest-route-21",
+      "name": "Prism Circuit",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 981631533
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 830972687
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 1000174119
+        }
+      ]
+    },
+    {
+      "id": "forest-route-22",
+      "name": "Far Lantern Run",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "split-lanterns",
+          "seed": 25108445
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 985023453
+        },
+        {
+          "templateId": "the-vine-clock",
+          "seed": 1206307269
+        }
+      ]
+    },
+    {
+      "id": "forest-route-23",
+      "name": "Heartgrove Trial",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "the-vine-clock",
+          "seed": 2043636250
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 887000353
+        },
+        {
+          "templateId": "split-lanterns",
+          "seed": 1041200859
+        }
+      ]
+    },
+    {
+      "id": "forest-route-24",
+      "name": "Last Light Circuit",
+      "tier": "III",
+      "description": "Three demanding boards with mixed goals and tight routes.",
+      "boards": [
+        {
+          "templateId": "the-vine-clock",
+          "seed": 702217713
+        },
+        {
+          "templateId": "a-pocket-of-nova",
+          "seed": 41585898
+        },
+        {
+          "templateId": "the-hollow-square",
+          "seed": 431221031
+        }
+      ]
+    }
+  ]
+}

@@ -20,6 +20,11 @@ $userId = (int)$user['id'];
 $familyId = (int)$user['family_id'];
 
 $games = [
+    'mirthmora' => [
+        'name' => 'MIRTHMORA', 'path' => 'mirthmora', 'type' => 'Match-3 adventure · Offline', 'modes' => 'solo offline',
+        'copy' => 'Turn gravity, rescue magical creatures and restore the Enchanted Forest.',
+        'art' => '/games/mirthmora/art/forest.webp', 'size' => [1536, 1024]
+    ],
     'who-did-that' => [
         'name' => 'Who Did That?', 'path' => 'who_did_that', 'type' => 'Family guessing game', 'modes' => 'family',
         'copy' => 'Guess who did it, then find out what really happened.',

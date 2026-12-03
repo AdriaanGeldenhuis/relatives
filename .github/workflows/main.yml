@@ -57,6 +57,20 @@ jobs:
           php tracking/tests/reliability.php
           bash tests/reliability-smoke.sh "$FIXTURE_DB_CONTAINER"
           bash tests/who-did-that-smoke.sh "$FIXTURE_DB_CONTAINER"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Build and test MIRTHMORA
+        working-directory: tools/mirthmora
+        env:
+          MIRTHMORA_RELATIVES: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run validate:levels
+          npm run build
+          npm run verify:build
       - name: Deploy website and Android sources over SSH
         shell: bash
         env:
@@ -137,10 +151,12 @@ jobs:
           # Keep the SSH files private and stage web files with their normal read permissions.
           (umask 022; git archive HEAD | tar -x -C "$temp/site")
           cp -a vendor "$temp/site/vendor"
+          (umask 022; node tools/mirthmora/tools/stage-relatives.mjs "$temp/site/games/mirthmora")
           rsync -rtz --omit-dir-times --delay-updates --protect-args \
             -e "ssh -F $temp/ssh_config" \
             --exclude='/.github/' --exclude='/.git*' \
             --exclude='/docs/' --exclude='/tests/' \
+            --exclude='/tools/mirthmora/' \
             --exclude='/App Files/.gradle/' --exclude='/App Files/.kotlin/' \
             --exclude='/App Files/local.properties' --exclude='/App Files/**/build/' \
             --exclude='/migrations/' --exclude='/tracking/tests/' --exclude='*.sql' \
@@ -224,6 +240,9 @@ jobs:
           for asset in "${assets[@]}"; do
             verify_asset "$asset" "${asset%%\?*}"
           done
+          verify_asset "games/mirthmora/service-worker.js?v=$version" tools/mirthmora/dist/service-worker.js
+          status=$(curl --silent --show-error --max-time 20 --retry 2 -o /dev/null -w '%{http_code}' "https://www.relatives.co.za/games/mirthmora/?v=$version")
+          [[ $status == 302 ]] || { echo "::error::Signed-out MIRTHMORA returned HTTP $status"; exit 1; }
           for route in "messages/api/media.php?message=1&file=0&v=$version" "uploads/messages/deploy-access-check.txt?v=$version"; do
             status=$(curl --silent --show-error --max-time 20 --retry 2 -o /dev/null -w '%{http_code}' "https://www.relatives.co.za/$route")
             if [[ $status != 401 ]]; then
