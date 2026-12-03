@@ -1,6 +1,6 @@
 # MIRTHMORA revamp plan: smooth, readable specials, and moves that feel good
 
-Status: proposal, waiting for the maintainer's decisions (see the end of this file). No game code has changed yet.
+Status: decisions made (see section 8). Phase 1 is being built on the working branch; it goes live only after the maintainer has played it on a phone.
 
 ## 1. What is wrong today (measured, not guessed)
 
@@ -40,7 +40,7 @@ What is good and stays: the deterministic engine (60 tests, 264 boards proven wi
    - Hide the site's bottom menu and the big level title while playing. The level name shows for about 1.5 s as an intro banner.
    - Lumi's tutorial text becomes a speech bubble over the board that points at the gems and hides itself.
    - Realm Shift becomes a round charge button next to the boosters.
-   - The board takes at least 60 % of the height on a 412 × 915 phone and fits a 320 × 568 phone (iPhone SE) without scrolling.
+   - On phones the board uses the full screen width (at most 24 px of side padding) and starts near the top: within about 150 px at 412 × 915 with one goal. The whole game screen fits without scrolling at 320 × 568, 360 × 640, 390 × 844 and 412 × 915. (A square 8 × 8 board on a 412 × 915 screen can never fill 60 % of the height, so the earlier 60 % target was wrong.)
 
 ## 4. Phase 2: specials you can read and love
 
@@ -70,7 +70,7 @@ Internal IDs stay the same (`lightning-row`, `lightning-column`, `bomb`, `butter
 ## 5. Phase 3: reasons to keep playing
 
 1. **Finale.** When you win with moves left, each remaining move launches an Arrow onto the board and fires it: a big score rush and more stars. It uses the seeded RNG, so results stay deterministic. Recheck the star thresholds with the simulator.
-2. **Combo meter and praise.** Show a cascade counter (×2, ×3 …) that rises in pitch, with big words in the centre of the board. Add a language setting for Afrikaans words: "Mooi!", "Lekker!", "Sjoe!", "Yoh!", "BAIE LEKKER!".
+2. **Combo meter and praise.** Show a cascade counter (×2, ×3 …) that rises in pitch, with big English words in the centre of the board ("Great!", "Awesome!", "Unstoppable!").
 3. **Feedback budget.** A 40 ms pause on big combos, screen shake that scales with the blast, and a vibration pattern for each special. Check that vibration works inside the Relatives Android WebView shell.
 4. **Level start.** Gems drop onto the board as a cascade, with a short goal banner ("Collect 9 Ruby Hearts").
 5. **Near miss on defeat.** "Only 2 hearts to go!", plus the existing +5 moves offer for 150 Gold.
@@ -101,13 +101,13 @@ Acceptance targets:
 
 - 60 fps during a 3-wave cascade on a Galaxy A series phone.
 - A simple move unlocks within 500 ms.
-- The board takes at least 60 % of the screen height on 412 × 915 and needs no scrolling on 320 × 568.
+- On phones the board uses the full width, starts within about 150 px of the top at 412 × 915, and the game screen needs no scrolling at 320 × 568.
 - Existing saves load and continue on every level.
 
-## 8. Decisions needed from the maintainer
+## 8. Maintainer decisions (2026-12-03)
 
-1. Allow swiping a special to fire it, counting as a move? (Recommended: yes.)
-2. Afrikaans praise words as an option, as the default, or not at all?
-3. Should Phase 4 (family leaderboard and database) be built now or later?
-4. Should Phases 1 and 2 ship together as the first release? (Recommended: yes, because they cover smoothness, Arrows and Bombs.)
-5. Deployment: build on the working branch and merge to `main` only after a phone test, or push each phase straight to `main`?
+1. Swiping a special into any neighbour fires it and uses one move: **approved**, built in Phase 2.
+2. Praise words: **English only**, no language setting. (Phase 3's Afrikaans option is dropped.)
+3. Family leaderboard (Phase 4): **not now**; decide later.
+4. First release: **Phase 1 only**. Phase 2 (Arrows and Bombs) follows as the next release.
+5. Deployment: work on the branch `claude/amazing-darwin-ddwv55`. It is merged to `main` (live) only after the maintainer has played it on a phone and said so.
