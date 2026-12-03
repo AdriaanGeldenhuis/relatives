@@ -40,7 +40,7 @@ What is good and stays: the deterministic engine (60 tests, 264 boards proven wi
    - Hide the site's bottom menu and the big level title while playing. The level name shows for about 1.5 s as an intro banner.
    - Lumi's tutorial text becomes a speech bubble over the board that points at the gems and hides itself.
    - Realm Shift becomes a round charge button next to the boosters.
-   - On phones the board uses the full screen width (at most 24 px of side padding) and starts near the top: within about 150 px at 412 × 915 with one goal. The whole game screen fits without scrolling at 320 × 568, 360 × 640, 390 × 844 and 412 × 915. (A square 8 × 8 board on a 412 × 915 screen can never fill 60 % of the height, so the earlier 60 % target was wrong.)
+   - On phones the board uses the full screen width (at most 24 px of side padding). The top bar stays at the top and the controls stay at the bottom; the board and Lumi's bubble sit centred in the space between, so tall phones have no detached empty band. The whole game screen fits without scrolling at 320 × 568, 360 × 640, 390 × 844 and 412 × 915. (A square 8 × 8 board on a 412 × 915 screen can never fill 60 % of the height, so the earlier 60 % target was wrong.)
 
 ## 4. Phase 2: specials you can read and love
 
@@ -101,7 +101,7 @@ Acceptance targets:
 
 - 60 fps during a 3-wave cascade on a Galaxy A series phone.
 - A simple move unlocks within 500 ms.
-- On phones the board uses the full width, starts within about 150 px of the top at 412 × 915, and the game screen needs no scrolling at 320 × 568.
+- On phones the board uses the full width, sits centred between the top bar and the controls, and the game screen needs no scrolling at 320 × 568.
 - Existing saves load and continue on every level.
 
 ## 8. Maintainer decisions (2026-12-03)
