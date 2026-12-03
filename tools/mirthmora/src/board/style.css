@@ -81,6 +81,21 @@
   pointer-events: none;
 }
 
+.mm-fps {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  left: 4px;
+  z-index: 2147483000;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(10 6 20 / 78%);
+  color: #b9ffc4;
+  font: 600 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
 .mm-board-cell[aria-disabled="true"] {
   cursor: default;
 }

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { adjacent, OBSTACLE_RULES, positionKey, samePosition } from '../core/rules';
-import type { ActionResult, Board, BoardEvent, BoardSnapshot, Direction, Obstacle, Position, Special, Swap, Tile } from '../core/types';
+import type { ActionResult, Board, BoardEvent, BoardSnapshot, Direction, LocatedTile, Obstacle, Position, Special, Swap, Tile } from '../core/types';
 import { installBoardTextures } from './art/textures';
 import { BoardEffects, CELL, center } from './effects';
 
@@ -8,6 +8,7 @@ type Visual = {
   container: Phaser.GameObjects.Container;
   image: Phaser.GameObjects.Image;
   icon: Phaser.GameObjects.Image;
+  flash: Phaser.GameObjects.Image;
 };
 type BlockerVisual = {
   image: Phaser.GameObjects.Image;
@@ -19,7 +20,27 @@ type SwapAnimation = Swap & {
   first: Phaser.GameObjects.Container;
   second: Phaser.GameObjects.Container;
   finished: Promise<boolean>;
+  /** Scene time at which the gems have arrived and only the overshoot settle remains. */
+  arrive: number;
 };
+type FallEvent = Extract<BoardEvent, { type: 'fall' }>;
+type RefillEvent = Extract<BoardEvent, { type: 'refill' }>;
+/** New gems stay hidden beyond their lane's entry edge until they slide into the playable lane. */
+type Clip = { vertical: boolean; edge: number; sign: number };
+/** One gem's move into its cell. Entering gems carry their start; falling gems start from wherever they are. */
+type Drop = {
+  visual: Visual;
+  at: Position;
+  x: number;
+  y: number;
+  distance: number;
+  delay: number;
+  entry?: { x: number; y: number; clip: Clip };
+};
+type Settling = { tween: Phaser.Tweens.Tween; x: number; y: number };
+/** A 0→1 progress driven by the scene's frame clock (see `progress`). */
+type Motion = { start: number; duration: number; step: (t: number) => void; finish: () => void };
+type Drag = { visual: Visual; at: Position; x: number; y: number };
 export interface BoardPreferences {
   reducedMotion?: boolean;
   reducedFlashing?: boolean;
@@ -29,13 +50,33 @@ interface SceneOptions extends BoardPreferences {
   exits?: readonly Position[];
   quality?: 'low' | 'high';
   worldId?: string;
+  /** Device pixels per board unit; the camera zooms by this so game coordinates stay in CELL units. */
+  renderScale?: number;
   onReady: () => void;
 }
 
-const MOTION = { swap: 103, reverse: 88, clear: 113, refill: 126 };
+/** The most a chained playback stage is pulled back to make up for a late frame. */
+const MAX_LATENESS = 50;
+const MOTION = {
+  swap: 130,
+  swapArrive: 0.5,
+  wobble: 150,
+  clear: 150,
+  handoff: 0.6,
+  create: 110,
+  land: 105,
+  spring: 120,
+  pulse: 300,
+  laneStagger: 12,
+  rankStagger: 6,
+  rankStaggerLimit: 24,
+  shortest: 90,
+};
 const BOARD_ART = 'mm-gem-atlas';
 const BACKDROP_ART = 'mm-grid-backdrop';
 const SIZE = CELL * 0.95;
+const HALF = SIZE / 2;
+const IMAGE_Y = -2;
 const VECTORS: Record<Direction, Position> = {
   down: { row: 1, col: 0 },
   up: { row: -1, col: 0 },
@@ -54,6 +95,18 @@ function boardPalette(worldId?: string) {
   return BOARD_PALETTES.forest;
 }
 
+/** Gravity-like timing: longer drops take longer, but sub-linearly, and never drag on. */
+const still = (): void => undefined;
+
+function fallDuration(distance: number): number {
+  return Math.min(320, 40 + 90 * Math.sqrt(Math.max(1, distance)));
+}
+
+/** A damped squash: compresses, rebounds slightly, rests at 0. Crosses 0 exactly at t = 0.5. */
+function squashAt(t: number): number {
+  return Math.sin(Math.PI * 2 * t) * (1 - t) * (1 - t) / 0.61;
+}
+
 export class BoardScene extends Phaser.Scene {
   private snapshot: BoardSnapshot;
   private readonly options: SceneOptions;
@@ -63,6 +116,25 @@ export class BoardScene extends Phaser.Scene {
   private readonly specials = new Map<Visual, Special>();
   private readonly blockers = new Map<string, BlockerVisual>();
   private readonly pendingAnimations = new Set<() => void>();
+  /** Playback animations that keep running in the background and must finish before the board settles. */
+  private readonly tails: Promise<unknown>[] = [];
+  /** Gems still dropping into place; the next wave waits only for the gems it touches. */
+  private readonly inFlight = new Map<Visual, Promise<boolean>>();
+  /** Decorative landing squashes; they may outlive playback and are completed before anything else moves a gem. */
+  private readonly landings = new Map<Visual, Settling>();
+  /** Running `progress` motions, advanced once per frame in `update`. */
+  private readonly motions: Motion[] = [];
+  /**
+   * How long after their nominal end this frame's finished motions were noticed (at most one slow
+   * frame). Stages chained on them start that much earlier, so slow frames do not stretch playback.
+   */
+  private lateness = 0;
+  private latenessFrame = -1;
+  private readonly forgetLateness = (): void => { this.lateness = 0; };
+  private spring?: Settling & { visual: Visual };
+  private drag?: Drag;
+  private pulse?: { visual: Visual; tween: Phaser.Tweens.Tween };
+  private ripple: Position | null = null;
   private selection: Position | null = null;
   private hint: readonly Position[] = [];
   private hintMatches: readonly Position[] = [];
@@ -72,6 +144,10 @@ export class BoardScene extends Phaser.Scene {
   private anticipated?: SwapAnimation;
   private playbackRevision = 0;
   private cascade = 1;
+  private renderScale: number;
+  private backdrop?: Phaser.GameObjects.Image;
+  private backdropVersion = 0;
+  private wave = 0;
   private overlay!: Phaser.GameObjects.Graphics;
   private effects!: BoardEffects;
   private scoreText!: Phaser.GameObjects.Text;
@@ -84,6 +160,7 @@ export class BoardScene extends Phaser.Scene {
     super('mirthmora-puzzle');
     this.snapshot = snapshot;
     this.options = options;
+    this.renderScale = options.renderScale ?? 1;
     this.reducedMotion = options.reducedMotion ?? false;
     this.reducedFlashing = options.reducedFlashing ?? false;
   }
@@ -94,10 +171,11 @@ export class BoardScene extends Phaser.Scene {
   }
 
   create(): void {
-    installBoardTextures(this.textures);
+    installBoardTextures(this.textures, this.options.quality === 'low' ? 1 : 2);
+    this.cameras.main.setOrigin(0, 0).setZoom(this.renderScale);
     this.drawBackdrop();
     this.overlay = this.add.graphics().setDepth(25);
-    this.effects = new BoardEffects(this);
+    this.effects = new BoardEffects(this, this.options.quality);
     this.hintGhost = this.add.image(0, 0, BOARD_ART, 'ruby').setDepth(26).setVisible(false);
     this.scoreText = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif',
@@ -106,6 +184,7 @@ export class BoardScene extends Phaser.Scene {
       color: '#fff1ad',
       stroke: '#251238',
       strokeThickness: 4,
+      resolution: this.renderScale,
     }).setDepth(35).setOrigin(0.5).setVisible(false);
     this.ready = true;
     this.renderStable(this.snapshot);
@@ -115,26 +194,45 @@ export class BoardScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.advanceMotions(time);
     this.effects?.update(Math.min(delta, 50), this.reducedFlashing);
-    if (this.reducedMotion || this.reducedFlashing || this.options.quality === 'low') return;
-    const wave = Math.sin(time / 290) * 0.5 + 0.5;
-    for (const [{ icon }, special] of this.specials) {
-      if (special === 'rainbow') icon.setAngle(wave * 13 - 6.5);
-      else if (special === 'butterfly') icon.setDisplaySize(40 - wave * 6, 40);
-      else if (special === 'bomb') icon.setDisplaySize(39 + wave * 3, 39 + wave * 3);
-      else icon.setAngle(wave * 6 - 3);
-    }
+    if (this.reducedMotion || this.reducedFlashing || this.options.quality === 'low' || !this.specials.size) return;
+    this.wave = Math.sin(time / 290) * 0.5 + 0.5;
+    this.specials.forEach(this.animateSpecial);
+  }
+
+  private readonly animateSpecial = (special: Special, { icon }: Visual): void => {
+    const wave = this.wave;
+    if (special === 'rainbow') icon.setAngle(wave * 13 - 6.5);
+    else if (special === 'butterfly') icon.setDisplaySize(40 - wave * 6, 40);
+    else if (special === 'bomb') icon.setDisplaySize(39 + wave * 3, 39 + wave * 3);
+    else icon.setAngle(wave * 6 - 3);
+  };
+
+  /** Follows the host's size: `scale` device pixels per board unit. */
+  setRenderScale(scale: number): void {
+    if (!(scale > 0) || Math.abs(scale - this.renderScale) < 0.001) return;
+    this.renderScale = scale;
+    if (!this.ready) return;
+    this.cameras.main.setZoom(scale);
+    this.drawBackdrop();
+    this.scoreText.setResolution(scale);
   }
 
   cancel(): void {
-    this.ready = false;
     this.stopPlayback();
+    this.stopPulse();
+    this.releaseDrag(false);
+    this.ready = false;
   }
 
   private stopPlayback(): void {
     this.playbackRevision++;
     this.anticipated = undefined;
     for (const done of this.pendingAnimations) done();
+    this.tails.length = 0;
+    this.inFlight.clear();
+    this.finishDecorations();
     this.effects?.reset();
     if (this.scoreText) {
       this.tweens.killTweensOf(this.scoreText);
@@ -162,11 +260,13 @@ export class BoardScene extends Phaser.Scene {
     }
     for (const obstacle of snapshot.obstacles) this.drawObstacle(obstacle, obstacle);
     this.paintOverlay();
+    this.refreshPulse();
   }
 
   setSelection(selection: Position | null): void {
     this.selection = selection;
     this.paintOverlay();
+    this.refreshPulse();
   }
 
   setHint(hint: readonly Position[]): void {
@@ -217,13 +317,59 @@ export class BoardScene extends Phaser.Scene {
       }
       for (const [{ icon }, special] of this.specials) icon.setAngle(0).setDisplaySize(special === 'rainbow' ? SIZE : 40, special === 'rainbow' ? SIZE : 40);
     }
+    if (this.reducedMotion) {
+      this.releaseDrag(false);
+      this.finishDecorations();
+    }
+    this.refreshPulse();
     this.paintOverlay();
+  }
+
+  /** Drag preview: the held gem follows the finger by (dx, dy) cells; the caller clamps and axis-locks. */
+  setDrag(at: Position, dx: number, dy: number): void {
+    if (!this.ready || this.reducedMotion || this.anticipated) return;
+    if (this.drag && !samePosition(this.drag.at, at)) this.releaseDrag(false);
+    if (!this.drag) {
+      if (!this.swappable(at)) return;
+      const id = this.slots.get(positionKey(at));
+      const visual = id === undefined ? undefined : this.visuals.get(id);
+      if (!visual) return;
+      this.finishDecorations();
+      this.drag = { visual, at, ...center(at) };
+      visual.container.setDepth(12);
+    }
+    const { visual, x, y } = this.drag;
+    visual.container.setPosition(x + dx * CELL, y + dy * CELL);
+  }
+
+  /** Springs a previewed gem back to its cell, unless a swap already took it over. */
+  releaseDrag(animate = true): void {
+    const drag = this.drag;
+    if (!drag) return;
+    this.drag = undefined;
+    const { container } = drag.visual;
+    if (!this.ready) return;
+    if (!animate || this.reducedMotion || (container.x === drag.x && container.y === drag.y)) {
+      container.setPosition(drag.x, drag.y).setDepth(10);
+      return;
+    }
+    this.finishSpring();
+    const tween = this.tweens.add({
+      targets: container, x: drag.x, y: drag.y, duration: MOTION.spring, ease: 'Back.Out', easeParams: [2.2],
+      onComplete: () => {
+        if (this.spring?.tween !== tween) return;
+        this.spring = undefined;
+        container.setDepth(10);
+      },
+    });
+    this.spring = { visual: drag.visual, tween, x: drag.x, y: drag.y };
   }
 
   async beginSwap(from: Position, to: Position): Promise<void> {
     if (this.anticipated) return;
     this.setHint([]);
     this.anticipated = this.startSwap(from, to);
+    if (!this.anticipated) this.releaseDrag();
     await this.anticipated?.finished;
   }
 
@@ -234,6 +380,8 @@ export class BoardScene extends Phaser.Scene {
     }
     const revision = ++this.playbackRevision;
     this.cascade = 1;
+    this.ripple = null;
+    this.finishDecorations();
     if (this.anticipated && !events.some((event) => event.type === 'swap')) {
       const animation = this.anticipated;
       this.anticipated = undefined;
@@ -247,6 +395,12 @@ export class BoardScene extends Phaser.Scene {
       if (creations.length && event.type !== 'create' && !settling) {
         await Promise.all(creations);
         creations = [];
+        if (revision !== this.playbackRevision) return;
+      }
+      // Cascades overlap: a later wave starts as soon as the gems it involves have landed.
+      const arriving = this.arrivals(event, events, index);
+      if (arriving) {
+        await arriving;
         if (revision !== this.playbackRevision) return;
       }
       onEvent?.(event);
@@ -270,16 +424,56 @@ export class BoardScene extends Phaser.Scene {
       const refill = events[index + 2];
       if (event.type === 'fall' && phase?.type === 'phase' && phase.phase === 'REFILLING' && refill?.type === 'refill') {
         index += 2;
-        const falling = this.playFall(event);
         onEvent?.(phase);
         onEvent?.(refill);
-        await Promise.all([falling, this.playRefill(refill)]);
+        await this.playDrop(event, refill);
         continue;
       }
       await this.animate(event);
     }
     await Promise.all(creations);
+    while (revision === this.playbackRevision && (this.inFlight.size || this.tails.length)) {
+      await Promise.all([...this.inFlight.values(), ...this.tails.splice(0)]);
+    }
     if (revision === this.playbackRevision) this.renderStable(snapshot);
+  }
+
+  /**
+   * What an event must wait for: a clear (or the damage leading to it) waits for its own gems, a
+   * delivery for its own object, the rest for every gem.
+   */
+  private arrivals(event: BoardEvent, events: readonly BoardEvent[], index: number): Promise<unknown> | undefined {
+    if (!this.inFlight.size) return undefined;
+    if (event.type === 'deliver') {
+      const visual = this.visuals.get(event.tile.id);
+      return visual && this.inFlight.get(visual);
+    }
+    let clear: Extract<BoardEvent, { type: 'clear' }> | undefined;
+    if (event.type === 'clear') clear = event;
+    else if (event.type === 'obstacle') {
+      for (let next = index + 1; next < events.length; next++) {
+        const later = events[next];
+        if (later.type === 'clear') clear = later;
+        if (later.type !== 'obstacle' && later.type !== 'phase') break;
+      }
+    } else if (event.type !== 'effect' && event.type !== 'shuffle' && event.type !== 'swap') {
+      return undefined;
+    }
+    const waits: Promise<boolean>[] = [];
+    if (clear) {
+      for (const { tile } of clear.tiles) {
+        const visual = this.visuals.get(tile.id);
+        const pending = visual && this.inFlight.get(visual);
+        if (pending) waits.push(pending);
+      }
+    } else {
+      waits.push(...this.inFlight.values());
+    }
+    return waits.length ? Promise.all(waits) : undefined;
+  }
+
+  private current(revision: number): boolean {
+    return this.ready && revision === this.playbackRevision;
   }
 
   private playable({ row, col }: Position): boolean {
@@ -288,8 +482,15 @@ export class BoardScene extends Phaser.Scene {
       && (this.options.mask?.[row]?.[col] ?? true);
   }
 
+  private swappable(at: Position): boolean {
+    return this.snapshot.board[at.row]?.[at.col]?.kind === 'gem'
+      && !this.snapshot.obstacles.some((blocker) => samePosition(at, blocker) && OBSTACLE_RULES[blocker.kind].locksSwap);
+  }
+
+  /** Paints the board stones at the current render scale, so they map 1:1 to device pixels. */
   private drawBackdrop(): void {
-    const graphics = this.make.graphics(undefined, false);
+    const scale = this.renderScale;
+    const graphics = this.make.graphics(undefined, false).setScale(scale);
     const palette = boardPalette(this.options.worldId);
     for (const [row, line] of this.snapshot.board.entries()) {
       for (const [col] of line.entries()) {
@@ -323,18 +524,27 @@ export class BoardScene extends Phaser.Scene {
         graphics.fillCircle(x + Math.cos(angle) * 28, y + Math.sin(angle) * 28, 2.5);
       }
     }
-    graphics.generateTexture(BACKDROP_ART);
+    const key = `${BACKDROP_ART}-${++this.backdropVersion}`;
+    const width = Math.max(1, Math.ceil(this.snapshot.board[0].length * CELL * scale));
+    const height = Math.max(1, Math.ceil(this.snapshot.board.length * CELL * scale));
+    graphics.generateTexture(key, width, height);
     graphics.destroy();
-    this.add.image(0, 0, BACKDROP_ART).setOrigin(0).setDepth(0);
+    const previous = this.backdrop?.texture.key;
+    if (this.backdrop) this.backdrop.setTexture(key);
+    else this.backdrop = this.add.image(0, 0, key).setOrigin(0).setDepth(0);
+    this.backdrop.setScale(1 / scale);
+    if (previous && previous !== key) this.textures.remove(previous);
   }
 
   private takeVisual(): Visual {
     const available = this.visualPool.pop();
     if (available) return available;
-    const image = this.add.image(0, -2, BOARD_ART, 'ruby').setDisplaySize(SIZE, SIZE);
+    const image = this.add.image(0, IMAGE_Y, BOARD_ART, 'ruby').setDisplaySize(SIZE, SIZE);
+    const flash = this.add.image(0, IMAGE_Y, BOARD_ART, 'ruby').setDisplaySize(SIZE, SIZE)
+      .setBlendMode(Phaser.BlendModes.ADD).setTintFill(0xffffff).setVisible(false);
     const icon = this.add.image(20, -20, 'mm-special-bomb').setDisplaySize(32, 32);
-    const container = this.add.container(0, 0, [image, icon]).setDepth(10);
-    return { container, image, icon };
+    const container = this.add.container(0, 0, [image, flash, icon]).setDepth(10);
+    return { container, image, icon, flash };
   }
 
   private addTile(tile: Tile, at: Position): Visual {
@@ -342,7 +552,9 @@ export class BoardScene extends Phaser.Scene {
     this.visuals.set(tile.id, visual);
     this.slots.set(positionKey(at), tile.id);
     const { x, y } = center(at);
-    visual.container.setVisible(true).setAlpha(1).setScale(1).setPosition(x, y).setDepth(10);
+    visual.container.setVisible(true).setAlpha(1).setScale(1).setAngle(0).setPosition(x, y).setDepth(10);
+    visual.image.setCrop().setAlpha(1).setPosition(0, IMAGE_Y);
+    visual.flash.setVisible(false).setAlpha(0);
     visual.icon.setAngle(0);
     this.specials.delete(visual);
     if (tile.kind === 'object') {
@@ -350,6 +562,7 @@ export class BoardScene extends Phaser.Scene {
       visual.icon.setVisible(false);
     } else {
       visual.image.setTexture(BOARD_ART, tile.color).setDisplaySize(SIZE, SIZE).setVisible(tile.special !== 'rainbow');
+      visual.flash.setTexture(BOARD_ART, tile.color).setDisplaySize(SIZE, SIZE);
       if (tile.special) {
         const rainbow = tile.special === 'rainbow';
         this.specials.set(visual, tile.special);
@@ -370,6 +583,10 @@ export class BoardScene extends Phaser.Scene {
     if (!visual) return;
     this.visuals.delete(id);
     this.specials.delete(visual);
+    this.finishLanding(visual);
+    if (this.pulse?.visual === visual) this.stopPulse();
+    if (this.spring?.visual === visual) this.finishSpring();
+    if (this.drag?.visual === visual) this.drag = undefined;
     visual.container.setVisible(false);
     this.visualPool.push(visual);
   }
@@ -536,8 +753,10 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
+  /** Long cascades speed up a little, but no animation drops below what the eye can follow. */
   private duration(milliseconds: number, compress = false): number {
-    return this.reducedMotion ? 16 : compress && this.cascade >= 3 ? Math.round(milliseconds * 0.64) : milliseconds;
+    if (this.reducedMotion) return 16;
+    return compress && this.cascade >= 3 ? Math.max(MOTION.shortest, Math.round(milliseconds * 0.8)) : milliseconds;
   }
 
   private settle(create: (done: () => void) => () => void): Promise<boolean> {
@@ -564,11 +783,99 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
-  private wait(ms: number): Promise<boolean> {
+  /**
+   * A cancellable 0→1 progress; `step` runs once per frame and once more with 1 on completion.
+   * It runs on the frame clock from the current frame, so chained playback stages start without
+   * the frame or two a new tween spends getting going.
+   */
+  private progress(duration: number, step: (t: number) => void, delay = 0): Promise<boolean> {
     return this.settle((done) => {
-      const timer = this.time.delayedCall(ms, done);
-      return () => { timer.remove(false); };
+      const pulled = this.latenessFrame === this.time.now ? this.lateness : 0;
+      const motion: Motion = { start: this.time.now - pulled + delay, duration: Math.max(1, duration), step, finish: done };
+      this.motions.push(motion);
+      return () => {
+        const index = this.motions.indexOf(motion);
+        if (index >= 0) this.removeMotion(index);
+      };
     });
+  }
+
+  private advanceMotions(time: number): void {
+    let lateness = MAX_LATENESS;
+    let finished = false;
+    for (let index = 0; index < this.motions.length;) {
+      const motion = this.motions[index];
+      const elapsed = time - motion.start;
+      if (elapsed < motion.duration) {
+        if (elapsed > 0) motion.step(elapsed / motion.duration);
+        index++;
+        continue;
+      }
+      this.removeMotion(index);
+      lateness = Math.min(lateness, elapsed - motion.duration);
+      finished = true;
+      motion.step(1);
+      motion.finish();
+    }
+    if (finished && lateness > 0) {
+      // Chained stages are created by promise callbacks before the next task runs.
+      this.lateness = lateness;
+      this.latenessFrame = time;
+      setTimeout(this.forgetLateness, 0);
+    }
+  }
+
+  private removeMotion(index: number): void {
+    const last = this.motions.pop();
+    if (last && index < this.motions.length) this.motions[index] = last;
+  }
+
+  private wait(ms: number): Promise<boolean> {
+    return this.progress(ms, still);
+  }
+
+  private finishLanding(visual: Visual): void {
+    const landing = this.landings.get(visual);
+    if (!landing) return;
+    this.landings.delete(visual);
+    landing.tween.remove();
+    visual.container.setScale(1).setPosition(landing.x, landing.y);
+  }
+
+  private finishSpring(): void {
+    const spring = this.spring;
+    if (!spring) return;
+    this.spring = undefined;
+    spring.tween.remove();
+    spring.visual.container.setPosition(spring.x, spring.y).setDepth(10);
+  }
+
+  /** Completes every decorative motion so gems sit exactly in their cells. */
+  private finishDecorations(): void {
+    for (const visual of [...this.landings.keys()]) this.finishLanding(visual);
+    this.finishSpring();
+  }
+
+  private stopPulse(): void {
+    const pulse = this.pulse;
+    if (!pulse) return;
+    this.pulse = undefined;
+    pulse.tween.remove();
+    pulse.visual.container.setScale(1);
+  }
+
+  /** A tap-selected gem breathes gently until it is deselected. */
+  private refreshPulse(): void {
+    this.stopPulse();
+    if (!this.ready || this.reducedMotion || !this.selection) return;
+    const id = this.slots.get(positionKey(this.selection));
+    const visual = id === undefined ? undefined : this.visuals.get(id);
+    if (!visual) return;
+    this.finishLanding(visual);
+    const tween = this.tweens.add({
+      targets: visual.container, scale: 1.06, duration: MOTION.pulse, ease: 'Sine.InOut', yoyo: true, repeat: -1,
+    });
+    this.pulse = { visual, tween };
   }
 
   private async cast(events: readonly Extract<BoardEvent, { type: 'effect' }>[]): Promise<void> {
@@ -595,8 +902,8 @@ export class BoardScene extends Phaser.Scene {
     switch (event.type) {
       case 'swap': await this.playSwap(event); break;
       case 'clear': await this.playClear(event); break;
-      case 'fall': await this.playFall(event); break;
-      case 'refill': await this.playRefill(event); break;
+      case 'fall': await this.playDrop(event, undefined); break;
+      case 'refill': await this.playDrop(undefined, event); break;
       case 'obstacle':
         this.drawObstacle(event.at, event.obstacle);
         this.effects.burst(event.at, undefined, this.reducedMotion ? 1 : 4);
@@ -607,8 +914,9 @@ export class BoardScene extends Phaser.Scene {
         if (this.slots.get(positionKey(event.at)) === event.tile.id) this.slots.delete(positionKey(event.at));
         break;
       case 'shuffle': {
+        this.finishDecorations();
         const outgoing = [...this.visuals.values()].map((visual) => visual.container);
-        if (outgoing.length && !await this.tween({ targets: outgoing, alpha: 0.28, duration: this.duration(75) })) break;
+        if (outgoing.length && !await this.tween({ targets: outgoing, alpha: 0.28, duration: this.duration(90) })) break;
         this.renderTiles(event.board);
         const incoming = [...this.visuals.values()].map((visual) => visual.container.setAlpha(0.38));
         if (incoming.length) await this.tween({ targets: incoming, alpha: 1, duration: this.duration(105) });
@@ -630,44 +938,64 @@ export class BoardScene extends Phaser.Scene {
     const visual = this.addTile(event.tile, event.at);
     this.effects.burst(event.at, event.tile.color, this.reducedMotion ? 2 : 9);
     if (!this.reducedMotion) {
-      visual.container.setScale(0.71);
-      await this.tween({ targets: visual.container, scale: 1, duration: this.duration(85, true), ease: 'Back.Out' });
+      visual.container.setScale(0.71).setDepth(12);
+      const completed = await this.tween({ targets: visual.container, scale: 1, duration: this.duration(MOTION.create, true), ease: 'Back.Out' });
+      if (completed) visual.container.setDepth(10);
     }
   }
 
   private startSwap(from: Position, to: Position): SwapAnimation | undefined {
     if (!this.ready || !adjacent(from, to)) return;
-    const eligible = [from, to].every((at) => this.snapshot.board[at.row]?.[at.col]?.kind === 'gem'
-      && !this.snapshot.obstacles.some((blocker) => samePosition(at, blocker) && OBSTACLE_RULES[blocker.kind].locksSwap));
-    if (!eligible) return;
+    if (!this.swappable(from) || !this.swappable(to)) return;
     const a = this.slots.get(positionKey(from));
     const b = this.slots.get(positionKey(to));
     if (a === undefined || b === undefined) return;
-    const first = this.visuals.get(a)?.container;
-    const second = this.visuals.get(b)?.container;
-    if (!first || !second) return;
+    const firstVisual = this.visuals.get(a);
+    const secondVisual = this.visuals.get(b);
+    if (!firstVisual || !secondVisual) return;
+    const { container: first } = firstVisual;
+    const { container: second } = secondVisual;
+    this.finishDecorations();
+    // A drag preview hands its gem over: the swap continues from wherever the finger left it.
+    if (this.drag && this.drag.visual !== firstVisual && this.drag.visual !== secondVisual) this.releaseDrag(false);
+    this.drag = undefined;
+    if (this.pulse?.visual === firstVisual || this.pulse?.visual === secondVisual) this.stopPulse();
     first.setDepth(12);
+    const duration = this.duration(MOTION.swap);
     const finished = Promise.all([
-      this.moveSwapTile(first, to, MOTION.swap), this.moveSwapTile(second, from, MOTION.swap),
+      this.moveSwapTile(first, to, duration), this.moveSwapTile(second, from, duration),
     ]).then((results) => results.every(Boolean));
-    return { from, to, a, b, first, second, finished };
+    // Swaps start on input, between frames: count from now rather than from the last frame.
+    const now = Math.max(this.time.now, performance.now());
+    return { from, to, a, b, first, second, finished, arrive: now + duration * MOTION.swapArrive };
   }
 
-  private moveSwapTile(container: Phaser.GameObjects.Container, to: Position, duration: number): Promise<boolean> {
-    return this.tween({ targets: container, ...center(to), duration: this.duration(duration), ease: 'Sine.InOut' });
+  private moveSwapTile(container: Phaser.GameObjects.Container, to: Position, duration: number, back = false): Promise<boolean> {
+    return this.tween({
+      targets: container, ...center(to), duration, ease: 'Back.Out', easeParams: [back ? 2.4 : 1.2],
+    });
   }
 
-  private async finishSwap({ a, b, from, to, first, second, finished }: SwapAnimation, valid: boolean): Promise<void> {
-    if (!await finished || !this.ready) return;
+  private async finishSwap(animation: SwapAnimation, valid: boolean): Promise<void> {
+    const { a, b, from, to, first, second, finished } = animation;
     if (valid) {
+      // The matched gems may start popping while the swapped pair settles its small overshoot.
       this.slots.set(positionKey(from), b);
       this.slots.set(positionKey(to), a);
-    } else {
-      const reversed = await Promise.all([
-        this.moveSwapTile(first, from, MOTION.reverse), this.moveSwapTile(second, to, MOTION.reverse),
-      ]);
-      if (!reversed.every(Boolean)) return;
+      this.tails.push(finished.then((completed) => {
+        if (completed && this.ready) first.setDepth(10);
+      }));
+      const remaining = animation.arrive - this.time.now;
+      if (remaining > 4) await this.wait(remaining);
+      return;
     }
+    if (!await finished || !this.ready) return;
+    // Not a match: wobble back so the refusal reads clearly.
+    const duration = this.duration(MOTION.wobble);
+    const reversed = await Promise.all([
+      this.moveSwapTile(first, from, duration, true), this.moveSwapTile(second, to, duration, true),
+    ]);
+    if (!reversed.every(Boolean)) return;
     if (this.ready) first.setDepth(10);
   }
 
@@ -682,18 +1010,33 @@ export class BoardScene extends Phaser.Scene {
     if (animation) await this.finishSwap(animation, valid);
   }
 
+  /**
+   * Each cleared gem pops: a quick swell with a white flash, then it implodes and fades while
+   * shards fly out. Gravity starts while the pop is still finishing.
+   */
   private async playClear(event: Extract<BoardEvent, { type: 'clear' }>): Promise<void> {
+    const revision = this.playbackRevision;
     this.cascade = event.cascade;
-    const containers = [];
+    const popping: Visual[] = [];
+    let rows = 0;
+    let cols = 0;
+    const low = this.options.quality === 'low';
+    const sparks = this.reducedMotion ? 1 : low ? 2 : (event.cascade > 2 ? 3 : 4);
+    const shards = this.reducedMotion ? 0 : low ? 2 : (event.cascade > 2 ? 3 : 4);
     for (const { at, tile } of event.tiles) {
+      rows += at.row;
+      cols += at.col;
       const visual = this.visuals.get(tile.id);
       if (!visual) continue;
-      containers.push(visual.container);
-      const sparks = this.reducedMotion ? 1 : this.options.quality === 'low' ? 3 : (event.cascade > 2 ? 4 : 7);
-      this.effects.burst(at, tile.kind === 'gem' ? tile.color : undefined, sparks);
+      this.finishLanding(visual);
+      popping.push(visual);
+      const color = tile.kind === 'gem' ? tile.color : undefined;
+      if (shards) this.effects.shatter(at, color, shards);
+      this.effects.burst(at, color, sparks);
       if (this.slots.get(positionKey(at)) === tile.id) this.slots.delete(positionKey(at));
     }
-    if (!containers.length) return;
+    if (event.tiles.length) this.ripple = { row: rows / event.tiles.length, col: cols / event.tiles.length };
+    if (!popping.length) return;
     if (!this.reducedMotion && event.score > 0 && !this.scoreText.visible) {
       const { x, y } = center(event.tiles[Math.floor(event.tiles.length / 2)].at);
       const feedback = ['MAGICAL!', 'SPECTACULAR!', 'UNSTOPPABLE!', 'REALM MASTER!', 'MIRTHMORA!'];
@@ -704,48 +1047,208 @@ export class BoardScene extends Phaser.Scene {
         onComplete: () => this.scoreText.setVisible(false),
       });
     }
-    const completed = await this.tween({
-      targets: containers,
-      alpha: 0,
-      scaleX: this.reducedMotion ? 1 : 1.25,
-      scaleY: this.reducedMotion ? 1 : 0.72,
-      duration: this.duration(MOTION.clear, true),
-      ease: 'Quad.Out',
-    });
-    if (completed) for (const { tile } of event.tiles) this.removeTile(tile.id);
+    const remove = (completed: boolean) => {
+      if (completed && this.current(revision)) for (const { tile } of event.tiles) this.removeTile(tile.id);
+    };
+    if (this.reducedMotion) {
+      remove(await this.tween({ targets: popping.map(({ container }) => container), alpha: 0, duration: this.duration(MOTION.clear) }));
+      return;
+    }
+    const flash = !this.reducedFlashing;
+    for (const visual of popping) {
+      visual.container.setDepth(11);
+      if (flash && visual.image.visible) visual.flash.setVisible(true).setAlpha(0);
+    }
+    const duration = this.duration(MOTION.clear, true);
+    const grow = 0.3;
+    this.tails.push(this.progress(duration, (t) => {
+      let scale: number;
+      let alpha = 1;
+      let glow: number;
+      if (t < grow) {
+        const rise = t / grow;
+        scale = 1 + 0.15 * rise * (2 - rise);
+        glow = 0.6 * rise;
+      } else {
+        const fall = (t - grow) / (1 - grow);
+        scale = 1.15 * (1 - fall * fall);
+        alpha = fall < 0.35 ? 1 : 1 - (fall - 0.35) / 0.65;
+        glow = 0.6 * (1 - fall) * (1 - fall);
+      }
+      for (const { container, flash: white } of popping) {
+        container.setScale(scale).setAlpha(alpha);
+        if (white.visible) white.setAlpha(glow);
+      }
+    }).then(remove));
+    await this.wait(duration * MOTION.handoff);
   }
 
-  private async playFall({ tiles }: Extract<BoardEvent, { type: 'fall' }>): Promise<void> {
-    for (const { from, tile } of tiles) {
+  /**
+   * Gravity and refill as one motion: gems accelerate into place, squash on landing, and lanes
+   * ripple outward from the cleared area. New gems enter from beyond each lane's entry cell.
+   * Drops run in the background; later events wait for the gems they involve (see `arrivals`).
+   */
+  private async playDrop(fall: FallEvent | undefined, refill: RefillEvent | undefined): Promise<void> {
+    const direction = fall?.direction ?? refill?.direction;
+    if (!direction) return;
+    const revision = this.playbackRevision;
+    const gravity = VECTORS[direction];
+    const vertical = gravity.row !== 0;
+    const laneOf = (at: Position) => (vertical ? at.col : at.row);
+    const depthOf = (at: Position) => at.row * gravity.row + at.col * gravity.col;
+    const drops: Drop[] = [];
+    for (const { from, tile } of fall?.tiles ?? []) {
       if (this.slots.get(positionKey(from)) === tile.id) this.slots.delete(positionKey(from));
     }
-    await Promise.all(tiles.map(async ({ from, to, tile }) => {
+    for (const { from, to, tile } of fall?.tiles ?? []) {
       const visual = this.visuals.get(tile.id) ?? this.addTile(tile, from);
       this.slots.set(positionKey(to), tile.id);
-      const distance = Math.abs(from.row - to.row) + Math.abs(from.col - to.col);
-      await this.tween({
-        targets: visual.container, ...center(to), duration: this.duration(Math.min(207, 76 + 24 * distance), true),
-        ease: 'Cubic.Out',
-      });
-    }));
+      drops.push({ visual, at: to, ...center(to), distance: Math.abs(from.row - to.row) + Math.abs(from.col - to.col), delay: 0 });
+    }
+    if (refill) {
+      const lanes = new Map<number, LocatedTile[]>();
+      for (const item of refill.tiles) {
+        const lane = lanes.get(laneOf(item.at));
+        if (lane) lane.push(item);
+        else lanes.set(laneOf(item.at), [item]);
+      }
+      for (const tiles of lanes.values()) {
+        tiles.sort((first, second) => depthOf(first.at) - depthOf(second.at));
+        // Each contiguous run is one lane segment; it fills from the far side of its first cell.
+        for (let start = 0, end = 1; end <= tiles.length; end++) {
+          if (end < tiles.length && depthOf(tiles[end].at) === depthOf(tiles[end - 1].at) + 1) continue;
+          const run = tiles.slice(start, end);
+          start = end;
+          const first = center(run[0].at);
+          const clip: Clip = vertical
+            ? { vertical, edge: first.y - gravity.row * CELL / 2, sign: gravity.row }
+            : { vertical, edge: first.x - gravity.col * CELL / 2, sign: gravity.col };
+          for (const { at, tile } of run) {
+            const visual = this.addTile(tile, at);
+            const { x, y } = center(at);
+            const entry = { x: x - gravity.col * run.length * CELL, y: y - gravity.row * run.length * CELL, clip };
+            if (!this.reducedMotion) {
+              // Park it beyond the entry edge straight away, so it never shows mid-board while it waits.
+              visual.container.setPosition(entry.x, entry.y).setDepth(9);
+              this.clipEntry(visual, clip);
+            }
+            drops.push({ visual, at, x, y, distance: run.length, delay: 0, entry });
+          }
+        }
+      }
+    }
+    if (!drops.length) return;
+    if (this.reducedMotion) {
+      const moving = drops.filter((drop) => !drop.entry);
+      await Promise.all(moving.map(({ visual, x, y }) => this.tween({ targets: visual.container, x, y, duration: this.duration(0), ease: 'Cubic.Out' })));
+      return;
+    }
+    let origin = this.ripple ? laneOf(this.ripple) : 0;
+    if (!this.ripple) {
+      for (const drop of drops) origin += laneOf(drop.at) / drops.length;
+    }
+    const byLane = new Map<number, Drop[]>();
+    for (const drop of drops) {
+      const lane = byLane.get(laneOf(drop.at));
+      if (lane) lane.push(drop);
+      else byLane.set(laneOf(drop.at), [drop]);
+    }
+    const pace = this.cascade >= 3 ? 0.8 : 1;
+    for (const [lane, members] of byLane) {
+      members.sort((first, second) => depthOf(second.at) - depthOf(first.at));
+      // Lanes ripple outward from the cleared area; both lanes beside a centre between them go first.
+      const offset = Math.max(0, Math.ceil(Math.abs(lane - origin) - 0.5)) * MOTION.laneStagger;
+      const earlier: Promise<boolean>[] = [];
+      for (const [rank, drop] of members.entries()) {
+        drop.delay = Math.round((offset + Math.min(rank * MOTION.rankStagger, MOTION.rankStaggerLimit)) * pace);
+        const pending = this.inFlight.get(drop.visual);
+        if (pending) earlier.push(pending);
+      }
+      // A lane still settling from the previous wave continues once it has arrived.
+      const gate = earlier.length ? Promise.all(earlier) : undefined;
+      for (const drop of members) {
+        const { visual } = drop;
+        const run = gate
+          ? gate.then(() => (this.current(revision) ? this.drop(drop, gravity, revision) : false))
+          : this.drop(drop, gravity, revision);
+        const tracked: Promise<boolean> = run.then((arrived) => {
+          if (this.inFlight.get(visual) === tracked) this.inFlight.delete(visual);
+          return arrived;
+        });
+        this.inFlight.set(visual, tracked);
+      }
+    }
   }
 
-  private async playRefill({ tiles, direction }: Extract<BoardEvent, { type: 'refill' }>): Promise<void> {
-    const { row, col } = VECTORS[direction];
-    const ordered = tiles.map(({ at, tile }) => {
-      const visual = this.addTile(tile, at);
-      const { x, y } = center(at);
-      if (!this.reducedMotion) {
-        visual.container.setPosition(x - col * CELL * 0.95, y - row * CELL * 0.95).setAlpha(0).setDepth(9);
+  private drop(drop: Drop, gravity: Position, revision: number): Promise<boolean> {
+    const { visual, x, y, entry } = drop;
+    const { container } = visual;
+    this.finishLanding(visual);
+    const sx = entry?.x ?? container.x;
+    const sy = entry?.y ?? container.y;
+    const clip = entry?.clip;
+    return this.progress(this.duration(fallDuration(drop.distance), true), (t) => {
+      const travel = t * (0.2 + 0.8 * t);
+      container.setPosition(sx + (x - sx) * travel, sy + (y - sy) * travel);
+      if (clip) this.clipEntry(visual, clip);
+    }, drop.delay).then((arrived) => {
+      if (arrived && this.current(revision)) {
+        if (clip) {
+          visual.image.setCrop().setVisible(true);
+          container.setDepth(10);
+        }
+        this.land(visual, x, y, gravity, drop.distance);
       }
-      return { visual, x, y };
+      return arrived;
     });
-    if (!ordered.length || this.reducedMotion) return;
-    await Promise.all(ordered.map(async ({ visual, x, y }) => {
-      const completed = await this.tween({
-        targets: visual.container, x, y, alpha: 1, duration: this.duration(MOTION.refill, true), ease: 'Cubic.Out',
-      });
-      if (completed) visual.container.setDepth(10);
-    }));
+  }
+
+  /** Hides the part of an entering gem that is still beyond its lane's entry edge. */
+  private clipEntry({ container, image }: Visual, { vertical, edge, sign }: Clip): void {
+    const scale = vertical ? container.scaleY : container.scaleX;
+    const half = HALF * scale;
+    const middle = vertical ? container.y + IMAGE_Y * scale : container.x;
+    const hidden = Phaser.Math.Clamp(sign > 0 ? edge - (middle - half) : middle + half - edge, 0, half * 2);
+    if (hidden >= half * 2 - 0.01) {
+      image.setVisible(false);
+      return;
+    }
+    image.setVisible(true);
+    if (hidden <= 0) {
+      if (image.isCropped) image.setCrop();
+      return;
+    }
+    const { realWidth, realHeight } = image.frame;
+    const cut = hidden / (half * 2) * (vertical ? realHeight : realWidth);
+    if (vertical) image.setCrop(0, sign > 0 ? cut : 0, realWidth, realHeight - cut);
+    else image.setCrop(sign > 0 ? cut : 0, 0, realWidth - cut, realHeight);
+  }
+
+  /** A short squash on impact, anchored at the landing edge, then a small rebound to rest. */
+  private land(visual: Visual, x: number, y: number, gravity: Position, distance: number): void {
+    if (this.reducedMotion || !this.ready) return;
+    this.finishLanding(visual);
+    const { container } = visual;
+    const vertical = gravity.row !== 0;
+    const sign = vertical ? gravity.row : gravity.col;
+    const amount = distance > 1 ? 0.14 : 0.11;
+    const duration = this.duration(MOTION.land, true);
+    const tween = this.tweens.addCounter({
+      from: 0, to: 1, duration,
+      onUpdate: (counter: Phaser.Tweens.Tween) => {
+        const squash = amount * squashAt(counter.getValue() ?? 1);
+        const along = 1 - squash;
+        const across = 1 + squash * 0.72;
+        const shift = sign * squash * HALF;
+        if (vertical) container.setScale(across, along).setPosition(x, y + shift);
+        else container.setScale(along, across).setPosition(x + shift, y);
+      },
+      onComplete: () => {
+        if (this.landings.get(visual)?.tween !== tween) return;
+        this.landings.delete(visual);
+        container.setScale(1).setPosition(x, y);
+      },
+    });
+    this.landings.set(visual, { tween, x, y });
   }
 }
