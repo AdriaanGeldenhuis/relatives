@@ -188,6 +188,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   }
 
   let renderScale = measureScale() ?? 1;
+  let pendingScale: number | undefined;
 
   const scene = new BoardScene(snapshot, {
     mask: options.mask,
@@ -212,7 +213,23 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     resizeTimer = undefined;
     if (destroyed || !ready) return;
     const next = measureScale();
-    if (!next || Math.abs(next - renderScale) < 0.002) return;
+    if (!next) return;
+    const queued = pendingScale !== undefined;
+    pendingScale = Math.abs(next - renderScale) < 0.002 ? undefined : next;
+    if (pendingScale === undefined || queued) return;
+    game.events.once(Phaser.Core.Events.PRE_STEP, resizeBackingStore);
+    scene.wake();
+  }
+
+  /**
+   * Resizing the backing store clears the canvas, so it runs at the start of a game step, which
+   * always renders: the cleared canvas is never shown, even when the low-quality frame limiter
+   * skips the animation frame the loop wakes on.
+   */
+  function resizeBackingStore(): void {
+    const next = pendingScale;
+    pendingScale = undefined;
+    if (destroyed || next === undefined) return;
     renderScale = next;
     game.scale.resize(Math.round(width * next), Math.round(height * next));
     scene.setRenderScale(next);
@@ -465,6 +482,15 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleResize) : null;
   resizeObserver?.observe(host);
   window.addEventListener('resize', scheduleResize, { signal });
+  // A window moved to a screen with another pixel ratio keeps its CSS size, so neither of the above fires.
+  const watchPixelRatio = (): void => {
+    if (signal.aborted || typeof matchMedia !== 'function') return;
+    matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => {
+      scheduleResize();
+      watchPixelRatio();
+    }, { once: true, signal });
+  };
+  watchPixelRatio();
 
   refreshControls();
   return {

@@ -1064,7 +1064,9 @@ export class BoardScene extends Phaser.Scene {
       this.effects.burst(event.at, undefined, this.reducedMotion ? 2 : 10);
     }
     if (hasCombo && !this.reducedMotion && !this.reducedFlashing && this.options.quality !== 'low') {
-      this.cameras.main.shake(120, 0.0026);
+      // Phaser scales the shake by the camera's pixel size and its zoom, then zooms it again; both grow with
+      // the render scale, so divide that out to keep the shake at about 0.26 % of the board's width on screen.
+      this.cameras.main.shake(120, 0.0026 / (this.renderScale * this.renderScale));
     }
     await this.wait(duration);
   }

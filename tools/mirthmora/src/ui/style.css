@@ -501,6 +501,9 @@ a.btn { text-decoration: none; }
    Input notes float over the dock, so they never move the board or the controls: under the board in the reserved room,
    or in place of Lumi's bubble until they clear. On the Arm Right lesson a note hangs below her so that button stays in view. */
 .play-stage .board-dock { position: relative; flex: none; display: grid; align-content: start; width: 100%; min-height: var(--note-h); margin-top: var(--gap); }
+/* Once Lumi has spoken, her room stays for the rest of the level (set in main.ts), so the board does not move or resize under
+   the player's finger when she stops after a move. Skipping her gives the room back. */
+.play-stage .board-dock[data-lumi-room] { min-height: max(var(--note-h), var(--lumi-room, 0px)); }
 .play-stage .input-note { position: absolute; z-index: 6; inset: 0 0 auto; pointer-events: none; }
 .play-stage .input-note .btn { pointer-events: auto; }
 .play-stage .board-dock:has(.lumi-tip) .input-note { bottom: 0; }
@@ -571,6 +574,8 @@ a.btn { text-decoration: none; }
 }
 @keyframes level-intro-fade { 0%, 100% { opacity: 0; } 14%, 78% { opacity: 1; } }
 [data-motion='reduced'] .level-intro { animation-name: level-intro-fade !important; animation-duration: 1.6s !important; }
+/* The banner waits, invisible, for the board's first frame (main.ts removes it once it has played). */
+.play-stage #board-host:not([data-board-ready]) ~ .level-intro { animation-play-state: paused; }
 
 @media (min-width: 600px) {
   .play-stage .quick-tools { flex: 0 1 auto; justify-content: flex-start; }
@@ -601,6 +606,13 @@ a.btn { text-decoration: none; }
 @media (max-width: 770px), (max-height: 520px) {
   .shell[data-screen='game'] .topbar, .shell[data-screen='game'] .bottom-mobile { display: none; }
   .shell[data-screen='game'] ~ .toast-stack { bottom: max(7.6rem, calc(env(safe-area-inset-bottom, 0px) + 7rem)); }
+}
+/* Phones and tablets in portrait (Lumi's dock under the board): the HUD stays at the top and the controls at the bottom, and the
+   board with Lumi's dock sits in the middle of the room between them. With no Lumi bubble, a spacer up to the empty note room's
+   height balances that room above the board, so the board itself is centred. Neither takes room the board needs. */
+@media (max-width: 770px) and (min-height: 521px), (max-width: 1179px) and (min-height: 721px) {
+  .play-stage .board-area { flex: 1 1 auto; justify-content: center; }
+  .play-stage .board-area:not(:has(.lumi-tip, [data-lumi-room]))::before { content: ''; flex: 1 1 0; max-height: calc(var(--note-h) + var(--gap)); }
 }
 @media (min-width: 771px) and (min-height: 521px) {
   .game-stage.play-stage {

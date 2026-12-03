@@ -39,8 +39,6 @@ const firstLevel = campaignLevels[0]!;
 const pages = new Set<Screen>(['home', 'map', 'levels', 'daily', 'expeditions', 'trail', 'inventory', 'restoration', 'achievements', 'settings', 'profile']);
 const directions = ['down', 'up', 'left', 'right'] as const;
 const gestureOptions = { passive: true } as const;
-/** Matches the level-intro animation length in ui/style.css. */
-const LEVEL_INTRO_MS = 1650;
 
 class GameApp {
   private screen: Screen = 'home';
@@ -59,7 +57,6 @@ class GameApp {
   private mapWorld: WorldId;
   private tutorialSkipped = false;
   private noteTimer?: ReturnType<typeof setTimeout>;
-  private introTimer?: ReturnType<typeof setTimeout>;
   /** Set when a level starts or a saved run resumes, so other returns to the board skip the intro banner. */
   private introPending = false;
   private busy = false;
@@ -144,7 +141,6 @@ class GameApp {
   private render(screen: Screen): void {
     this.viewRevision++;
     clearTimeout(this.noteTimer);
-    clearTimeout(this.introTimer);
     this.board?.destroy();
     this.board = undefined;
     this.forest?.dispose();
@@ -231,10 +227,9 @@ class GameApp {
       requireRight: this.needsFirstShift(snapshot), tutorialCanSkip: Boolean(tutorial) && !this.needsFirstShift(snapshot),
       allowBoosters: challenge.mode !== 'trail', intro,
     });
-    if (intro) {
-      const banner = main.querySelector('.level-intro');
-      this.introTimer = setTimeout(() => banner?.remove(), LEVEL_INTRO_MS);
-    }
+    // The intro banner waits for the board's first frame (ui/style.css), so it never plays over an empty board, then leaves.
+    const banner = intro ? main.querySelector('.level-intro') : null;
+    banner?.addEventListener('animationend', event => { if (event.target === banner) banner.remove(); });
     this.mountGameBoard(challenge, snapshot);
     if (snapshot.phase === 'PAUSED') this.showPause();
     else if (snapshot.phase === 'DEFEAT') this.showDefeat();
@@ -273,10 +268,20 @@ class GameApp {
     if (snapshot.turn === 1 && level.id === 'forest-01') return 'Those Ruby Hearts counted toward your goal. Keep collecting hearts!';
   }
 
-  private updateTutorial(snapshot: BoardSnapshot): void {
-    const guide = APP.querySelector('[data-lumi-guide]');
+  private updateTutorial(snapshot: BoardSnapshot, skipped = false): void {
+    const guide = APP.querySelector<HTMLElement>('[data-lumi-guide]');
     const message = this.tutorialMessage(snapshot);
     const requireRight = this.needsFirstShift(snapshot);
+    const dock = guide?.parentElement;
+    // Lumi's dock keeps the room her bubble took (see .board-dock[data-lumi-room]) unless the player skipped her.
+    if (dock && skipped) {
+      delete dock.dataset.lumiRoom;
+      dock.style.removeProperty('--lumi-room');
+    } else if (dock && guide.childElementCount) {
+      const room = Math.max(guide.getBoundingClientRect().height, Number.parseFloat(dock.style.getPropertyValue('--lumi-room')) || 0);
+      dock.style.setProperty('--lumi-room', `${room}px`);
+      dock.dataset.lumiRoom = '';
+    }
     if (guide) guide.innerHTML = message ? lumiMessage(message, this.profile.selectedCosmetic, {
       requireRight, tutorialCanSkip: !requireRight,
     }) : '';
@@ -1007,7 +1012,7 @@ class GameApp {
         if (!snapshot || this.needsFirstShift(snapshot)) break;
         this.tutorialSkipped = true;
         this.board?.clearHint();
-        this.updateTutorial(snapshot);
+        this.updateTutorial(snapshot, true);
         APP.querySelector<HTMLElement>('[data-action="hint"]')?.focus({ preventScroll: true });
         break;
       }
