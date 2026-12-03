@@ -11,6 +11,7 @@ type Spell = {
   event: SpecialEffect;
   start: Vec;
   destinations: Vec[];
+  bolts: Vec[];
   age: number;
   duration: number;
 };
@@ -23,11 +24,26 @@ const SPARK_COLORS: Record<GemColor, number> = {
   amethyst: 0xd7a0ff,
   amber: 0xffa667,
 };
-const MAX_SPARKS = 135;
-const MAX_SPELLS = 28;
+const MAX_SPARKS = 108;
+const MAX_SPELLS = 18;
 
 function stroke(graphics: Phaser.GameObjects.Graphics, from: Vec, to: Vec): void {
   graphics.lineBetween(from.x, from.y, to.x, to.y);
+}
+
+function lightningEnds(start: Vec, targets: Vec[]): Vec[] {
+  const ends = new Map<string, Vec>();
+  for (const target of targets) {
+    const x = Math.sign(target.x - start.x);
+    const y = Math.sign(target.y - start.y);
+    if (Math.abs(x) === Math.abs(y)) continue;
+    const key = `${x}:${y}`;
+    const edge = ends.get(key);
+    if (!edge || Math.abs(target.x - start.x) + Math.abs(target.y - start.y) > Math.abs(edge.x - start.x) + Math.abs(edge.y - start.y)) {
+      ends.set(key, target);
+    }
+  }
+  return [...ends.values()];
 }
 
 export class BoardEffects {
@@ -38,6 +54,13 @@ export class BoardEffects {
 
   constructor(scene: Phaser.Scene) {
     this.graphics = scene.add.graphics().setDepth(30);
+  }
+
+  reset(): void {
+    this.pool.push(...this.sparks);
+    this.sparks.length = 0;
+    this.spells.length = 0;
+    this.graphics.clear().setVisible(false);
   }
 
   burst(at: Position, color?: GemColor, quantity = 7): void {
@@ -60,7 +83,10 @@ export class BoardEffects {
 
   cast(event: SpecialEffect, duration: number): void {
     if (this.spells.length >= MAX_SPELLS) return;
-    this.spells.push({ event, start: center(event.at), destinations: event.targets.map(center), age: 0, duration });
+    const start = center(event.at);
+    const destinations = event.targets.map(center);
+    const strike = event.combo === 'butterfly-lightning' ? destinations[0] ?? start : start;
+    this.spells.push({ event, start, destinations, bolts: lightningEnds(strike, destinations), age: 0, duration });
   }
 
   update(delta: number, reducedFlashing: boolean): void {
@@ -82,7 +108,12 @@ export class BoardEffects {
       spark.vy += 130 * delta * 0.001;
       const alpha = (1 - spark.age / spark.lifetime) * (reducedFlashing ? 0.46 : 0.86);
       this.graphics.fillStyle(spark.color, alpha);
-      this.graphics.fillRect(spark.x, spark.y, spark.size, spark.size);
+      this.graphics.fillCircle(spark.x, spark.y, spark.size * 0.7);
+      if (!reducedFlashing && spark.size > 3) {
+        this.graphics.lineStyle(0.95, spark.color, alpha * 0.85);
+        this.graphics.lineBetween(spark.x - spark.size, spark.y, spark.x + spark.size, spark.y);
+        this.graphics.lineBetween(spark.x, spark.y - spark.size, spark.x, spark.y + spark.size);
+      }
     }
     for (let index = this.spells.length - 1; index >= 0; index--) {
       const spell = this.spells[index];
@@ -98,42 +129,59 @@ export class BoardEffects {
   private paintSpell(spell: Spell, reducedFlashing: boolean): void {
     const { event, start, destinations, age, duration } = spell;
     const time = age / duration;
-    const opacity = (1 - time) * (reducedFlashing ? 0.31 : 0.87);
+    const brightness = reducedFlashing ? 0.39 : 0.94;
+    const opacity = (1 - time) * brightness;
     const graphics = this.graphics;
     const code = event.combo ?? event.special ?? '';
+    const impact = code.startsWith('butterfly-') ? destinations[0] ?? start : start;
     if (code.includes('butterfly')) {
-      for (const end of destinations.slice(0, 4)) {
+      const targets = code === 'rainbow-butterfly' ? destinations.slice(0, 4) : destinations.slice(0, 1);
+      const flight = Math.min(1, time / 0.76);
+      for (const end of targets) {
         const point = {
-          x: start.x + (end.x - start.x) * time,
-          y: start.y + (end.y - start.y) * time - Math.sin(Math.PI * time) * CELL * 0.72,
+          x: start.x + (end.x - start.x) * flight,
+          y: start.y + (end.y - start.y) * flight - Math.sin(Math.PI * flight) * CELL * 0.76,
         };
         graphics.lineStyle(2, 0xd9abff, opacity * 0.55);
         stroke(graphics, { x: point.x - (end.x - start.x) * 0.12, y: point.y + 10 }, point);
-        graphics.fillStyle(0xffe99d, reducedFlashing ? 0.60 : 0.96);
-        const wing = 6 + Math.sin(time * 28) * 3;
-        graphics.fillEllipse(point.x - 5, point.y - 1, wing, 12);
-        graphics.fillEllipse(point.x + 5, point.y - 1, wing, 12);
-        graphics.fillStyle(0xf6daff, opacity);
-        graphics.fillCircle(end.x, end.y, 4 + time * 15);
+        graphics.fillStyle(0xffe99d, brightness);
+        const wing = 6 + Math.sin(time * 31) * 3;
+        graphics.fillEllipse(point.x - 5, point.y - 1, wing, 15);
+        graphics.fillEllipse(point.x + 5, point.y - 1, wing, 15);
+        graphics.fillStyle(0xdba3ff, brightness);
+        graphics.fillEllipse(point.x, point.y, 3.5, 11);
+        graphics.lineStyle(2.5, 0xf6daff, brightness * (flight === 1 ? 0.85 : 0.37));
+        graphics.strokeCircle(end.x, end.y, 11 + time * 5);
       }
     }
-    if (code.includes('lightning') && !code.startsWith('butterfly')) {
-      const paths = destinations.filter((destination) => destination.x === start.x || destination.y === start.y);
-      for (const end of paths.length ? paths : destinations.slice(0, 9)) {
-        const mid = { x: (start.x + end.x) * 0.5 + 4, y: (start.y + end.y) * 0.5 - 4 };
-        graphics.lineStyle(8, 0x79d9ff, opacity * 0.17);
-        stroke(graphics, start, end);
-        graphics.lineStyle(2, 0xc8faff, opacity);
-        stroke(graphics, start, mid);
+    if (code.includes('lightning') && (code !== 'butterfly-lightning' || time > 0.67)) {
+      const travel = code === 'butterfly-lightning' ? Math.min(1, (time - 0.67) * 9) : Math.min(1, time * 5.2);
+      for (const tip of spell.bolts) {
+        const end = { x: impact.x + (tip.x - impact.x) * travel, y: impact.y + (tip.y - impact.y) * travel };
+        const mid = { x: (impact.x + end.x) * 0.5 + 3, y: (impact.y + end.y) * 0.5 - 3 };
+        graphics.lineStyle(13, 0x79d9ff, opacity * 0.24);
+        stroke(graphics, impact, end);
+        graphics.lineStyle(4, 0xe7fbff, opacity);
+        stroke(graphics, impact, mid);
         stroke(graphics, mid, end);
       }
     }
-    if (code.includes('bomb')) {
-      const radius = CELL * (0.2 + time * (code === 'bomb-bomb' ? 3.4 : 2.5));
-      graphics.lineStyle(2 + 5 * (1 - time), 0xffc682, opacity);
-      graphics.strokeCircle(start.x, start.y, radius);
-      graphics.lineStyle(2, 0xe069e5, opacity * 0.7);
-      graphics.strokeCircle(start.x, start.y, radius * 0.81);
+    if (code === 'bomb' || code === 'bomb-bomb' || code === 'lightning-bomb' || code === 'butterfly-bomb') {
+      const detonation = code === 'butterfly-bomb' ? 0.72 : 0.36;
+      if (time < detonation) {
+        const charge = time / detonation;
+        graphics.fillStyle(0xffb859, brightness * 0.48);
+        graphics.fillCircle(impact.x, impact.y, 12 + 10 * charge);
+        graphics.lineStyle(2.5, 0xffdb99, brightness);
+        graphics.strokeCircle(impact.x, impact.y, 29 - 12 * charge);
+      } else {
+        const wave = (time - detonation) / (1 - detonation);
+        const radius = CELL * (0.22 + Math.sqrt(wave) * (code === 'bomb-bomb' ? 3.35 : 2.35));
+        graphics.lineStyle(2 + 8 * (1 - wave), 0xffce84, brightness * (1 - wave));
+        graphics.strokeCircle(impact.x, impact.y, radius);
+        graphics.lineStyle(2, 0xef81e1, brightness * 0.65 * (1 - wave));
+        graphics.strokeCircle(impact.x, impact.y, radius * 0.84);
+      }
     }
     if (code.includes('rainbow')) {
       const palette = [0xf3adff, 0x82e6ff, 0xffba79, 0xddf795];

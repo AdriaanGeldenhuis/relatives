@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 export const output = fileURLToPath(new URL('../dist/', import.meta.url))
 export const serviceWorkerName = 'service-worker.js'
+export const isOnDemandAsset = (name) => /^assets\/biomes-[\w-]+\.js$/.test(name)
 
 async function walk(directory, prefix = '') {
   const results = []

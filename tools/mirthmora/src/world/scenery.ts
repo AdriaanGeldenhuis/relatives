@@ -10,14 +10,14 @@ export const forestLandmarks = {
 const pathStart = new THREE.Vector3(-0.3, 0.05, 4.95);
 const landmarkPositions = Object.values(forestLandmarks).map(({ x, z }) => new THREE.Vector3(x, 0.09, z));
 
-function getRandom(seed: number) {
+export function getRandom(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 2 ** 32;
   };
 }
 
-function createGlowTexture() {
+export function createGlowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;
@@ -34,7 +34,7 @@ function createGlowTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-function unevenGround(radius: number, bottom: number, height: number) {
+export function unevenGround(radius: number, bottom: number, height: number) {
   const geometry = new THREE.CylinderGeometry(radius, bottom, height, 72, 1);
   const positions = geometry.getAttribute('position');
   for (let vertex = 0; vertex < positions.count; vertex++) {
@@ -51,7 +51,7 @@ function unevenGround(radius: number, bottom: number, height: number) {
   return geometry;
 }
 
-function instanceStaticMeshes(group: THREE.Group, excluded: readonly THREE.Object3D[] = []) {
+export function instanceStaticMeshes(group: THREE.Group, excluded: readonly THREE.Object3D[] = []) {
   const batches = new Map<string, THREE.Mesh[]>();
   const visit = (object: THREE.Object3D) => {
     if (excluded.includes(object)) return;
@@ -384,6 +384,10 @@ export function buildScenery(quality: 'low' | 'high', mode: 'hero' | 'map', cosm
   };
   lanternHabitat(dormant[0]!, false);
   lanternHabitat(restored[0]!, true);
+  for (let index = 0; index < 9; index++) {
+    const angle = index * Math.PI * 2 / 9;
+    glow(restored[0]!, 0xffcc72, Math.cos(angle) * .79, .62 + random() * .69, Math.sin(angle) * .76, .19, .87);
+  }
 
   for (let plank = 0; plank < 7; plank++) {
     const distance = (plank - 3) * 0.21;
@@ -401,10 +405,24 @@ export function buildScenery(quality: 'low' | 'high', mode: 'hero' | 'map', cosm
     rail.rotation.x = Math.PI / 2;
   }
 
+  for (const side of [-1, 1]) {
+    const x = side * .54;
+    const z = side * .41;
+    mesh(restored[1]!, foliageShape, timber, x, .77, z, .11, .145, .11);
+    mesh(restored[1]!, foliageShape, brightLeaf[0]!, x, .887, z + .043, .086, .071, .089);
+    mesh(restored[1]!, foliageShape, gold, x - .032, .887, z + .108, .022, .022, .02);
+    mesh(restored[1]!, foliageShape, gold, x + .032, .887, z + .108, .022, .022, .02);
+  }
+
   dormant[2]!.add(tree(0, 0, 1.21, 'dormant'));
   restored[2]!.add(tree(0, 0, 1.25, 'lit'));
   glow(restored[2]!, 0x66ffcb, 0, 2.2, 0.24, 3.4, 0.66);
   for (const [x = 0, z = 0] of [[-0.65, -0.1], [0.62, 0.53], [-0.38, 0.62]]) crystal(restored[2]!, x, 0.01, z, 0.38, mint);
+  for (const [x = 0, z = 0] of [[.99, .67], [-.94, .43], [.22, 1.06]]) {
+    mesh(restored[2]!, foliageShape, brightLeaf[0]!, x, .13, z, .13, .15, .21);
+    mesh(restored[2]!, foliageShape, gold, x, .25, z + .11, .081, .075, .085);
+    for (const side of [-1, 1]) mesh(restored[2]!, foliageShape, gold, x + side * .045, .362, z + .1, .027, .104, .031).rotation.z = -side * .16;
+  }
 
   const lumi = buildLumi(cosmetic);
   lumi.object.position.set(0.07, 0, 4.24);

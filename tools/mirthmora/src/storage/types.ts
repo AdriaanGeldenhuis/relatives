@@ -1,12 +1,15 @@
 import type { BoardSnapshot, Booster } from '../core/types';
+import type { TrailPath } from '../levels/trail';
 
 export type BoosterId = Booster;
 
-export type RunMode = 'campaign' | 'daily' | 'expedition';
+export type RunMode = 'campaign' | 'daily' | 'expedition' | 'trail';
 
 export interface Settings {
   music: boolean;
   sound: boolean;
+  musicVolume: number;
+  soundVolume: number;
   haptics: boolean;
   reducedMotion: boolean;
   reducedFlashing: boolean;
@@ -34,6 +37,8 @@ export interface GameRun {
   boardIndex?: number;
   routeScore?: number;
   routeMoves?: number;
+  trailId?: string;
+  trailStage?: number;
   extended?: boolean;
   statistics?: RunStatistics;
 }
@@ -58,6 +63,20 @@ export interface ExpeditionProgress {
   clears: number;
 }
 
+export interface TrailJourney extends TrailPath {
+  id: string;
+  score: number;
+}
+
+export interface TrailRecord extends TrailJourney {
+  endedAt: string;
+}
+
+export interface TrailProgress {
+  active: TrailJourney | null;
+  records: TrailRecord[];
+}
+
 export interface DailyRewardProgress {
   lastDate: string | null;
   currentStreak: number;
@@ -80,7 +99,7 @@ export interface EconomyEntry {
 }
 
 export interface PlayerProfile {
-  schemaVersion: 2;
+  schemaVersion: 3;
   revision: number;
   gold: number;
   stars: number;
@@ -89,6 +108,7 @@ export interface PlayerProfile {
   levels: Record<string, LevelProgress>;
   daily: Record<string, DailyProgress>;
   expeditions: Record<string, ExpeditionProgress>;
+  trail: TrailProgress;
   runs: Partial<Record<RunMode, GameRun>>;
   inventory: Record<BoosterId, number>;
   restored: string[];
@@ -103,6 +123,8 @@ export interface PlayerProfile {
 
 export type PlayerCommand =
   | { type: 'saveRun'; run: GameRun; consumeBooster?: BoosterId; purchaseExtraMoves?: boolean }
+  | { type: 'startTrail'; id: string; seed: number }
+  | { type: 'chooseTrailBoard'; trailId: string; levelId: string }
   | { type: 'discardRun'; mode: RunMode; runId: string }
   | { type: 'finishCampaign'; runId?: string; level: number; levelId: string; score: number; stars: number; rewardGold: number; mastered?: boolean }
   | { type: 'finishDaily'; runId?: string; date: string; score: number; rewardGold: number }

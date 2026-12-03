@@ -2,7 +2,11 @@ import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 
 test('the developer editor validates, exports, imports and playtests a board', async ({ page }) => {
-  const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0 } });
+  const server = await createServer({
+    configFile: false,
+    optimizeDeps: { include: ['phaser', 'three', '@capacitor/core', '@capacitor/haptics'] },
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+  });
   try {
     await server.listen();
     const address = server.httpServer?.address();

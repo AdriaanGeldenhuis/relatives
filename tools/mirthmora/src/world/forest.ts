@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { WorldId } from '../levels';
+import { worldArtwork, worldPresentation } from './presentation';
 import { buildScenery, forestLandmarks } from './scenery';
 
 export type ForestLandmarkId = keyof typeof forestLandmarks;
@@ -7,14 +9,9 @@ export interface ForestAnchor { x: number; y: number; visible: boolean }
 export type ForestAnchors = Readonly<Record<ForestLandmarkId, ForestAnchor>>;
 const landmarkIds = Object.keys(forestLandmarks) as ForestLandmarkId[];
 
-export const forestMarkers = {
-  lantern: { id: 'lantern', x: 0.34, y: 0.58, visible: true },
-  bridge: { id: 'bridge', x: 0.64, y: 0.46, visible: true },
-  heartgrove: { id: 'heartgrove', x: 0.51, y: 0.32, visible: true },
-} as const;
-
 export interface ForestOptions {
   mode: 'hero' | 'map';
+  worldId?: WorldId;
   restored: ForestRestoration;
   reducedMotion: boolean;
   quality: 'low' | 'high';
@@ -36,19 +33,19 @@ function restoredLandmarks(restored: ForestRestoration) {
 }
 
 function fallbackView(stage: HTMLDivElement, options: ForestOptions, initial: ForestRestoration) {
-  const image = options.fallbackImage ?? `${import.meta.env.BASE_URL}art/forest.webp`;
+  const world = options.worldId ?? 'enchanted-forest';
+  const visual = worldPresentation[world];
+  const image = options.fallbackImage ?? worldArtwork(world);
   stage.style.background = options.transparentBackdrop
-    ? (options.fallbackImage ? `url(${JSON.stringify(image)}) center center / contain no-repeat` : 'transparent')
-    : `linear-gradient(180deg, #100a26 0%, transparent 28%, #130a2d22 70%, #110925cc 100%), url(${JSON.stringify(image)}) center center / cover no-repeat, radial-gradient(ellipse at center, #3e2467, #1d123b 58%, #100a26)`;
+    ? (options.fallbackImage && !stage.parentElement?.querySelector('img') ? `url(${JSON.stringify(image)}) center center / contain no-repeat` : 'transparent')
+    : `linear-gradient(180deg, #06071855 0%, transparent 28%, transparent 70%, #080519ad 100%), url(${JSON.stringify(image)}) center center / cover no-repeat, #120d27`;
   stage.dataset.forestRendering = 'illustrated';
-  const glows = options.mode === 'map' ? [
-    'radial-gradient(circle at 34% 58%, #ff9c4b99, transparent 16%)',
-    'radial-gradient(circle at 64% 46%, #ffc16e82, transparent 15%)',
-    'radial-gradient(circle at 51% 32%, #69efbc99, transparent 18%)',
-  ].map(background => {
+  const glows = options.mode === 'map' ? visual.markers.map(([x, y], index) => {
     const glow = document.createElement('div');
     Object.assign(glow.style, {
-      position: 'absolute', inset: '0', background, transition: options.reducedMotion ? 'none' : 'opacity 420ms ease',
+      position: 'absolute', inset: '0',
+      background: `radial-gradient(circle at ${x}% ${y}%, ${visual.glows[index]}, transparent 18%)`,
+      transition: options.reducedMotion ? 'none' : 'opacity 420ms ease',
     });
     return glow;
   }) : [];
@@ -58,15 +55,18 @@ function fallbackView(stage: HTMLDivElement, options: ForestOptions, initial: Fo
     glows.forEach((glow, index) => { glow.style.opacity = milestones.has(landmarkIds[index]!) ? '1' : '0'; });
   };
   setRestored(initial);
-  options.onAnchorsChange?.(forestMarkers);
+  if (options.mode === 'map') {
+    const [first, second, third] = visual.markers.map(([x, y]) => ({ x: x / 100, y: y / 100, visible: true }));
+    options.onAnchorsChange?.({ lantern: first!, bridge: second!, heartgrove: third! });
+  }
   return { setRestored, dispose: () => stage.remove() } satisfies ForestView;
 }
 
-function projectAnchors(camera: THREE.Camera): ForestAnchors {
+function projectAnchors(camera: THREE.Camera, elevated = false): ForestAnchors {
   const position = new THREE.Vector3();
   const project = (id: ForestLandmarkId): ForestAnchor => {
     const landmark = forestLandmarks[id];
-    position.set(landmark.x, landmark.labelHeight, landmark.z).project(camera);
+    position.set(landmark.x, landmark.labelHeight + (elevated ? 0.58 : 0), landmark.z).project(camera);
     return {
       x: (position.x + 1) * 0.5,
       y: (1 - position.y) * 0.5,
@@ -96,28 +96,72 @@ function clearScene(scene: THREE.Scene) {
   scene.clear();
 }
 
-export function mountForestWorld(container: HTMLElement, options: ForestOptions): ForestView {
+function createStage(container: HTMLElement, options: ForestOptions) {
   const stage = document.createElement('div');
   stage.className = `forest-stage forest-stage--${options.mode}`;
   stage.setAttribute('aria-hidden', 'true');
-  const backdrop = options.fallbackImage ?? `${import.meta.env.BASE_URL}art/forest.webp`;
+  const backdrop = options.fallbackImage ?? worldArtwork(options.worldId ?? 'enchanted-forest');
   const background = options.mode === 'map'
-    ? `linear-gradient(120deg, #100925c9, #1e0d40a0 55%, #130925ce), url(${JSON.stringify(backdrop)}) 55% center / cover no-repeat, #1e153c`
+    ? `linear-gradient(120deg, #050517be, #0c10268c 55%, #050517c9), url(${JSON.stringify(backdrop)}) center center / cover no-repeat, #15132d`
     : 'radial-gradient(ellipse at 48% 46%, #362463, #1f153c 56%, #100a26 100%)';
   Object.assign(stage.style, {
     position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none',
     background: options.transparentBackdrop ? 'transparent' : background,
   });
   container.append(stage);
+  return stage;
+}
+
+type Scenery = ReturnType<typeof buildScenery> & { update?: (time: number) => void };
+
+export function mountForestWorld(container: HTMLElement, options: ForestOptions): ForestView {
+  const world = options.mode === 'map' ? options.worldId : undefined;
+  if (options.quality === 'low') return fallbackView(createStage(container, options), options, options.restored);
+  if (!world || world === 'enchanted-forest') return mountLiveWorld(container, options);
+
+  let restored = options.restored;
+  let disposed = false;
+  let current = fallbackView(createStage(container, options), options, restored);
+  void import('./biomes').then(({ buildBiomeScenery }) => {
+    if (disposed || !container.isConnected) return;
+    const live = mountLiveWorld(container, { ...options, restored }, () => buildBiomeScenery(world, options.quality, options.cosmetic ?? 'lumi'));
+    current.dispose();
+    current = live;
+  }).catch(error => {
+    if (navigator.onLine) console.error('MIRTHMORA map scenery', error);
+  });
+  return {
+    setRestored(selection) {
+      restored = selection;
+      current.setRestored(selection);
+    },
+    dispose() {
+      disposed = true;
+      current.dispose();
+    },
+  };
+}
+
+function mountLiveWorld(container: HTMLElement, options: ForestOptions, build?: () => Scenery): ForestView {
+  const stage = createStage(container, options);
   let restored = new Set<ForestLandmarkId>();
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: options.quality === 'high', depth: true, stencil: false });
   if (!context) return fallbackView(stage, options, options.restored);
 
   let renderer: THREE.WebGLRenderer;
+  let scenery: Scenery;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, context });
   } catch {
+    return fallbackView(stage, options, options.restored);
+  }
+  try {
+    scenery = build?.() ?? buildScenery(options.quality, options.mode, options.cosmetic ?? 'lumi');
+  } catch (error) {
+    console.error('MIRTHMORA scenery construction', error);
+    renderer.dispose();
+    renderer.forceContextLoss();
     return fallbackView(stage, options, options.restored);
   }
   renderer.setClearColor(0x160b31, 0);
@@ -129,7 +173,6 @@ export function mountForestWorld(container: HTMLElement, options: ForestOptions)
   stage.dataset.forestRendering = 'webgl';
   stage.append(canvas);
 
-  const scenery = buildScenery(options.quality, options.mode, options.cosmetic ?? 'lumi');
   if (options.transparentBackdrop) {
     scenery.scene.add(scenery.lumi.object);
     scenery.air.visible = false;
@@ -189,7 +232,7 @@ export function mountForestWorld(container: HTMLElement, options: ForestOptions)
     );
     camera.lookAt(cameraTarget);
     camera.updateMatrixWorld();
-    if (options.mode === 'map') options.onAnchorsChange?.(projectAnchors(camera));
+    if (options.mode === 'map') options.onAnchorsChange?.(projectAnchors(camera, Boolean(build)));
   }
 
   function render(now: number) {
@@ -201,6 +244,7 @@ export function mountForestWorld(container: HTMLElement, options: ForestOptions)
     }
     if (!options.reducedMotion) {
       const clock = (ambientAnimation ? now : lastFrameTime) / 1000;
+      scenery.update?.(clock);
       scenery.lumi.head.rotation.z = Math.sin(clock * 1.15) * 0.047;
       scenery.lumi.head.rotation.y = Math.sin(clock * 0.54) * 0.1;
       scenery.lumi.tail.rotation.y = Math.sin(clock * 1.52) * 0.2;

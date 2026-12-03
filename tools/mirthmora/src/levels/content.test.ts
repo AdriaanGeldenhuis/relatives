@@ -4,10 +4,13 @@ import { BoardEngine } from '../core/BoardEngine'
 import { RULES_VERSION } from '../core/types'
 import type { GameAction } from '../core/types'
 import winningReplays from '../../tools/level-winning-replays.json'
-import { campaignLevels, contentVersion, dailyForDate, expeditions, featuredExpedition, validateLevel } from './index'
+import {
+  campaignLevels, contentVersion, dailyForDate, expeditions, featuredExpedition, getCampaignLevel,
+  getLevelContentVersion, landmarks, validateLevel, worlds,
+} from './index'
 
 describe('published level packs', () => {
-  it('preserves all 30 campaign victories as seeded action replays', () => {
+  it('preserves all 90 campaign victories as seeded action replays', () => {
     expect(winningReplays.contentVersion).toBe(contentVersion)
     expect(winningReplays.rulesVersion).toBe(RULES_VERSION)
     expect(winningReplays.replays).toHaveLength(campaignLevels.length)
@@ -26,6 +29,38 @@ describe('published level packs', () => {
       const hash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
       expect(hash, level.id).toBe(replay!.hash)
     }
+  })
+
+  it('retains the Forest save version and adds two complete versioned worlds', () => {
+    expect(worlds.map(world => [world.id, world.firstLevel, world.lastLevel, world.chapters.length])).toEqual([
+      ['enchanted-forest', 1, 30, 6], ['frozen-kingdom', 31, 60, 6], ['ocean-of-secrets', 61, 90, 6],
+    ])
+    expect(getLevelContentVersion(getCampaignLevel(30)!)).toBe(1)
+    expect(getLevelContentVersion(dailyForDate('2026-01-01').level)).toBe(1)
+    expect(getLevelContentVersion(expeditions[0]!.levels[0]!)).toBe(1)
+    expect(getLevelContentVersion(getCampaignLevel(31)!)).toBe(2)
+    expect(getLevelContentVersion(getCampaignLevel(90)!)).toBe(2)
+    expect(landmarks.map(site => [site.level, site.cost])).toEqual([
+      [3, 3], [10, 7], [30, 15], [35, 3], [45, 7], [60, 15], [65, 3], [75, 7], [90, 15],
+    ])
+  })
+
+  it('shows a crack before clearing thick ice and lets the first ocean current reach its marked exit', () => {
+    const frost = getCampaignLevel(31)!
+    const firstFrost = new BoardEngine(frost)
+    const [from, to] = frost.tutorial!.highlight!
+    const cracked = firstFrost.dispatch({ type: 'swap', from: from!, to: to! })
+    expect(cracked.accepted).toBe(true)
+    expect(cracked.snapshot.obstacles.map(obstacle => obstacle.hp)).toEqual([1, 1])
+    expect(cracked.snapshot.objectives[0]!.progress).toBe(0)
+
+    const ocean = getCampaignLevel(61)!
+    const [currentFrom, currentTo] = ocean.tutorial!.highlight!
+    const delivered = new BoardEngine(ocean).dispatch({ type: 'swap', from: currentFrom!, to: currentTo! })
+    expect(ocean.normalGravity).toBe('right')
+    expect(delivered.accepted).toBe(true)
+    expect(delivered.events).toContainEqual(expect.objectContaining({ type: 'deliver', at: ocean.exits![0] }))
+    expect(delivered.snapshot.objectives[0]!.progress).toBe(1)
   })
 
   it('assigns one repeatable board per UTC daily date and rotates 60 variants', () => {

@@ -71,7 +71,9 @@ function circle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: num
 }
 
 function drawOrb(ctx: CanvasRenderingContext2D): void {
-  const ring = ctx.createConicGradient(-0.65, 64, 64);
+  const ring = typeof ctx.createConicGradient === 'function'
+    ? ctx.createConicGradient(-0.65, 64, 64)
+    : ctx.createLinearGradient(17, 32, 110, 96);
   for (const [offset, color] of ['#9d7dff', '#39dbf0', '#4dffc4', '#fff5a7', '#ff818d', '#c971ff', '#9d7dff'].entries()) {
     ring.addColorStop(offset / 6, color);
   }
@@ -96,61 +98,66 @@ function drawSpecial(ctx: CanvasRenderingContext2D, kind: Special): void {
     drawOrb(ctx);
     return;
   }
-  circle(ctx, 64, 68, 52, '#1a1030');
-  circle(ctx, 64, 63, 50, gradient(ctx, '#fff7cf', '#d8abff', '#9e70df'));
-  circle(ctx, 64, 63, 44, gradient(ctx, '#533a86', '#2b2054', '#170d2d'));
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  ctx.shadowColor = '#21112c';
+  ctx.shadowBlur = 12;
   if (kind === 'lightning-row' || kind === 'lightning-column') {
     ctx.translate(64, 63);
     if (kind === 'lightning-column') ctx.rotate(Math.PI / 2);
     ctx.translate(-64, -63);
     ctx.beginPath();
-    ctx.moveTo(23, 70);
-    ctx.lineTo(67, 39);
-    ctx.lineTo(64, 58);
-    ctx.lineTo(104, 54);
-    ctx.lineTo(55, 88);
-    ctx.lineTo(61, 67);
+    ctx.moveTo(9, 72);
+    ctx.lineTo(70, 30);
+    ctx.lineTo(66, 55);
+    ctx.lineTo(119, 49);
+    ctx.lineTo(53, 96);
+    ctx.lineTo(61, 69);
     ctx.closePath();
-    ctx.fillStyle = gradient(ctx, '#fffaf0', '#ecf9ff', '#80cdfb');
-    ctx.strokeStyle = '#b2e9fc';
-    ctx.lineWidth = 4;
-    ctx.fill();
+    ctx.strokeStyle = '#102052';
+    ctx.lineWidth = 12;
     ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = gradient(ctx, '#fffaf0', '#ecf9ff', '#30a8fb');
+    ctx.fill();
+    path(ctx, [[20, 68], [64, 40], [60, 59], [107, 54]], '#fff9ef', 3);
   } else if (kind === 'butterfly') {
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.translate(64, 63);
       ctx.scale(side, 1);
       ctx.beginPath();
-      ctx.moveTo(4, 1);
-      ctx.bezierCurveTo(17, -28, 37, -26, 35, -11);
-      ctx.bezierCurveTo(34, -5, 28, 2, 15, 5);
-      ctx.bezierCurveTo(33, 7, 30, 24, 17, 22);
-      ctx.bezierCurveTo(11, 21, 5, 14, 4, 1);
-      ctx.fillStyle = gradient(ctx, '#fff6de', '#fce698', '#d98aff');
+      ctx.moveTo(4, 2);
+      ctx.bezierCurveTo(18, -36, 55, -44, 51, -22);
+      ctx.bezierCurveTo(49, -9, 39, 1, 19, 7);
+      ctx.bezierCurveTo(47, 8, 40, 34, 25, 34);
+      ctx.bezierCurveTo(13, 34, 5, 20, 4, 2);
+      ctx.strokeStyle = '#3b164b';
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = gradient(ctx, '#fff8b2', '#f6a731', '#e45acb');
       ctx.fill();
+      path(ctx, [[10, 4], [27, -13], [41, -22]], '#fff1a5', 3.8);
+      circle(ctx, 30, 21, 5.5, '#aa49c9');
       ctx.restore();
     }
-    path(ctx, [[56, 43], [64, 55], [72, 43]], '#fff4dd', 4);
-    path(ctx, [[64, 52], [64, 82]], '#fff4dd', 5);
+    ctx.shadowBlur = 0;
+    path(ctx, [[53, 37], [64, 55], [75, 37]], '#fff4dd', 5);
+    path(ctx, [[64, 51], [64, 91]], '#fff4dd', 8);
   } else {
-    const rays = Array.from({ length: 16 }, (_, index) => {
-      const angle = index * Math.PI / 8 - Math.PI / 2;
-      const radius = index % 2 ? 15 : 34;
-      return [64 + Math.cos(angle) * radius, 64 + Math.sin(angle) * radius] as const;
-    });
-    ctx.beginPath();
-    ctx.moveTo(...rays[0]);
-    for (const point of rays.slice(1)) ctx.lineTo(...point);
-    ctx.closePath();
-    ctx.fillStyle = gradient(ctx, '#fff7b2', '#ff983c', '#ff58ae');
-    ctx.strokeStyle = '#ffedc5';
-    ctx.lineWidth = 3;
-    ctx.fill();
-    ctx.stroke();
-    circle(ctx, 63, 64, 9, '#fff4d1');
+    path(ctx, [[76, 42], [85, 23], [104, 21]], '#211135', 17);
+    circle(ctx, 57, 76, 42, '#211135');
+    ctx.shadowBlur = 0;
+    path(ctx, [[76, 42], [85, 23], [104, 21]], '#ffb458', 7);
+    circle(ctx, 57, 73, 37, gradient(ctx, '#ffc583', '#d85263', '#67216c'));
+    circle(ctx, 57, 73, 29, gradient(ctx, '#8e537c', '#52295c', '#252050'));
+    circle(ctx, 44, 57, 8, '#f2b98b');
+    circle(ctx, 62, 81, 10, '#ff724e');
+    circle(ctx, 60, 78, 5, '#ffdb80');
+    path(ctx, [[105, 8], [105, 32]], '#fff1a6', 4);
+    path(ctx, [[94, 20], [117, 20]], '#fff1a6', 4);
+    circle(ctx, 105, 20, 6, '#fff7d3');
   }
 }
 
@@ -260,17 +267,6 @@ function drawChain(ctx: CanvasRenderingContext2D): void {
 }
 
 export function installBoardTextures(textures: Phaser.Textures.TextureManager): void {
-  paint(textures, 'mm-shadow', (ctx) => {
-    ctx.save();
-    ctx.translate(64, 64);
-    ctx.scale(1, 0.55);
-    const fill = ctx.createRadialGradient(0, 0, 8, 0, 0, 58);
-    fill.addColorStop(0, 'rgba(2,3,12,.74)');
-    fill.addColorStop(0.55, 'rgba(2,3,12,.49)');
-    fill.addColorStop(1, 'rgba(2,3,12,0)');
-    circle(ctx, 0, 0, 58, fill);
-    ctx.restore();
-  });
   paint(textures, 'mm-delivery', drawPod);
   for (const special of SPECIALS) paint(textures, `mm-special-${special}`, (ctx) => drawSpecial(ctx, special));
   for (const kind of BLOCKERS) {

@@ -143,15 +143,21 @@ export type Combo =
   | 'rainbow-lightning' | 'rainbow-bomb' | 'rainbow-butterfly' | 'rainbow-rainbow'
   | 'rainbow-color';
 
+export interface TurnProgress {
+  objectives: number[];
+  points?: number;
+  energy?: number;
+}
+
 export type BoardEvent =
   | ({ type: 'swap'; valid: boolean } & Swap)
   | { type: 'create'; at: Position; tile: Gem }
-  | { type: 'clear'; tiles: LocatedTile[]; score: number; cascade: number }
+  | { type: 'clear'; tiles: LocatedTile[]; score: number; cascade: number; progress: TurnProgress }
   | { type: 'fall'; tiles: FallingTile[]; direction: Direction }
   | { type: 'refill'; tiles: LocatedTile[]; direction: Direction }
-  | { type: 'effect'; at: Position; special?: Special; combo?: Combo; targets: Position[] }
-  | { type: 'obstacle'; at: Position; obstacle: Obstacle | null }
-  | { type: 'deliver'; at: Position; tile: DeliveryObject }
+  | { type: 'effect'; at: Position; special?: Special; combo?: Combo; targets: Position[]; progress?: TurnProgress }
+  | { type: 'obstacle'; at: Position; obstacle: Obstacle | null; progress?: TurnProgress }
+  | { type: 'deliver'; at: Position; tile: DeliveryObject; progress: TurnProgress }
   | { type: 'shuffle'; board: Board }
   | { type: 'shift'; direction: Direction }
   | { type: 'phase'; phase: Phase };

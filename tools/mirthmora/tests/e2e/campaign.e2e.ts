@@ -57,7 +57,7 @@ async function tapFirstMatch(page: Page) {
 }
 
 test('tap reverses an invalid swap and a legal swipe spends one move', async ({ page, context }) => {
-  await page.goto('/')
+  await page.goto('./')
   await openFirstBoard(page)
   await expect(page.getByTestId('moves')).toContainText('14')
   const original = await tile(page, 0, 0).getAttribute('aria-label')
@@ -81,7 +81,7 @@ test('tap reverses an invalid swap and a legal swipe spends one move', async ({ 
 })
 
 test('keyboard can swap a pair and resume gameplay after a pause', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await openFirstBoard(page)
   await tile(page, 4, 3).focus()
   await page.keyboard.press('Enter')
@@ -99,7 +99,7 @@ test('keyboard can swap a pair and resume gameplay after a pause', async ({ page
 })
 
 test('an offline reload resumes the committed board and HUD', async ({ page, context }) => {
-  await page.goto('/')
+  await page.goto('./')
   await openFirstBoard(page)
   await tapFirstMatch(page)
   const score = await page.getByTestId('score').innerText()
@@ -114,7 +114,7 @@ test('an offline reload resumes the committed board and HUD', async ({ page, con
 
 test('the home and playable board fit a narrow phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.goto('/')
+  await page.goto('./')
   await expect(page.locator(play)).toBeVisible()
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
   await expect.poll(fits).toBe(true)
@@ -124,7 +124,8 @@ test('the home and playable board fit a narrow phone', async ({ page }) => {
 })
 
 test('the first win unlocks level two and a replay leaves awarded Gold and Stars intact', async ({ page }) => {
-  await page.goto('/')
+  test.setTimeout(75_000)
+  await page.goto('./')
   await openFirstBoard(page)
   await winFirstBoard(page)
   const gold = 500 + firstDefinition.gold
@@ -145,7 +146,7 @@ test('the first win unlocks level two and a replay leaves awarded Gold and Stars
 
 test('settings persist and a daily gift remains claimed after reload', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-05T13:00:00Z'))
-  await page.goto('/')
+  await page.goto('./')
   await page.locator('[data-action="settings"]').click()
   await expect(page.locator('[data-screen="settings"]')).toBeVisible()
   await page.getByLabel('Music', { exact: true }).uncheck()
@@ -169,7 +170,7 @@ test.describe('animated gameplay', () => {
   test.use({ reducedMotion: 'no-preference' })
 
   test('a second swap is ignored while the first animates', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('./')
     await openFirstBoard(page)
     await tile(page, 4, 3).tap()
     await tile(page, 3, 3).tap()

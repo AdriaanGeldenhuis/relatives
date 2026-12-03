@@ -1,0 +1,1502 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-acorn-path",
+        "worldId": "enchanted-forest",
+        "name": "Acorn Path",
+        "rows": 6,
+        "cols": 6,
+        "seed": 2126725530,
+        "moves": 12,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "emerald", "target": 9}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, false],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [false, true, true, true, true, false]
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-wren-song",
+        "worldId": "enchanted-forest",
+        "name": "Wren Song",
+        "rows": 6,
+        "cols": 6,
+        "seed": 2618442039,
+        "moves": 11,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "score", "target": 500}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": []
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-bramble-bank",
+        "worldId": "enchanted-forest",
+        "name": "Bramble Bank",
+        "rows": 6,
+        "cols": 6,
+        "seed": 2077110659,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "crate", "target": 3}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, false],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [false, true, true, true, true, false]
+        ],
+        "obstacles": [
+          {"kind": "crate", "row": 0, "col": 1},
+          {"kind": "crate", "row": 2, "col": 2},
+          {"kind": "crate", "row": 4, "col": 4}
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-golden-dew",
+        "worldId": "enchanted-forest",
+        "name": "Golden Dew",
+        "rows": 7,
+        "cols": 7,
+        "seed": 2578891199,
+        "moves": 12,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "gold", "target": 10}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-dawn-pool",
+        "worldId": "enchanted-forest",
+        "name": "Dawn Pool",
+        "rows": 6,
+        "cols": 6,
+        "seed": 2200658202,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "sapphire", "target": 6}, {"kind": "collect", "color": "ruby", "target": 6}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": []
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-fern-light",
+        "worldId": "enchanted-forest",
+        "name": "Fern Light",
+        "rows": 6,
+        "cols": 6,
+        "seed": 4037660297,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "rescue", "target": 2}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, false],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [false, true, true, true, true, false]
+        ],
+        "obstacles": [
+          {"kind": "crate", "row": 1, "col": 1, "rescueId": "sprite-1"},
+          {"kind": "crate", "row": 4, "col": 4, "rescueId": "sprite-2"}
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-apple-tangle",
+        "worldId": "enchanted-forest",
+        "name": "Apple Tangle",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4217655095,
+        "moves": 12,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "vines", "target": 3}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, true, true],
+          [false, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, false],
+          [true, true, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "vines", "row": 1, "col": 3, "hp": 1},
+          {"kind": "vines", "row": 4, "col": 2, "hp": 1},
+          {"kind": "vines", "row": 5, "col": 5, "hp": 1}
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-lantern-step",
+        "worldId": "enchanted-forest",
+        "name": "Lantern Step",
+        "rows": 7,
+        "cols": 7,
+        "seed": 532513041,
+        "moves": 11,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "amber", "target": 9}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false]
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-owl-lantern",
+        "worldId": "enchanted-forest",
+        "name": "Owl Lantern",
+        "rows": 6,
+        "cols": 6,
+        "seed": 2334937024,
+        "moves": 12,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "amethyst", "target": 8}, {"kind": "score", "target": 500}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, false],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [false, true, true, true, true, false]
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-ripple-stone",
+        "worldId": "enchanted-forest",
+        "name": "Ripple Stone",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1837027861,
+        "moves": 12,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 2}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false]
+        ],
+        "obstacles": [{"kind": "ice", "row": 1, "col": 2}, {"kind": "ice", "row": 4, "col": 4}]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-tawny-hollow",
+        "worldId": "enchanted-forest",
+        "name": "Tawny Hollow",
+        "rows": 7,
+        "cols": 7,
+        "seed": 153663917,
+        "moves": 11,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "ruby", "target": 10}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true]
+        ]
+      }
+    },
+    {
+      "tier": 1,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-thrush-passage",
+        "worldId": "enchanted-forest",
+        "name": "Thrush Passage",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3979360969,
+        "moves": 12,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "amber", "target": 6}, {"kind": "collect", "color": "emerald", "target": 6}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "easy",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-frosted-footbridge",
+        "worldId": "enchanted-forest",
+        "name": "Frosted Footbridge",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3349288842,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 4}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "ice", "row": 1, "col": 1, "hp": 2},
+          {"kind": "ice", "row": 3, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 3, "col": 4, "hp": 2},
+          {"kind": "ice", "row": 5, "col": 5, "hp": 2}
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-violet-shoal",
+        "worldId": "enchanted-forest",
+        "name": "Violet Shoal",
+        "rows": 7,
+        "cols": 7,
+        "seed": 2394745373,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "amethyst", "target": 13}, {"kind": "collect", "color": "gold", "target": 9}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false]
+        ],
+        "normalGravity": "left"
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-sealed-glen",
+        "worldId": "enchanted-forest",
+        "name": "Sealed Glen",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1198448153,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "rescue", "target": 2}, {"kind": "collect", "color": "emerald", "target": 8}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, true, true],
+          [false, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, false],
+          [true, true, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "chain", "row": 2, "col": 3, "rescueId": "sprite-1"},
+          {"kind": "chain", "row": 4, "col": 4, "rescueId": "sprite-2"}
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-watcher-root",
+        "worldId": "enchanted-forest",
+        "name": "Watcher Root",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4265509665,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "vines", "target": 4}, {"kind": "score", "target": 900}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false]
+        ],
+        "obstacles": [
+          {"kind": "vines", "row": 1, "col": 2},
+          {"kind": "vines", "row": 3, "col": 2},
+          {"kind": "vines", "row": 3, "col": 4},
+          {"kind": "vines", "row": 5, "col": 4}
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-glowglass-hill",
+        "worldId": "enchanted-forest",
+        "name": "Glowglass Hill",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3141304798,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "activate", "target": 2}, {"kind": "collect", "color": "amber", "target": 9}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "amber", "special": "lightning-row"}, {"color": "ruby", "special": "butterfly"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-violet-altar",
+        "worldId": "enchanted-forest",
+        "name": "Violet Altar",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1929399063,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "destroy", "obstacle": "treasure", "target": 3},
+          {"kind": "collect", "color": "amethyst", "target": 7}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "treasure", "row": 2, "col": 2},
+          {"kind": "treasure", "row": 2, "col": 4},
+          {"kind": "treasure", "row": 4, "col": 3}
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-willow-stair",
+        "worldId": "enchanted-forest",
+        "name": "Willow Stair",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4001994938,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "score", "target": 850}, {"kind": "deliver", "objectId": "trail-wisp", "target": 1}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, true, true],
+          [false, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, false],
+          [true, true, true, true, true, false, false]
+        ],
+        "normalGravity": "up",
+        "startingBoard": [
+          [null, null, null, null, {"color": "gold", "special": "lightning-column"}, {"color": "emerald", "special": "bomb"}, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, {"objectId": "trail-wisp"}, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 0, "col": 4}]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-moth-orchard",
+        "worldId": "enchanted-forest",
+        "name": "Moth Orchard",
+        "rows": 7,
+        "cols": 7,
+        "seed": 590283720,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "collect", "color": "ruby", "target": 12}, {"kind": "destroy", "obstacle": "crate", "target": 4}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "crate", "row": 2, "col": 2},
+          {"kind": "crate", "row": 2, "col": 4},
+          {"kind": "crate", "row": 4, "col": 2},
+          {"kind": "crate", "row": 4, "col": 4}
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-kingfisher-inlet",
+        "worldId": "enchanted-forest",
+        "name": "Kingfisher Inlet",
+        "rows": 7,
+        "cols": 7,
+        "seed": 2176062762,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "collect", "color": "sapphire", "target": 9},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false]
+        ],
+        "normalGravity": "right",
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, {"objectId": "trail-wisp"}, null, {"color": "sapphire", "special": "lightning-row"}],
+          [null, null, null, null, null, null, {"color": "emerald", "special": "bomb"}],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 2, "col": 6}]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-amber-chamber",
+        "worldId": "enchanted-forest",
+        "name": "Amber Chamber",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3793272644,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "barrier", "target": 3}, {"kind": "collect", "color": "amber", "target": 8}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "barrier", "row": 1, "col": 2, "hp": 2},
+          {"kind": "barrier", "row": 3, "col": 4, "hp": 2},
+          {"kind": "barrier", "row": 5, "col": 2, "hp": 2}
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-sweetbriar-gap",
+        "worldId": "enchanted-forest",
+        "name": "Sweetbriar Gap",
+        "rows": 7,
+        "cols": 7,
+        "seed": 590399627,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "activate", "target": 2}, {"kind": "score", "target": 1150}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "ruby", "special": "bomb"}, {"color": "sapphire", "special": "lightning-column"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-moonlace-crossing",
+        "worldId": "enchanted-forest",
+        "name": "Moonlace Crossing",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4019213750,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "collect", "color": "gold", "target": 8},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "realmShift": ["right"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, {"color": "gold", "special": "butterfly"}],
+          [null, null, null, null, {"objectId": "trail-wisp"}, null, {"color": "ruby", "special": "lightning-row"}],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 3, "col": 6}]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-iceglass-ravine",
+        "worldId": "enchanted-forest",
+        "name": "Iceglass Ravine",
+        "rows": 7,
+        "cols": 7,
+        "seed": 329903213,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 5}, {"kind": "collect", "color": "sapphire", "target": 10}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "ice", "row": 2, "col": 1, "hp": 2},
+          {"kind": "ice", "row": 3, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 3, "col": 4, "hp": 2},
+          {"kind": "ice", "row": 4, "col": 5, "hp": 2},
+          {"kind": "ice", "row": 6, "col": 5, "hp": 2}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "amethyst", "special": "bomb"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-lantern-flood",
+        "worldId": "enchanted-forest",
+        "name": "Lantern Flood",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1305933372,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "collect", "color": "amber", "target": 12},
+          {"kind": "score", "target": 1150},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false]
+        ],
+        "realmShift": ["left"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [{"color": "emerald", "special": "bomb"}, null, null, null, null, null, null],
+          [{"color": "amber", "special": "lightning-row"}, null, {"objectId": "trail-wisp"}, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 4, "col": 0}]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-night-canyon",
+        "worldId": "enchanted-forest",
+        "name": "Night Canyon",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3351461441,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "rescue", "target": 3}, {"kind": "collect", "color": "amethyst", "target": 12}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, true, true],
+          [false, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, false],
+          [true, true, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "vines", "row": 2, "col": 2, "rescueId": "sprite-1"},
+          {"kind": "vines", "row": 3, "col": 3, "rescueId": "sprite-2"},
+          {"kind": "vines", "row": 4, "col": 4, "rescueId": "sprite-3"}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "ruby", "special": "bomb"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-gleaming-watch",
+        "worldId": "enchanted-forest",
+        "name": "Gleaming Watch",
+        "rows": 7,
+        "cols": 7,
+        "seed": 2826686745,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "activate", "target": 3}, {"kind": "collect", "color": "gold", "target": 12}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "gold", "special": "butterfly"}, {"color": "amethyst", "special": "rainbow"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, {"color": "gold", "special": "bomb"}, {"color": "ruby", "special": "lightning-row"}, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-obsidian-lane",
+        "worldId": "enchanted-forest",
+        "name": "Obsidian Lane",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4218924013,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "stone", "target": 3}, {"kind": "score", "target": 1100}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false]
+        ],
+        "obstacles": [
+          {"kind": "stone", "row": 2, "col": 1, "hp": 1},
+          {"kind": "stone", "row": 3, "col": 4, "hp": 1},
+          {"kind": "stone", "row": 4, "col": 5, "hp": 1}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, {"color": "ruby", "special": "bomb"}, {"color": "amethyst", "special": "rainbow"}, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-coral-backwash",
+        "worldId": "enchanted-forest",
+        "name": "Coral Backwash",
+        "rows": 7,
+        "cols": 7,
+        "seed": 913156330,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "destroy", "obstacle": "crate", "target": 3},
+          {"kind": "collect", "color": "sapphire", "target": 9},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false]
+        ],
+        "obstacles": [
+          {"kind": "crate", "row": 2, "col": 3},
+          {"kind": "crate", "row": 3, "col": 2},
+          {"kind": "crate", "row": 5, "col": 3}
+        ],
+        "normalGravity": "up",
+        "realmShift": ["left", "right"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, {"color": "ruby", "special": "bomb"}],
+          [null, null, null, null, {"objectId": "trail-wisp"}, null, {"color": "gold", "special": "lightning-row"}],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 4, "col": 6}]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-comet-terrace",
+        "worldId": "enchanted-forest",
+        "name": "Comet Terrace",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1321673123,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 4}, {"kind": "activate", "target": 2}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "ice", "row": 2, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 2, "col": 4, "hp": 2},
+          {"kind": "ice", "row": 4, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 4, "col": 4, "hp": 2}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "ruby", "special": "bomb"}, {"color": "gold", "special": "bomb"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-mirror-marsh",
+        "worldId": "enchanted-forest",
+        "name": "Mirror Marsh",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3706818025,
+        "moves": 13,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "collect", "color": "emerald", "target": 12},
+          {"kind": "collect", "color": "amethyst", "target": 12}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "normalGravity": "right",
+        "realmShift": ["down", "left", "up"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "emerald", "special": "rainbow"}, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, {"color": "amethyst", "special": "rainbow"}, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-gilded-lock",
+        "worldId": "enchanted-forest",
+        "name": "Gilded Lock",
+        "rows": 6,
+        "cols": 6,
+        "seed": 866033980,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "treasure", "target": 4}, {"kind": "collect", "color": "gold", "target": 12}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, false],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [true, true, true, true, true, true],
+          [false, true, true, true, true, false]
+        ],
+        "obstacles": [
+          {"kind": "treasure", "row": 1, "col": 2},
+          {"kind": "treasure", "row": 2, "col": 4},
+          {"kind": "treasure", "row": 3, "col": 1},
+          {"kind": "treasure", "row": 4, "col": 3}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null],
+          [null, null, null, null, null, null],
+          [null, null, {"color": "gold", "special": "lightning-column"}, {"color": "sapphire", "special": "bomb"}, null, null],
+          [null, null, null, null, null, null],
+          [null, null, null, null, null, null],
+          [null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-cinder-pocket",
+        "worldId": "enchanted-forest",
+        "name": "Cinder Pocket",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4081875660,
+        "moves": 15,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "barrier", "target": 3}, {"kind": "collect", "color": "ruby", "target": 12}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "barrier", "row": 2, "col": 1},
+          {"kind": "barrier", "row": 2, "col": 5},
+          {"kind": "barrier", "row": 4, "col": 3}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "ruby", "special": "bomb"}, {"color": "amethyst", "special": "rainbow"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-storm-gate",
+        "worldId": "enchanted-forest",
+        "name": "Storm Gate",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1419900801,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "activate", "target": 3},
+          {"kind": "collect", "color": "amber", "target": 10},
+          {"kind": "score", "target": 1250}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, true, true],
+          [false, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, false],
+          [true, true, true, true, true, false, false]
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, {"color": "ruby", "special": "butterfly"}, {"color": "amber", "special": "lightning-column"}, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "amethyst", "special": "bomb"}, {"color": "amber", "special": "lightning-row"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": false,
+      "level": {
+        "id": "trail-v1-wisp-reservoir",
+        "worldId": "enchanted-forest",
+        "name": "Wisp Reservoir",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1718951328,
+        "moves": 14,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "rescue", "target": 2},
+          {"kind": "collect", "color": "emerald", "target": 10},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "crate", "row": 2, "col": 3, "hp": 2, "rescueId": "sprite-1"},
+          {"kind": "crate", "row": 4, "col": 3, "hp": 2, "rescueId": "sprite-2"}
+        ],
+        "realmShift": ["up"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, {"color": "emerald", "special": "lightning-column"}, {"color": "ruby", "special": "bomb"}, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, {"objectId": "trail-wisp"}, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 0, "col": 1}]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": true,
+      "level": {
+        "id": "trail-v1-trial-silk-and-spark",
+        "worldId": "enchanted-forest",
+        "name": "Silk and Spark",
+        "rows": 7,
+        "cols": 7,
+        "seed": 3455255066,
+        "moves": 8,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "activate", "target": 2}, {"kind": "rescue", "target": 2}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "crate", "row": 2, "col": 2, "rescueId": "sprite-1"},
+          {"kind": "crate", "row": 4, "col": 2, "rescueId": "sprite-2"}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "ruby", "special": "lightning-column"}, {"color": "gold", "special": "butterfly"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 2,
+      "trial": true,
+      "level": {
+        "id": "trail-v1-trial-moonlit-ferry",
+        "worldId": "enchanted-forest",
+        "name": "Moonlit Ferry",
+        "rows": 7,
+        "cols": 7,
+        "seed": 1899804834,
+        "moves": 8,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "collect", "color": "sapphire", "target": 8},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "medium",
+        "boosters": [],
+        "mask": [
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, true, true, true, true, true, false]
+        ],
+        "realmShift": ["right"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, {"objectId": "trail-wisp"}, null, {"color": "sapphire", "special": "lightning-row"}],
+          [null, null, null, null, null, null, {"color": "amber", "special": "bomb"}],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 3, "col": 6}]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": true,
+      "level": {
+        "id": "trail-v1-trial-shatterglass",
+        "worldId": "enchanted-forest",
+        "name": "Shatterglass",
+        "rows": 7,
+        "cols": 7,
+        "seed": 2754726685,
+        "moves": 11,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 5}, {"kind": "activate", "target": 2}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, false, false],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [false, false, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "ice", "row": 2, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 2, "col": 4, "hp": 2},
+          {"kind": "ice", "row": 3, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 4, "col": 2, "hp": 2},
+          {"kind": "ice", "row": 4, "col": 4, "hp": 2}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, {"color": "ruby", "special": "bomb"}, {"color": "sapphire", "special": "bomb"}, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "amethyst", "special": "lightning-row"}, {"color": "gold", "special": "lightning-column"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": true,
+      "level": {
+        "id": "trail-v1-trial-crosscurrent",
+        "worldId": "enchanted-forest",
+        "name": "Crosscurrent",
+        "rows": 7,
+        "cols": 7,
+        "seed": 985821969,
+        "moves": 10,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "collect", "color": "sapphire", "target": 11},
+          {"kind": "activate", "target": 2},
+          {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "normalGravity": "left",
+        "realmShift": ["up", "right"],
+        "initialEnergy": 100,
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, {"objectId": "trail-wisp"}, null, {"color": "sapphire", "special": "lightning-row"}],
+          [null, null, null, null, {"color": "ruby", "special": "lightning-column"}, {"color": "emerald", "special": "bomb"}, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ],
+        "exits": [{"row": 2, "col": 6}]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": true,
+      "level": {
+        "id": "trail-v1-trial-gilded-vault",
+        "worldId": "enchanted-forest",
+        "name": "Gilded Vault",
+        "rows": 7,
+        "cols": 7,
+        "seed": 2895625987,
+        "moves": 11,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [{"kind": "destroy", "obstacle": "treasure", "target": 5}, {"kind": "collect", "color": "gold", "target": 10}],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [true, true, true, false, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [false, true, true, true, true, true, false],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, false, true, true, true]
+        ],
+        "obstacles": [
+          {"kind": "treasure", "row": 2, "col": 2},
+          {"kind": "treasure", "row": 2, "col": 4},
+          {"kind": "treasure", "row": 3, "col": 5},
+          {"kind": "treasure", "row": 4, "col": 2},
+          {"kind": "treasure", "row": 4, "col": 4}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "ruby", "special": "bomb"}, {"color": "gold", "special": "rainbow"}, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, {"color": "gold", "special": "lightning-row"}, {"color": "amethyst", "special": "bomb"}, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    },
+    {
+      "tier": 3,
+      "trial": true,
+      "level": {
+        "id": "trail-v1-trial-heartglass",
+        "worldId": "enchanted-forest",
+        "name": "Heartglass",
+        "rows": 7,
+        "cols": 7,
+        "seed": 4262638659,
+        "moves": 11,
+        "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+        "objectives": [
+          {"kind": "rescue", "target": 3},
+          {"kind": "collect", "color": "ruby", "target": 10},
+          {"kind": "activate", "target": 2}
+        ],
+        "starThresholds": [0, 1200, 2800],
+        "difficulty": "hard",
+        "boosters": [],
+        "mask": [
+          [false, false, true, true, true, true, true],
+          [false, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, true],
+          [true, true, true, true, true, true, false],
+          [true, true, true, true, true, false, false]
+        ],
+        "obstacles": [
+          {"kind": "chain", "row": 2, "col": 2, "rescueId": "sprite-1"},
+          {"kind": "chain", "row": 3, "col": 4, "rescueId": "sprite-2"},
+          {"kind": "chain", "row": 4, "col": 2, "rescueId": "sprite-3"}
+        ],
+        "startingBoard": [
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, {"color": "ruby", "special": "bomb"}, null, null, null],
+          [null, null, null, {"color": "amethyst", "special": "rainbow"}, null, null, null],
+          [null, null, null, null, {"color": "ruby", "special": "lightning-column"}, null, null],
+          [null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null]
+        ]
+      }
+    }
+  ]
+}

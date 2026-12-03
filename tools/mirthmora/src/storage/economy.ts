@@ -1,8 +1,15 @@
+import { BoardEngine } from '../core/BoardEngine';
 import { RULES_VERSION } from '../core/types';
+import { TRAIL_MILESTONES, TRAIL_UNLOCK_LEVEL, trailChoices, trailVersion } from '../levels/trail';
 import { ACHIEVEMENTS, BOOSTER_IDS, BOOSTERS, DAILY_REWARD_GOLD, EXTRA_MOVES_PRICE } from './config';
 import { PlayerActionError } from './errors';
 import { identifier, integer, utcDay, validRun, validSettings } from './schema';
 import type { BoosterId, GameRun, PlayerCommand, PlayerProfile, RunMode } from './types';
+
+const restorationCosmetics: Readonly<Record<string, string>> = {
+  'crystal-gate': 'lumi-frostlight',
+  'sunken-observatory': 'lumi-tidekeeper',
+};
 
 function requireAction(condition: boolean, message: string): asserts condition {
   if (!condition) throw new PlayerActionError(message);
@@ -23,6 +30,63 @@ function unlockCosmetic(profile: PlayerProfile, id: string): void {
   if (!profile.cosmetics.includes(id)) profile.cosmetics.push(id);
 }
 
+function startTrail(profile: PlayerProfile, id: string, seed: number): string | null {
+  requireAction(profile.unlockedLevel > TRAIL_UNLOCK_LEVEL, 'Complete level 10 to unlock Endless Trail.');
+  requireAction(identifier(id) && id.length <= 128 && integer(seed, 0, 0xffffffff), 'This Endless Trail could not be created.');
+  if (profile.trail.active?.id === id) return null;
+  requireAction(!profile.trail.active && !profile.trail.records.some(record => record.id === id), 'Continue your saved Endless Trail.');
+  profile.trail.active = { id, version: trailVersion, seed, path: [], stagesCleared: 0, score: 0 };
+  return 'Started Endless Trail';
+}
+
+function chooseTrailBoard(profile: PlayerProfile, trailId: string, levelId: string): string | null {
+  const journey = profile.trail.active;
+  requireAction(journey?.id === trailId, 'This Endless Trail was replaced by a newer run.');
+  const saved = profile.runs.trail;
+  if (saved?.levelId === levelId) return null;
+  const board = trailChoices(journey).find(choice => choice.level.id === levelId);
+  requireAction(!saved && !!board, 'Choose one of the two available boards.');
+  const stage = journey.stagesCleared + 1;
+  const { level } = board;
+  profile.runs.trail = {
+    id: `${trailId}:stage:${stage}`, mode: 'trail', levelId, contentVersion: journey.version,
+    trailId, trailStage: stage, rulesVersion: RULES_VERSION, snapshot: new BoardEngine(level).getSnapshot(), statistics: {},
+  };
+  journey.path.push(levelId);
+  return 'Selected Endless Trail board';
+}
+
+function saveTrailBoard(profile: PlayerProfile, run: GameRun, now: string): string {
+  const journey = profile.trail.active;
+  const saved = profile.runs.trail;
+  requireAction(!!journey && saved?.id === run.id && run.trailId === journey.id
+    && run.levelId === saved.levelId && run.trailStage === saved.trailStage && run.snapshot.seed === saved.snapshot.seed
+    && run.contentVersion === saved.contentVersion && run.rulesVersion === saved.rulesVersion
+    && !run.extended && run.snapshot.continuations === 0, 'This checkpoint belongs to a different Endless Trail board.');
+  requireAction(run.snapshot.turn >= saved.snapshot.turn && run.snapshot.turn <= saved.snapshot.turn + 1, 'This save belongs to a different turn.');
+
+  const { phase, movesRemaining, objectives, score } = run.snapshot;
+  if (phase === 'VICTORY') {
+    requireAction(objectives.every(goal => goal.progress >= goal.definition.target), 'Complete this board before advancing.');
+    journey.stagesCleared++;
+    journey.score += score;
+    const milestone = TRAIL_MILESTONES.find(reward => reward.stage === journey.stagesCleared);
+    if (milestone && claim(profile, `trail:milestone:${milestone.stage}`, now)) unlockCosmetic(profile, milestone.id);
+    delete profile.runs.trail;
+    return 'Endless Trail stage clear';
+  }
+  if (phase === 'DEFEAT') {
+    requireAction(movesRemaining === 0, 'Finish the last move to record this Trail run.');
+    profile.trail.records.push({ ...journey, score: journey.score + score, endedAt: now });
+    profile.trail.records.sort((a, b) => b.stagesCleared - a.stagesCleared || b.score - a.score || a.endedAt.localeCompare(b.endedAt));
+    profile.trail.active = null;
+    delete profile.runs.trail;
+    return 'Recorded Endless Trail result';
+  }
+  profile.runs.trail = structuredClone(run);
+  return 'Saved Endless Trail checkpoint';
+}
+
 function finishCurrentRun(
   profile: PlayerProfile, mode: RunMode, runId: string | undefined, now: string, matchesResult: (run: GameRun) => boolean,
 ): boolean {
@@ -41,6 +105,10 @@ function saveRun(profile: PlayerProfile, command: Extract<PlayerCommand, { type:
   const { run, consumeBooster, purchaseExtraMoves } = command;
   requireAction(validRun(run), 'This board is still moving or could not be saved.');
   requireAction(!(consumeBooster && purchaseExtraMoves), 'Finish the current action before making another purchase.');
+  if (run.mode === 'trail') {
+    requireAction(!consumeBooster && !purchaseExtraMoves, 'Endless Trail uses the board’s own move budget.');
+    return saveTrailBoard(profile, run, now);
+  }
 
   const previous = profile.runs[run.mode];
   const sameRun = previous?.id === run.id;
@@ -148,7 +216,12 @@ function applyCommand(profile: PlayerProfile, command: PlayerCommand, now: strin
   switch (command.type) {
     case 'saveRun':
       return saveRun(profile, command, now);
+    case 'startTrail':
+      return startTrail(profile, command.id, command.seed);
+    case 'chooseTrailBoard':
+      return chooseTrailBoard(profile, command.trailId, command.levelId);
     case 'discardRun':
+      requireAction(command.mode !== 'trail', 'Complete this board to continue your Endless Trail.');
       if (profile.runs[command.mode]?.id !== command.runId) return null;
       delete profile.runs[command.mode];
       return 'Abandoned run';
@@ -174,6 +247,8 @@ function applyCommand(profile: PlayerProfile, command: PlayerCommand, now: strin
       profile.stars -= cost;
       profile.restored.push(id);
       if (profile.restored.length === 1) unlockCosmetic(profile, 'lumi-firefly');
+      const cosmetic = restorationCosmetics[id];
+      if (cosmetic) unlockCosmetic(profile, cosmetic);
       return `Restored ${id}`;
     }
     case 'claimDailyReward':

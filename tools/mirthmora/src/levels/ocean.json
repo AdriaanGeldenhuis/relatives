@@ -1,0 +1,1726 @@
+{
+  "version": 2,
+  "id": "ocean-of-secrets",
+  "name": "Ocean of Secrets",
+  "firstLevel": 61,
+  "lastLevel": 90,
+  "chapters": [
+    {
+      "number": 1,
+      "name": "Pearl Shallows",
+      "focus": "Follow the current and give each creature a clear path to its exit.",
+      "firstLevel": 61,
+      "lastLevel": 65
+    },
+    {
+      "number": 2,
+      "name": "Kelp Labyrinth",
+      "focus": "Open seagrass lanes and learn to send creatures upward.",
+      "firstLevel": 66,
+      "lastLevel": 70
+    },
+    {
+      "number": 3,
+      "name": "Reef Locks",
+      "focus": "Break solid obstructions and find different exits on the same board.",
+      "firstLevel": 71,
+      "lastLevel": 75
+    },
+    {
+      "number": 4,
+      "name": "Moonlit Drift",
+      "focus": "Turn the current against its default flow to reach distant exits.",
+      "firstLevel": 76,
+      "lastLevel": 80
+    },
+    {
+      "number": 5,
+      "name": "Abyssal Pathways",
+      "focus": "Free trapped creatures while routing deliveries around split lanes.",
+      "firstLevel": 81,
+      "lastLevel": 85
+    },
+    {
+      "number": 6,
+      "name": "Sunken Observatory",
+      "focus": "Use charged turns and chained specials to light the Observatory.",
+      "firstLevel": 86,
+      "lastLevel": 90
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "pearl-garden",
+      "name": "Pearl Garden",
+      "description": "Pale shells lie closed in a dim tangle of sea grass.",
+      "restoredDescription": "The shells open into a bright pearl garden and sea horses gather beneath the fronds.",
+      "level": 65,
+      "cost": 3
+    },
+    {
+      "id": "tidal-arch",
+      "name": "Tidal Arch",
+      "description": "A sunken arch blocks the current with broken coral.",
+      "restoredDescription": "The arch flows clear and silver skates sweep through the passage.",
+      "level": 75,
+      "cost": 7
+    },
+    {
+      "id": "sunken-observatory",
+      "name": "Sunken Observatory",
+      "description": "An unlit dome sits dark on the ocean floor.",
+      "restoredDescription": "The dome lights up and star rays circle the restored observatory.",
+      "level": 90,
+      "cost": 15
+    }
+  ],
+  "levels": [
+    {
+      "id": "ocean-61",
+      "worldId": "ocean-of-secrets",
+      "name": "A Lantern Below",
+      "rows": 6,
+      "cols": 6,
+      "seed": 69851,
+      "moves": 15,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "collect", "color": "sapphire", "target": 10}
+      ],
+      "starThresholds": [0, 1950, 3250],
+      "difficulty": "tutorial",
+      "number": 61,
+      "chapter": 1,
+      "gold": 33,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "startingBoard": [
+        [null, null, null, null, null, null],
+        [null, null, null, null, null, null],
+        [null, null, null, null, null, null],
+        [null, null, null, null, {"objectId": "lantern-fish"}, "sapphire"],
+        [null, null, null, null, null, "sapphire"],
+        [null, null, null, null, "sapphire", "amethyst"]
+      ],
+      "exits": [
+        {"row": 3, "col": 5}
+      ],
+      "normalGravity": "right",
+      "tutorial": {"title": "Follow the current", "text": "The default current flows right. Move the Sapphire Crystal right to clear the exit and carry the lanternfish out.", "highlight": [{"row": 5, "col": 4}, {"row": 5, "col": 5}]}
+    },
+    {
+      "id": "ocean-62",
+      "worldId": "ocean-of-secrets",
+      "name": "Through the Kelp",
+      "rows": 6,
+      "cols": 7,
+      "seed": 70294,
+      "moves": 16,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 4, "obstacle": "vines"},
+        {"kind": "collect", "color": "emerald", "target": 18}
+      ],
+      "starThresholds": [0, 1950, 3250],
+      "difficulty": "medium",
+      "number": 62,
+      "chapter": 1,
+      "gold": 34,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "obstacles": [
+        {"row": 1, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 1, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 3, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null],
+        [null, null, {"color": "gold", "special": "bomb"}, {"objectId": "kelp-crab"}, null, null, null],
+        [null, null, {"color": "emerald", "special": "butterfly"}, null, null, null, null],
+        [null, null, {"color": "gold", "special": "lightning-column"}, {"color": "sapphire", "special": "lightning-column"}, null, null, null],
+        [null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 2, "col": 1}
+      ],
+      "normalGravity": "left",
+      "tutorial": {"title": "Clear the lane", "text": "The current runs left. Match the gems beside the kelp or send a special into it to make room."}
+    },
+    {
+      "id": "ocean-63",
+      "worldId": "ocean-of-secrets",
+      "name": "Pearl Forager",
+      "rows": 7,
+      "cols": 7,
+      "seed": 70737,
+      "moves": 16,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "collect", "color": "emerald", "target": 18}
+      ],
+      "starThresholds": [0, 1950, 3250],
+      "difficulty": "medium",
+      "number": 63,
+      "chapter": 1,
+      "gold": 35,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "obstacles": [
+        {"row": 3, "col": 4, "kind": "ice"},
+        {"row": 4, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 1, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null],
+        [null, null, null, {"objectId": "finned-snail"}, {"color": "gold", "special": "lightning-row"}, null, null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-column"}, null, null],
+        [null, null, null, "emerald", null, null, null],
+        [null, null, null, "amethyst", "emerald", null, null],
+        [null, null, null, "emerald", null, null, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 3}
+      ],
+      "normalGravity": "down",
+      "tutorial": {"title": "Clear downstream", "text": "Clear the gems below the sea snail to make room for it to sink into the pearl exit.", "highlight": [{"row": 5, "col": 4}, {"row": 5, "col": 3}]}
+    },
+    {
+      "id": "ocean-64",
+      "worldId": "ocean-of-secrets",
+      "name": "Turn at the Reef",
+      "rows": 8,
+      "cols": 8,
+      "seed": 71180,
+      "moves": 16,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "collect", "color": "gold", "target": 13}
+      ],
+      "starThresholds": [0, 1950, 3250],
+      "difficulty": "medium",
+      "number": 64,
+      "chapter": 1,
+      "gold": 36,
+      "mastery": {"kind": "shift", "target": 1, "text": "Deliver the goby with a Realm Shift."},
+      "mask": [
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, false, false]
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"objectId": "reef-goby"}, {"color": "gold", "special": "lightning-row"}, "gold", "sapphire", null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-column"}, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 4, "col": 6}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right"],
+      "initialEnergy": 100,
+      "tutorial": {"title": "Arm Right", "text": "Arm Right, then swap the two Lightning gems to clear the goby’s lane toward the exit.", "highlight": [{"row": 5, "col": 4}, {"row": 4, "col": 4}]}
+    },
+    {
+      "id": "ocean-65",
+      "worldId": "ocean-of-secrets",
+      "name": "Pearl Garden",
+      "rows": 8,
+      "cols": 8,
+      "seed": 71623,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 6, "obstacle": "vines"},
+        {"kind": "collect", "color": "amethyst", "target": 16}
+      ],
+      "starThresholds": [0, 1950, 3250],
+      "difficulty": "medium",
+      "number": 65,
+      "chapter": 1,
+      "gold": 37,
+      "mastery": {"kind": "moves", "target": 7, "text": "Finish with 7 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 2, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 3, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-column"}, {"color": "gold", "special": "lightning-row"}, {"objectId": "pearl-goby"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"color": "emerald", "special": "lightning-row"}, {"color": "gold", "special": "bomb"}, {"objectId": "sand-goby"}, null],
+        [null, null, null, null, null, null, {"color": "amber", "special": "butterfly"}, {"color": "ruby", "special": "butterfly"}],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 2, "col": 3},
+        {"row": 4, "col": 3}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["down"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-66",
+      "worldId": "ocean-of-secrets",
+      "name": "Ribbon Current",
+      "rows": 8,
+      "cols": 8,
+      "seed": 72066,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 6, "obstacle": "vines"},
+        {"kind": "collect", "color": "emerald", "target": 22}
+      ],
+      "starThresholds": [0, 2400, 3900],
+      "difficulty": "medium",
+      "number": 66,
+      "chapter": 2,
+      "gold": 36,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [false, false, true, true, true, true, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, false, false],
+        [true, true, true, true, true, false, false, false]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 5, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-row"}, {"color": "emerald", "special": "butterfly"}, null, null],
+        [null, null, null, null, {"color": "emerald", "special": "bomb"}, {"objectId": "ribbon-eel"}, null, null],
+        [null, null, null, null, {"color": "emerald", "special": "lightning-row"}, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 3, "col": 3}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-67",
+      "worldId": "ocean-of-secrets",
+      "name": "Tangle in the Tide",
+      "rows": 8,
+      "cols": 8,
+      "seed": 72509,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 4, "obstacle": "chain"},
+        {"kind": "collect", "color": "emerald", "target": 20}
+      ],
+      "starThresholds": [0, 2400, 3900],
+      "difficulty": "medium",
+      "number": 67,
+      "chapter": 2,
+      "gold": 37,
+      "mastery": {"kind": "shift", "target": 1, "text": "Win after changing the current."},
+      "mask": [
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, false, false]
+      ],
+      "obstacles": [
+        {"row": 4, "col": 5, "kind": "chain", "hp": 2},
+        {"row": 3, "col": 5, "kind": "chain"},
+        {"row": 5, "col": 6, "kind": "chain", "hp": 2},
+        {"row": 3, "col": 6, "kind": "chain"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"color": "amethyst", "special": "bomb"}, {"color": "gold", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, null, {"objectId": "red-seahorse"}],
+        [null, null, null, null, null, null, {"color": "emerald", "special": "butterfly"}, {"color": "gold", "special": "lightning-column"}],
+        [null, null, null, null, {"color": "amber", "special": "butterfly"}, {"objectId": "blue-seahorse"}, null, {"color": "sapphire", "special": "lightning-row"}],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 2, "col": 5},
+        {"row": 3, "col": 7}
+      ],
+      "normalGravity": "up",
+      "realmShift": ["left"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-68",
+      "worldId": "ocean-of-secrets",
+      "name": "Up the Bubble Stair",
+      "rows": 8,
+      "cols": 8,
+      "seed": 72952,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "activate", "target": 2, "special": "lightning"},
+        {"kind": "collect", "color": "sapphire", "target": 16}
+      ],
+      "starThresholds": [0, 2400, 3900],
+      "difficulty": "medium",
+      "number": 68,
+      "chapter": 2,
+      "gold": 38,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, false, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 5, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 4, "kind": "ice"},
+        {"row": 3, "col": 6, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, "gold", null, null],
+        [null, null, null, null, null, {"color": "sapphire", "special": "lightning-column"}, {"color": "sapphire", "special": "lightning-row"}, null],
+        [null, null, null, null, null, "sapphire", null, null],
+        [null, null, null, {"color": "gold", "special": "lightning-row"}, {"color": "amethyst", "special": "butterfly"}, {"objectId": "bubble-fry"}, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 2, "col": 5}
+      ],
+      "normalGravity": "up",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-69",
+      "worldId": "ocean-of-secrets",
+      "name": "A Tunnel of Green",
+      "rows": 8,
+      "cols": 8,
+      "seed": 73395,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "rescue", "target": 2},
+        {"kind": "destroy", "target": 8, "obstacle": "vines"},
+        {"kind": "collect", "color": "emerald", "target": 22}
+      ],
+      "starThresholds": [0, 2400, 3900],
+      "difficulty": "medium",
+      "number": 69,
+      "chapter": 2,
+      "gold": 39,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, false, true, true],
+        [true, false, true, true, true, false, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 2, "col": 4, "kind": "vines", "hp": 2, "rescueId": "green-urchin"},
+        {"row": 4, "col": 2, "kind": "vines", "hp": 2, "rescueId": "striped-urchin"},
+        {"row": 3, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 4, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "emerald", "special": "butterfly"}, {"color": "gold", "special": "lightning-column"}, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"color": "emerald", "special": "rainbow"}, {"color": "emerald", "special": "butterfly"}, null, null, null],
+        [null, null, null, {"color": "emerald", "special": "bomb"}, {"color": "amber", "special": "bomb"}, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "normalGravity": "right",
+      "realmShift": ["up", "left"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-70",
+      "worldId": "ocean-of-secrets",
+      "name": "Sweep the Seagrass",
+      "rows": 8,
+      "cols": 8,
+      "seed": 73838,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "activate", "target": 6},
+        {"kind": "destroy", "target": 7, "obstacle": "vines"},
+        {"kind": "collect", "color": "gold", "target": 16}
+      ],
+      "starThresholds": [0, 2400, 3900],
+      "difficulty": "medium",
+      "number": 70,
+      "chapter": 2,
+      "gold": 40,
+      "mastery": {"kind": "shift", "target": 1, "text": "Bring the fish to their exits with a Realm Shift."},
+      "mask": [
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, false]
+      ],
+      "obstacles": [
+        {"row": 2, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 7, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, {"color": "emerald", "special": "butterfly"}, {"color": "amethyst", "special": "butterfly"}, null],
+        [null, null, null, null, {"objectId": "grass-pipefish"}, {"color": "gold", "special": "lightning-row"}, null, null],
+        [null, null, null, {"color": "emerald", "special": "rainbow"}, null, {"color": "sapphire", "special": "lightning-column"}, null, {"color": "emerald", "special": "lightning-row"}],
+        [null, null, null, {"color": "gold", "special": "bomb"}, {"color": "sapphire", "special": "lightning-row"}, {"objectId": "grass-blenny"}, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 3, "col": 7},
+        {"row": 5, "col": 7}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-71",
+      "worldId": "ocean-of-secrets",
+      "name": "Coral Crossroads",
+      "rows": 8,
+      "cols": 8,
+      "seed": 74281,
+      "moves": 17,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 2, "obstacle": "stone"},
+        {"kind": "activate", "target": 3, "special": "lightning"},
+        {"kind": "collect", "color": "sapphire", "target": 19}
+      ],
+      "starThresholds": [0, 2850, 4550],
+      "difficulty": "hard",
+      "number": 71,
+      "chapter": 3,
+      "gold": 39,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, true, false, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, true, false, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 2, "kind": "stone", "hp": 2},
+        {"row": 5, "col": 4, "kind": "stone", "hp": 2},
+        {"row": 3, "col": 5, "kind": "crate"},
+        {"row": 6, "col": 5, "kind": "ice"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, {"color": "gold", "special": "bomb"}, {"color": "amethyst", "special": "bomb"}, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"objectId": "coral-puffer"}, null, null, null, null, null],
+        [null, null, {"color": "gold", "special": "lightning-column"}, {"color": "sapphire", "special": "lightning-row"}, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 6, "col": 2}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-72",
+      "worldId": "ocean-of-secrets",
+      "name": "Shell Door",
+      "rows": 8,
+      "cols": 8,
+      "seed": 74724,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "rescue", "target": 1},
+        {"kind": "destroy", "target": 2, "obstacle": "treasure"},
+        {"kind": "collect", "color": "amber", "target": 22}
+      ],
+      "starThresholds": [0, 2850, 4550],
+      "difficulty": "hard",
+      "number": 72,
+      "chapter": 3,
+      "gold": 40,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, false, true, true, false, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 4, "col": 4, "kind": "treasure", "hp": 2, "rescueId": "tiny-nautilus"},
+        {"row": 4, "col": 5, "kind": "treasure", "hp": 2},
+        {"row": 3, "col": 6, "kind": "crate"},
+        {"row": 5, "col": 4, "kind": "ice"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "amethyst", "special": "bomb"}, {"color": "amber", "special": "lightning-row"}, null, null, {"objectId": "shellfish"}, null],
+        [null, null, null, {"color": "emerald", "special": "butterfly"}, {"color": "amber", "special": "butterfly"}, {"color": "gold", "special": "bomb"}, {"color": "gold", "special": "bomb"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 4, "col": 1}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["down"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-73",
+      "worldId": "ocean-of-secrets",
+      "name": "The Reef ’Roundabout",
+      "rows": 8,
+      "cols": 8,
+      "seed": 75167,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 4, "obstacle": "vines"}
+      ],
+      "starThresholds": [0, 2850, 4550],
+      "difficulty": "hard",
+      "number": 73,
+      "chapter": 3,
+      "gold": 41,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, true, false, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, true, false, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 2, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 2, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 4, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"color": "amber", "special": "lightning-column"}, {"color": "gold", "special": "lightning-column"}, null, null],
+        [null, null, null, null, null, null, {"color": "amethyst", "special": "rainbow"}, null],
+        [null, null, {"objectId": "round-goby"}, null, null, {"objectId": "spot-goby"}, {"color": "amethyst", "special": "butterfly"}, null],
+        [null, null, null, {"color": "gold", "special": "bomb"}, {"color": "emerald", "special": "lightning-row"}, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 1, "col": 2},
+        {"row": 1, "col": 5}
+      ],
+      "normalGravity": "up",
+      "realmShift": ["right", "down"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-74",
+      "worldId": "ocean-of-secrets",
+      "name": "Gates in the Gloom",
+      "rows": 8,
+      "cols": 8,
+      "seed": 75610,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 2, "obstacle": "barrier"},
+        {"kind": "activate", "target": 5},
+        {"kind": "collect", "color": "gold", "target": 18}
+      ],
+      "starThresholds": [0, 2850, 4550],
+      "difficulty": "hard",
+      "number": 74,
+      "chapter": 3,
+      "gold": 42,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, false, false, false, false, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false]
+      ],
+      "obstacles": [
+        {"row": 5, "col": 5, "kind": "barrier", "hp": 2},
+        {"row": 2, "col": 5, "kind": "barrier", "hp": 2},
+        {"row": 4, "col": 5, "kind": "crate"},
+        {"row": 6, "col": 4, "kind": "ice"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, {"color": "emerald", "special": "butterfly"}, null],
+        [null, null, {"color": "amber", "special": "rainbow"}, {"color": "amber", "special": "lightning-row"}, {"color": "gold", "special": "lightning-row"}, null, {"color": "amethyst", "special": "bomb"}, {"objectId": "twilight-skate"}],
+        [null, null, null, null, {"color": "sapphire", "special": "lightning-column"}, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 1}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-75",
+      "worldId": "ocean-of-secrets",
+      "name": "Beneath the Tidal Arch",
+      "rows": 8,
+      "cols": 8,
+      "seed": 76053,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 2, "obstacle": "barrier"},
+        {"kind": "activate", "target": 3, "special": "lightning"},
+        {"kind": "collect", "color": "sapphire", "target": 20}
+      ],
+      "starThresholds": [0, 2850, 4550],
+      "difficulty": "hard",
+      "number": 75,
+      "chapter": 3,
+      "gold": 43,
+      "mastery": {"kind": "shift", "target": 1, "text": "Route the skates under the arch with a Realm Shift."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 4, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 5, "kind": "barrier", "hp": 2},
+        {"row": 4, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 6, "kind": "barrier", "hp": 2},
+        {"row": 3, "col": 7, "kind": "crate"},
+        {"row": 5, "col": 7, "kind": "crate"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"objectId": "silver-skate"}, {"color": "sapphire", "special": "lightning-row"}, {"color": "gold", "special": "bomb"}, null, null, null],
+        [null, null, null, {"color": "sapphire", "special": "lightning-column"}, {"color": "amethyst", "special": "butterfly"}, {"color": "amber", "special": "butterfly"}, null, null],
+        [null, null, {"objectId": "spotted-skate"}, {"color": "emerald", "special": "lightning-row"}, {"color": "amber", "special": "lightning-column"}, null, null, null],
+        [null, null, null, null, null, {"color": "amethyst", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 3, "col": 6},
+        {"row": 5, "col": 6}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-76",
+      "worldId": "ocean-of-secrets",
+      "name": "A Pull to Port",
+      "rows": 8,
+      "cols": 8,
+      "seed": 76496,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "collect", "color": "amber", "target": 18}
+      ],
+      "starThresholds": [0, 3300, 5200],
+      "difficulty": "hard",
+      "number": 76,
+      "chapter": 4,
+      "gold": 42,
+      "mastery": {"kind": "shift", "target": 1, "text": "Win after shifting the current to port."},
+      "mask": [
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, false, false]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"color": "amber", "special": "rainbow"}, {"color": "amber", "special": "lightning-row"}, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"color": "amber", "special": "bomb"}, {"color": "amber", "special": "lightning-row"}, {"objectId": "amber-anchovy"}, null, null],
+        [null, null, null, {"color": "gold", "special": "bomb"}, {"color": "amber", "special": "lightning-column"}, {"objectId": "silver-anchovy"}, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 4, "col": 2},
+        {"row": 5, "col": 2}
+      ],
+      "normalGravity": "up",
+      "realmShift": ["left"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-77",
+      "worldId": "ocean-of-secrets",
+      "name": "Silver Moon Eddy",
+      "rows": 8,
+      "cols": 8,
+      "seed": 76939,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 7, "obstacle": "ice"},
+        {"kind": "collect", "color": "sapphire", "target": 19}
+      ],
+      "starThresholds": [0, 3300, 5200],
+      "difficulty": "hard",
+      "number": 77,
+      "chapter": 4,
+      "gold": 43,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [false, false, false, true, true, false, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [false, false, false, true, true, false, false, false]
+      ],
+      "obstacles": [
+        {"row": 1, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 3, "col": 6, "kind": "ice", "hp": 2},
+        {"row": 6, "col": 4, "kind": "ice", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "sapphire", "special": "rainbow"}, {"color": "sapphire", "special": "lightning-row"}, null, null, null, null],
+        [null, null, null, null, null, null, {"color": "gold", "special": "bomb"}, null],
+        [null, null, null, null, null, null, {"color": "amber", "special": "bomb"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"objectId": "moon-jelly"}, {"color": "sapphire", "special": "lightning-column"}, {"color": "sapphire", "special": "lightning-row"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 1, "col": 4}
+      ],
+      "normalGravity": "up",
+      "realmShift": ["down", "left"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-78",
+      "worldId": "ocean-of-secrets",
+      "name": "Out of the Vortex",
+      "rows": 8,
+      "cols": 8,
+      "seed": 77382,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "activate", "target": 6},
+        {"kind": "score", "target": 6500}
+      ],
+      "starThresholds": [0, 3300, 5200],
+      "difficulty": "hard",
+      "number": 78,
+      "chapter": 4,
+      "gold": 44,
+      "mastery": {"kind": "shift", "target": 1, "text": "Use Realm Shift to reach the eastern exit."},
+      "mask": [
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, false, false, false, false, true, true]
+      ],
+      "obstacles": [
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 3, "kind": "stone"},
+        {"row": 3, "col": 5, "kind": "stone"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"color": "amethyst", "special": "rainbow"}, null, null, {"color": "amethyst", "special": "lightning-row"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"objectId": "inklet"}, {"color": "gold", "special": "lightning-row"}, {"color": "gold", "special": "lightning-column"}, null, null],
+        [null, null, {"color": "amber", "special": "lightning-row"}, {"color": "emerald", "special": "bomb"}, null, {"color": "amber", "special": "bomb"}, null, null],
+        [null, null, null, {"color": "amethyst", "special": "bomb"}, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 4, "col": 7}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-79",
+      "worldId": "ocean-of-secrets",
+      "name": "Deepwater Mirrors",
+      "rows": 8,
+      "cols": 8,
+      "seed": 77825,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "rescue", "target": 1},
+        {"kind": "destroy", "target": 2, "obstacle": "stone"}
+      ],
+      "starThresholds": [0, 3300, 5200],
+      "difficulty": "hard",
+      "number": 79,
+      "chapter": 4,
+      "gold": 45,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, false, false, false, false, true, true],
+        [true, true, false, false, false, false, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 5, "col": 5, "kind": "ice", "hp": 2},
+        {"row": 4, "col": 2, "kind": "stone", "hp": 2, "rescueId": "mirror-fry"},
+        {"row": 4, "col": 3, "kind": "stone", "hp": 2},
+        {"row": 6, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 7, "kind": "ice", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"objectId": "mirror-jelly"}, {"color": "sapphire", "special": "lightning-row"}, {"color": "gold", "special": "lightning-column"}, {"color": "amber", "special": "bomb"}, {"color": "gold", "special": "bomb"}, null],
+        [null, null, null, {"color": "emerald", "special": "butterfly"}, {"color": "amethyst", "special": "butterfly"}, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 7}
+      ],
+      "normalGravity": "right",
+      "realmShift": ["down", "up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-80",
+      "worldId": "ocean-of-secrets",
+      "name": "Two Faces of the Moon",
+      "rows": 8,
+      "cols": 8,
+      "seed": 78268,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 5, "obstacle": "vines"},
+        {"kind": "activate", "target": 8},
+        {"kind": "collect", "color": "sapphire", "target": 22}
+      ],
+      "starThresholds": [0, 3300, 5200],
+      "difficulty": "hard",
+      "number": 80,
+      "chapter": 4,
+      "gold": 46,
+      "mastery": {"kind": "shift", "target": 1, "text": "Use a Realm Shift to deliver the moonfish."},
+      "mask": [
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 7, "kind": "vines", "hp": 3},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 7, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 3, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"objectId": "amber-moonfish"}, {"color": "gold", "special": "lightning-row"}, {"color": "gold", "special": "bomb"}, null, null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-column"}, {"color": "amethyst", "special": "bomb"}, null, null],
+        [null, null, null, {"objectId": "blue-moonfish"}, {"color": "sapphire", "special": "lightning-row"}, {"color": "emerald", "special": "bomb"}, null, null],
+        [null, null, null, null, {"color": "sapphire", "special": "lightning-column"}, null, null, {"color": "amber", "special": "bomb"}],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 3, "col": 6},
+        {"row": 5, "col": 6}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-81",
+      "worldId": "ocean-of-secrets",
+      "name": "Starlight on the Floor",
+      "rows": 8,
+      "cols": 8,
+      "seed": 78711,
+      "moves": 18,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 8, "obstacle": "ice"},
+        {"kind": "collect", "color": "gold", "target": 21}
+      ],
+      "starThresholds": [0, 3750, 5850],
+      "difficulty": "expert",
+      "number": 81,
+      "chapter": 5,
+      "gold": 45,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, false, false, false, false, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false]
+      ],
+      "obstacles": [
+        {"row": 1, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 1, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 1, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 7, "kind": "ice", "hp": 1},
+        {"row": 6, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 5, "col": 6, "kind": "ice", "hp": 2},
+        {"row": 6, "col": 6, "kind": "ice", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"color": "gold", "special": "bomb"}, {"color": "amethyst", "special": "bomb"}, null, null, null],
+        [{"objectId": "star-sturgeon"}, {"color": "gold", "special": "lightning-row"}, null, {"color": "gold", "special": "rainbow"}, {"color": "gold", "special": "lightning-row"}, null, null, null],
+        [null, {"color": "gold", "special": "lightning-column"}, null, {"color": "sapphire", "special": "lightning-column"}, {"color": "amethyst", "special": "lightning-row"}, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 6}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-82",
+      "worldId": "ocean-of-secrets",
+      "name": "Along the Basin Wall",
+      "rows": 8,
+      "cols": 8,
+      "seed": 79154,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 3, "obstacle": "stone"},
+        {"kind": "activate", "target": 4, "special": "lightning"},
+        {"kind": "collect", "color": "gold", "target": 19}
+      ],
+      "starThresholds": [0, 3750, 5850],
+      "difficulty": "expert",
+      "number": 82,
+      "chapter": 5,
+      "gold": 46,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [false, false, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, false, false, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, false, false]
+      ],
+      "obstacles": [
+        {"row": 4, "col": 3, "kind": "stone", "hp": 2},
+        {"row": 5, "col": 3, "kind": "stone", "hp": 2},
+        {"row": 6, "col": 3, "kind": "stone", "hp": 2},
+        {"row": 4, "col": 5, "kind": "ice"},
+        {"row": 6, "col": 5, "kind": "ice"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, {"color": "gold", "special": "lightning-column"}, null, null, {"color": "amethyst", "special": "bomb"}, {"color": "gold", "special": "lightning-row"}, {"objectId": "basin-tetra"}, null],
+        [null, null, {"color": "sapphire", "special": "lightning-row"}, null, {"color": "amber", "special": "bomb"}, {"color": "gold", "special": "lightning-column"}, null, null],
+        [null, null, null, null, null, {"color": "amber", "special": "lightning-row"}, {"objectId": "basin-loach"}, null],
+        [null, null, null, null, null, {"color": "sapphire", "special": "lightning-column"}, null, null]
+      ],
+      "exits": [
+        {"row": 4, "col": 2},
+        {"row": 6, "col": 2}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-83",
+      "worldId": "ocean-of-secrets",
+      "name": "The Midnight Nursery",
+      "rows": 8,
+      "cols": 8,
+      "seed": 79597,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "rescue", "target": 2},
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 7, "obstacle": "vines"},
+        {"kind": "collect", "color": "emerald", "target": 24}
+      ],
+      "starThresholds": [0, 3750, 5850],
+      "difficulty": "expert",
+      "number": 83,
+      "chapter": 5,
+      "gold": 47,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [false, false, true, true, true, true, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [false, false, true, true, true, true, false, false]
+      ],
+      "obstacles": [
+        {"row": 4, "col": 2, "kind": "vines", "hp": 2, "rescueId": "midnight-tetra"},
+        {"row": 5, "col": 6, "kind": "vines", "hp": 2, "rescueId": "midnight-minnow"},
+        {"row": 5, "col": 1, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 7, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 4, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, {"color": "amethyst", "special": "lightning-row"}, null, null],
+        [null, null, null, null, null, null, {"color": "amethyst", "special": "bomb"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "emerald", "special": "butterfly"}, {"color": "amethyst", "special": "bomb"}, {"color": "emerald", "special": "lightning-row"}, {"objectId": "midnight-fry"}, null, null],
+        [null, null, {"color": "amber", "special": "butterfly"}, {"color": "amber", "special": "bomb"}, {"color": "gold", "special": "lightning-column"}, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 2}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["right", "up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-84",
+      "worldId": "ocean-of-secrets",
+      "name": "Currents in the Chasm",
+      "rows": 8,
+      "cols": 8,
+      "seed": 80040,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 2, "obstacle": "barrier"},
+        {"kind": "activate", "target": 6},
+        {"kind": "collect", "color": "amethyst", "target": 20}
+      ],
+      "starThresholds": [0, 3750, 5850],
+      "difficulty": "expert",
+      "number": 84,
+      "chapter": 5,
+      "gold": 48,
+      "mastery": {"kind": "shift", "target": 1, "text": "Send both fish upward with a Realm Shift."},
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 3, "kind": "barrier", "hp": 2},
+        {"row": 3, "col": 4, "kind": "barrier", "hp": 2},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 2},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 2},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "gold", "special": "lightning-column"}, null, null, {"color": "amber", "special": "lightning-column"}, null, null],
+        [null, null, {"color": "sapphire", "special": "lightning-row"}, null, null, {"color": "emerald", "special": "lightning-row"}, null, null],
+        [null, null, {"objectId": "chasm-fry"}, {"color": "amethyst", "special": "butterfly"}, {"color": "amber", "special": "bomb"}, {"objectId": "chasm-darter"}, null, null],
+        [null, null, {"color": "gold", "special": "bomb"}, null, null, {"color": "amethyst", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 2, "col": 2},
+        {"row": 2, "col": 5}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-85",
+      "worldId": "ocean-of-secrets",
+      "name": "Where the Tide Splits",
+      "rows": 8,
+      "cols": 8,
+      "seed": 80483,
+      "moves": 21,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "rescue", "target": 1},
+        {"kind": "destroy", "target": 11, "obstacle": "ice"},
+        {"kind": "collect", "color": "gold", "target": 22}
+      ],
+      "starThresholds": [0, 3750, 5850],
+      "difficulty": "expert",
+      "number": 85,
+      "chapter": 5,
+      "gold": 49,
+      "mastery": {"kind": "shift", "target": 1, "text": "Bring the ray and wrasse home by shifting right."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, false, false, false, false, true, true],
+        [true, true, false, false, false, false, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 4, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 1, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 6, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 6, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 6, "col": 5, "kind": "ice", "hp": 2},
+        {"row": 4, "col": 4, "kind": "barrier", "hp": 3, "rescueId": "tide-shrimp"},
+        {"row": 4, "col": 7, "kind": "crate"},
+        {"row": 5, "col": 7, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [{"objectId": "tide-ray"}, {"color": "gold", "special": "lightning-row"}, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "gold", "special": "bomb"}, {"color": "emerald", "special": "rainbow"}, null, null],
+        [null, {"color": "gold", "special": "lightning-column"}, null, {"objectId": "tide-wrasse"}, {"color": "amber", "special": "lightning-row"}, {"color": "amethyst", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, {"color": "emerald", "special": "lightning-row"}, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 6},
+        {"row": 6, "col": 7}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-86",
+      "worldId": "ocean-of-secrets",
+      "name": "Star Charts",
+      "rows": 8,
+      "cols": 8,
+      "seed": 80926,
+      "moves": 19,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 1},
+        {"kind": "activate", "target": 3, "special": "rainbow"},
+        {"kind": "destroy", "target": 11, "obstacle": "ice"},
+        {"kind": "collect", "color": "gold", "target": 19}
+      ],
+      "starThresholds": [0, 4200, 6500],
+      "difficulty": "expert",
+      "number": 86,
+      "chapter": 6,
+      "gold": 48,
+      "mastery": {"kind": "moves", "target": 5, "text": "Finish with 5 moves left."},
+      "mask": [
+        [false, false, true, true, true, true, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, false, false],
+        [true, true, true, true, true, false, false, false]
+      ],
+      "obstacles": [
+        {"row": 2, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 6, "kind": "ice", "hp": 2},
+        {"row": 4, "col": 7, "kind": "ice", "hp": 2},
+        {"row": 5, "col": 6, "kind": "ice", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, {"color": "gold", "special": "bomb"}, null, null, {"color": "amber", "special": "bomb"}],
+        [null, null, null, null, {"objectId": "chartfish"}, {"color": "gold", "special": "rainbow"}, {"color": "sapphire", "special": "rainbow"}, null],
+        [null, {"color": "amethyst", "special": "rainbow"}, {"color": "amethyst", "special": "butterfly"}, null, null, {"color": "gold", "special": "lightning-row"}, {"color": "sapphire", "special": "lightning-row"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 4, "col": 7}
+      ],
+      "normalGravity": "right",
+      "realmShift": ["down", "up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-87",
+      "worldId": "ocean-of-secrets",
+      "name": "Cracked Compass Rose",
+      "rows": 8,
+      "cols": 8,
+      "seed": 81369,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 3, "obstacle": "stone"},
+        {"kind": "activate", "target": 4}
+      ],
+      "starThresholds": [0, 4200, 6500],
+      "difficulty": "expert",
+      "number": 87,
+      "chapter": 6,
+      "gold": 49,
+      "mastery": {"kind": "shift", "target": 1, "text": "Use the upward current to deliver the compass fish."},
+      "mask": [
+        [false, false, false, true, true, false, false, false],
+        [false, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, false],
+        [false, false, false, true, true, false, false, false]
+      ],
+      "obstacles": [
+        {"row": 2, "col": 3, "kind": "stone", "hp": 2},
+        {"row": 2, "col": 4, "kind": "stone", "hp": 2},
+        {"row": 3, "col": 4, "kind": "stone", "hp": 2},
+        {"row": 3, "col": 1, "kind": "crate"},
+        {"row": 4, "col": 6, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "gold", "special": "lightning-column"}, {"color": "gold", "special": "lightning-row"}, null, {"color": "sapphire", "special": "lightning-column"}, {"color": "sapphire", "special": "lightning-row"}, null],
+        [null, null, {"objectId": "compass-fry"}, null, null, {"objectId": "compass-goby"}, null, null],
+        [null, null, {"color": "emerald", "special": "bomb"}, {"color": "amber", "special": "bomb"}, {"color": "amethyst", "special": "bomb"}, {"color": "ruby", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 2, "col": 2},
+        {"row": 2, "col": 5}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-88",
+      "worldId": "ocean-of-secrets",
+      "name": "The Orrery’s Watchers",
+      "rows": 8,
+      "cols": 8,
+      "seed": 81812,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "rescue", "target": 2},
+        {"kind": "deliver", "target": 1},
+        {"kind": "destroy", "target": 12, "obstacle": "ice"},
+        {"kind": "activate", "target": 5, "special": "lightning"}
+      ],
+      "starThresholds": [0, 4200, 6500],
+      "difficulty": "expert",
+      "number": 88,
+      "chapter": 6,
+      "gold": 50,
+      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mask": [
+        [false, false, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [false, true, true, true, true, true, true, true],
+        [false, false, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 2, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 4, "col": 2, "kind": "ice", "hp": 2},
+        {"row": 5, "col": 2, "kind": "ice", "hp": 2},
+        {"row": 6, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 4, "col": 4, "kind": "barrier", "hp": 2, "rescueId": "orrery-shrimp"},
+        {"row": 5, "col": 6, "kind": "stone", "hp": 2, "rescueId": "clockwork-nautilus"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "amethyst", "special": "rainbow"}, null, {"color": "amethyst", "special": "lightning-row"}, {"color": "emerald", "special": "butterfly"}, {"color": "emerald", "special": "bomb"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "gold", "special": "lightning-row"}, {"color": "gold", "special": "lightning-column"}, {"objectId": "orrery-ray"}, {"color": "gold", "special": "bomb"}, null, null],
+        [null, null, {"color": "amber", "special": "lightning-row"}, {"color": "gold", "special": "bomb"}, null, {"color": "amber", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 5, "col": 1}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["right", "up"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-89",
+      "worldId": "ocean-of-secrets",
+      "name": "Maps of the Wandering Sea",
+      "rows": 8,
+      "cols": 8,
+      "seed": 82255,
+      "moves": 20,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "destroy", "target": 7, "obstacle": "vines"},
+        {"kind": "activate", "target": 8},
+        {"kind": "collect", "color": "gold", "target": 18}
+      ],
+      "starThresholds": [0, 4200, 6500],
+      "difficulty": "expert",
+      "number": 89,
+      "chapter": 6,
+      "gold": 50,
+      "mastery": {"kind": "shift", "target": 1, "text": "Turn the tide to guide both wanderers to their exits."},
+      "mask": [
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, false, false, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 3, "col": 2, "kind": "vines", "hp": 2},
+        {"row": 3, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 3, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 5, "col": 2, "kind": "vines", "hp": 3},
+        {"row": 5, "col": 5, "kind": "vines", "hp": 2},
+        {"row": 6, "col": 6, "kind": "vines", "hp": 2}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"objectId": "wandering-eel"}, {"color": "sapphire", "special": "lightning-row"}, {"color": "amethyst", "special": "bomb"}, null, null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-column"}, {"color": "gold", "special": "bomb"}, {"color": "sapphire", "special": "rainbow"}, null],
+        [null, null, null, {"objectId": "wandering-skate"}, {"color": "emerald", "special": "lightning-row"}, {"color": "amber", "special": "bomb"}, null, null],
+        [null, null, null, null, null, {"color": "emerald", "special": "bomb"}, null, null],
+        [null, null, null, null, null, null, {"color": "sapphire", "special": "lightning-row"}, null]
+      ],
+      "exits": [
+        {"row": 3, "col": 7},
+        {"row": 5, "col": 7}
+      ],
+      "normalGravity": "left",
+      "realmShift": ["right"],
+      "initialEnergy": 100
+    },
+    {
+      "id": "ocean-90",
+      "worldId": "ocean-of-secrets",
+      "name": "Open the Sunken Observatory",
+      "rows": 8,
+      "cols": 8,
+      "seed": 82698,
+      "moves": 22,
+      "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
+      "objectives": [
+        {"kind": "deliver", "target": 2},
+        {"kind": "rescue", "target": 2},
+        {"kind": "destroy", "target": 17, "obstacle": "ice"},
+        {"kind": "collect", "color": "gold", "target": 28}
+      ],
+      "starThresholds": [0, 4200, 6500],
+      "difficulty": "expert",
+      "number": 90,
+      "chapter": 6,
+      "gold": 50,
+      "mastery": {"kind": "combo", "target": 3, "text": "Unleash three special combinations and open the Observatory."},
+      "mask": [
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, true, false, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, true, true, false, false, true, true, true],
+        [true, true, true, true, true, true, true, true],
+        [true, false, true, true, true, true, true, true],
+        [true, true, true, true, true, true, true, true]
+      ],
+      "obstacles": [
+        {"row": 1, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 1, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 1, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 4, "kind": "ice", "hp": 1},
+        {"row": 3, "col": 6, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 1, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 3, "kind": "ice", "hp": 1},
+        {"row": 5, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 6, "col": 2, "kind": "ice", "hp": 1},
+        {"row": 6, "col": 5, "kind": "ice", "hp": 1},
+        {"row": 2, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 3, "col": 5, "kind": "ice", "hp": 2},
+        {"row": 5, "col": 4, "kind": "ice", "hp": 2},
+        {"row": 6, "col": 3, "kind": "ice", "hp": 2},
+        {"row": 6, "col": 6, "kind": "ice", "hp": 2},
+        {"row": 4, "col": 2, "kind": "barrier", "hp": 2, "rescueId": "observatory-warden"},
+        {"row": 4, "col": 5, "kind": "stone", "hp": 2, "rescueId": "observatory-keeper"},
+        {"row": 3, "col": 7, "kind": "vines", "hp": 2},
+        {"row": 4, "col": 6, "kind": "crate"}
+      ],
+      "startingBoard": [
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, {"color": "sapphire", "special": "lightning-column"}, null, null, {"color": "amethyst", "special": "lightning-row"}, null],
+        [null, null, {"objectId": "star-ray"}, {"color": "sapphire", "special": "lightning-row"}, {"color": "amethyst", "special": "rainbow"}, {"color": "gold", "special": "bomb"}, {"color": "emerald", "special": "bomb"}, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"objectId": "star-skate"}, {"color": "emerald", "special": "lightning-row"}, {"color": "amber", "special": "bomb"}, {"color": "amber", "special": "rainbow"}, null, null],
+        [null, null, null, {"color": "gold", "special": "lightning-column"}, null, {"color": "amethyst", "special": "bomb"}, {"color": "amber", "special": "lightning-row"}, null],
+        [null, null, null, null, null, null, null, null]
+      ],
+      "exits": [
+        {"row": 3, "col": 6},
+        {"row": 5, "col": 6}
+      ],
+      "normalGravity": "down",
+      "realmShift": ["right", "up", "left"],
+      "initialEnergy": 100
+    }
+  ]
+}

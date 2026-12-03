@@ -33,7 +33,7 @@
       ],
       "tutorial": {
         "title": "A spark in the dark",
-        "text": "Swap the highlighted heart upward to line up three Ruby Hearts.",
+        "text": "Swipe this Ruby Heart up, or tap these two gems. Match three hearts to collect them.",
         "highlight": [
           {
             "row": 4,
@@ -105,7 +105,7 @@
       ],
       "tutorial": {
         "title": "Make lightning",
-        "text": "Four gems in a line create Lightning. Match a Lightning gem or swap two specials to fire it.",
+        "text": "Swipe this Golden Star up to match four stars and make Lightning. Match Lightning again, or swap two specials, to fire it.",
         "highlight": [
           {
             "row": 3,
@@ -181,7 +181,7 @@
       "initialEnergy": 100,
       "tutorial": {
         "title": "Turn the flow",
-        "text": "Select Right on the charged Realm Shift meter, then swap the highlighted crystals. The sprite will slide into its lantern.",
+        "text": "Arm Right to turn the next match sideways. Then swipe this Sapphire Crystal up to slide the sprite into its lantern.",
         "highlight": [
           {
             "row": 5,
@@ -255,7 +255,7 @@
       ],
       "tutorial": {
         "title": "Break the frost",
-        "text": "Match the gems embedded in ice to melt it.",
+        "text": "Swipe this Sapphire Crystal up to match directly on ice. Every icy square in the match cracks.",
         "highlight": [
           {
             "row": 4,
@@ -336,7 +336,7 @@
       ],
       "tutorial": {
         "title": "Find your wings",
-        "text": "Make a two-by-two square for a Mystic Butterfly. Activate one to send it after a target.",
+        "text": "Swipe the highlighted gem up to make a two-by-two square and earn a Mystic Butterfly. Activate it to free the moth.",
         "highlight": [
           {
             "row": 5,

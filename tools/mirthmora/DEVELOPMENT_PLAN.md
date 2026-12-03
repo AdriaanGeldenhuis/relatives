@@ -9,3 +9,11 @@
 7. Build and verify the static web and PWA releases. Sync Capacitor packages.
 
 For each phase, keep a playable build. Run type checking, relevant automated tests, and the production build before release. Future packs add five handcrafted levels and a restoration scene, keeping stable IDs and validated seed versions.
+
+## Ultra release sequence
+
+1. Introduce the improved tutorials, HUD, jewelry atlas, audio, and responsive playback. Verify first-match and Realm Shift comprehension with ten new players.
+2. Open Endless Trail after level 10. Check that returning players keep their active boards, rewards, and replay records.
+3. Open Frozen Kingdom after level 30, then Ocean of Secrets after level 60. Complete every new level without boosters or extra moves in a human playthrough.
+
+Measure gameplay on the Galaxy A54 and iPhone SE before release. Deploy each approved stage through Relatives `main` and verify the signed-in Family Arcade launch and scoped offline update at `/games/mirthmora/`.
