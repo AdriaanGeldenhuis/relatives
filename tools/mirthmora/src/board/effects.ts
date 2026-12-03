@@ -7,6 +7,7 @@ export const center = ({ row, col }: Position) => ({ x: (col + 0.5) * CELL, y: (
 type Vec = ReturnType<typeof center>;
 type SpecialEffect = Extract<BoardEvent, { type: 'effect' }>;
 type Spark = Vec & { vx: number; vy: number; age: number; lifetime: number; size: number; color: number };
+type Shard = Spark & { angle: number; spin: number };
 type Spell = {
   event: SpecialEffect;
   start: Vec;
@@ -24,8 +25,20 @@ const SPARK_COLORS: Record<GemColor, number> = {
   amethyst: 0xd7a0ff,
   amber: 0xffa667,
 };
-const MAX_SPARKS = 108;
+const SHARD_COLORS: Record<GemColor, number> = {
+  ruby: 0xff4f7e,
+  sapphire: 0x4fc8ff,
+  gold: 0xffd34f,
+  emerald: 0x45e8a2,
+  amethyst: 0xc27dff,
+  amber: 0xff8a3d,
+};
+const LIMITS = {
+  high: { sparks: 108, shards: 72 },
+  low: { sparks: 40, shards: 18 },
+};
 const MAX_SPELLS = 18;
+const SHARD_GRAVITY = 980;
 
 function stroke(graphics: Phaser.GameObjects.Graphics, from: Vec, to: Vec): void {
   graphics.lineBetween(from.x, from.y, to.x, to.y);
@@ -46,26 +59,40 @@ function lightningEnds(start: Vec, targets: Vec[]): Vec[] {
   return [...ends.values()];
 }
 
+/** Removes an item in O(1) without allocating; draw order of particles does not matter. */
+function release<T>(items: T[], index: number, pool?: T[]): void {
+  const item = items[index];
+  const last = items.pop()!;
+  if (index < items.length) items[index] = last;
+  pool?.push(item);
+}
+
 export class BoardEffects {
   private readonly sparks: Spark[] = [];
   private readonly pool: Spark[] = [];
+  private readonly shards: Shard[] = [];
+  private readonly shardPool: Shard[] = [];
   private readonly spells: Spell[] = [];
   private readonly graphics: Phaser.GameObjects.Graphics;
+  private readonly limits: typeof LIMITS.high;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, quality: 'low' | 'high' = 'high') {
     this.graphics = scene.add.graphics().setDepth(30);
+    this.limits = LIMITS[quality];
   }
 
   reset(): void {
     this.pool.push(...this.sparks);
     this.sparks.length = 0;
+    this.shardPool.push(...this.shards);
+    this.shards.length = 0;
     this.spells.length = 0;
     this.graphics.clear().setVisible(false);
   }
 
   burst(at: Position, color?: GemColor, quantity = 7): void {
     const { x, y } = center(at);
-    for (let index = 0; index < quantity && this.sparks.length < MAX_SPARKS; index++) {
+    for (let index = 0; index < quantity && this.sparks.length < this.limits.sparks; index++) {
       const spark = this.pool.pop() ?? { x, y, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0 };
       const angle = index / quantity * Math.PI * 2 + Math.random() * 0.4;
       const speed = 45 + Math.random() * 120;
@@ -81,6 +108,28 @@ export class BoardEffects {
     }
   }
 
+  /** Gem-coloured shards thrown out of a popping gem; they tumble and fall with gravity. */
+  shatter(at: Position, color: GemColor | undefined, quantity: number): void {
+    const { x, y } = center(at);
+    for (let index = 0; index < quantity && this.shards.length < this.limits.shards; index++) {
+      const shard = this.shardPool.pop()
+        ?? { x, y, vx: 0, vy: 0, age: 0, lifetime: 0, size: 0, color: 0, angle: 0, spin: 0 };
+      const angle = (index + Math.random() * 0.6) / quantity * Math.PI * 2;
+      const speed = 150 + Math.random() * 150;
+      shard.x = x + Math.cos(angle) * 9;
+      shard.y = y + Math.sin(angle) * 9;
+      shard.vx = Math.cos(angle) * speed;
+      shard.vy = Math.sin(angle) * speed - 150;
+      shard.lifetime = 300 + Math.random() * 160;
+      shard.age = 0;
+      shard.size = 4.5 + Math.random() * 3.5;
+      shard.angle = Math.random() * Math.PI * 2;
+      shard.spin = (Math.random() - 0.5) * 22;
+      shard.color = color ? SHARD_COLORS[color] : 0xffe9a4;
+      this.shards.push(shard);
+    }
+  }
+
   cast(event: SpecialEffect, duration: number): void {
     if (this.spells.length >= MAX_SPELLS) return;
     const start = center(event.at);
@@ -89,41 +138,66 @@ export class BoardEffects {
     this.spells.push({ event, start, destinations, bolts: lightningEnds(strike, destinations), age: 0, duration });
   }
 
-  update(delta: number, reducedFlashing: boolean): void {
-    if (!this.sparks.length && !this.spells.length) {
+  /** Advances and draws every particle and spell; returns whether any of them is still showing. */
+  update(delta: number, reducedFlashing: boolean): boolean {
+    if (!this.sparks.length && !this.shards.length && !this.spells.length) {
       if (this.graphics.visible) this.graphics.clear().setVisible(false);
-      return;
+      return false;
     }
-    this.graphics.clear().setVisible(true);
+    const graphics = this.graphics.clear().setVisible(true);
+    const seconds = delta * 0.001;
+    for (let index = this.shards.length - 1; index >= 0; index--) {
+      const shard = this.shards[index];
+      shard.age += delta;
+      if (shard.age >= shard.lifetime) {
+        release(this.shards, index, this.shardPool);
+        continue;
+      }
+      shard.x += shard.vx * seconds;
+      shard.y += shard.vy * seconds;
+      shard.vy += SHARD_GRAVITY * seconds;
+      shard.angle += shard.spin * seconds;
+      const life = shard.age / shard.lifetime;
+      const alpha = (1 - life * life) * (reducedFlashing ? 0.55 : 0.95);
+      const size = shard.size * (1 - life * 0.45);
+      const cos = Math.cos(shard.angle) * size;
+      const sin = Math.sin(shard.angle) * size;
+      graphics.fillStyle(shard.color, alpha);
+      graphics.fillTriangle(shard.x + cos, shard.y + sin, shard.x - sin * 0.55, shard.y + cos * 0.55, shard.x - cos * 0.8, shard.y - sin * 0.8);
+      if (!reducedFlashing) {
+        graphics.fillStyle(0xffffff, alpha * 0.55);
+        graphics.fillTriangle(shard.x + cos * 0.7, shard.y + sin * 0.7, shard.x - sin * 0.3, shard.y + cos * 0.3, shard.x, shard.y);
+      }
+    }
     for (let index = this.sparks.length - 1; index >= 0; index--) {
       const spark = this.sparks[index];
       spark.age += delta;
       if (spark.age >= spark.lifetime) {
-        this.pool.push(spark);
-        this.sparks.splice(index, 1);
+        release(this.sparks, index, this.pool);
         continue;
       }
-      spark.x += spark.vx * delta * 0.001;
-      spark.y += spark.vy * delta * 0.001;
-      spark.vy += 130 * delta * 0.001;
+      spark.x += spark.vx * seconds;
+      spark.y += spark.vy * seconds;
+      spark.vy += 130 * seconds;
       const alpha = (1 - spark.age / spark.lifetime) * (reducedFlashing ? 0.46 : 0.86);
-      this.graphics.fillStyle(spark.color, alpha);
-      this.graphics.fillCircle(spark.x, spark.y, spark.size * 0.7);
+      graphics.fillStyle(spark.color, alpha);
+      graphics.fillCircle(spark.x, spark.y, spark.size * 0.7);
       if (!reducedFlashing && spark.size > 3) {
-        this.graphics.lineStyle(0.95, spark.color, alpha * 0.85);
-        this.graphics.lineBetween(spark.x - spark.size, spark.y, spark.x + spark.size, spark.y);
-        this.graphics.lineBetween(spark.x, spark.y - spark.size, spark.x, spark.y + spark.size);
+        graphics.lineStyle(0.95, spark.color, alpha * 0.85);
+        graphics.lineBetween(spark.x - spark.size, spark.y, spark.x + spark.size, spark.y);
+        graphics.lineBetween(spark.x, spark.y - spark.size, spark.x, spark.y + spark.size);
       }
     }
     for (let index = this.spells.length - 1; index >= 0; index--) {
       const spell = this.spells[index];
       spell.age += delta;
       if (spell.age >= spell.duration) {
-        this.spells.splice(index, 1);
+        release(this.spells, index);
         continue;
       }
       this.paintSpell(spell, reducedFlashing);
     }
+    return true;
   }
 
   private paintSpell(spell: Spell, reducedFlashing: boolean): void {
