@@ -39,6 +39,8 @@ const firstLevel = campaignLevels[0]!;
 const pages = new Set<Screen>(['home', 'map', 'levels', 'daily', 'expeditions', 'trail', 'inventory', 'restoration', 'achievements', 'settings', 'profile']);
 const directions = ['down', 'up', 'left', 'right'] as const;
 const gestureOptions = { passive: true } as const;
+/** Matches the level-intro animation length in ui/style.css. */
+const LEVEL_INTRO_MS = 1650;
 
 class GameApp {
   private screen: Screen = 'home';
@@ -57,6 +59,9 @@ class GameApp {
   private mapWorld: WorldId;
   private tutorialSkipped = false;
   private noteTimer?: ReturnType<typeof setTimeout>;
+  private introTimer?: ReturnType<typeof setTimeout>;
+  /** Set when a level starts or a saved run resumes, so other returns to the board skip the intro banner. */
+  private introPending = false;
   private busy = false;
   private updateReady = false;
   private readonly audio = new GameAudio();
@@ -139,6 +144,7 @@ class GameApp {
   private render(screen: Screen): void {
     this.viewRevision++;
     clearTimeout(this.noteTimer);
+    clearTimeout(this.introTimer);
     this.board?.destroy();
     this.board = undefined;
     this.forest?.dispose();
@@ -217,12 +223,18 @@ class GameApp {
     const { challenge, engine } = active;
     const snapshot = engine.getSnapshot();
     const tutorial = this.tutorialMessage(snapshot);
+    const intro = this.introPending && snapshot.phase === 'WAITING_FOR_INPUT';
+    this.introPending = false;
     main.innerHTML = gameLayout(this.profile, snapshot, challenge.level, levelLabel(challenge), false, undefined, tutorial, {
       worldName: challenge.mode === 'trail' ? 'Endless Trail' : challenge.mode === 'daily' ? 'Daily Challenge'
         : challenge.mode === 'expedition' ? 'Expedition' : getWorld(challenge.level.worldId)?.name,
       requireRight: this.needsFirstShift(snapshot), tutorialCanSkip: Boolean(tutorial) && !this.needsFirstShift(snapshot),
-      allowBoosters: challenge.mode !== 'trail',
+      allowBoosters: challenge.mode !== 'trail', intro,
     });
+    if (intro) {
+      const banner = main.querySelector('.level-intro');
+      this.introTimer = setTimeout(() => banner?.remove(), LEVEL_INTRO_MS);
+    }
     this.mountGameBoard(challenge, snapshot);
     if (snapshot.phase === 'PAUSED') this.showPause();
     else if (snapshot.phase === 'DEFEAT') this.showDefeat();
@@ -309,7 +321,8 @@ class GameApp {
     const hint = bestHint(engine, challenge.level);
     if (!hint) return;
     this.board?.previewHint(hint.from, hint.to, hint.matches);
-    this.boardNote(hint.message, true);
+    // While Lumi talks the hint takes her bubble's place, so it times out and hands the bubble back.
+    this.boardNote(hint.message, !APP.querySelector('[data-lumi-guide] .lumi-tip'));
   }
 
   private mountHero(host: HTMLElement, worldId: WorldId): void {
@@ -421,6 +434,7 @@ class GameApp {
       this.tutorialSkipped = false;
       if (challenge.mode === 'campaign') this.mapWorld = challenge.level.worldId;
       this.active = { challenge, engine, run };
+      this.introPending = true;
       this.render('game');
       if (snapshot.phase === 'VICTORY') await this.presentVictory();
     } finally {
@@ -561,11 +575,16 @@ class GameApp {
         if (previous !== format(snapshot.score)) score.querySelector('[data-testid="score"]')?.classList.add('count-pop');
       }
     }
-    if (tools && settled) tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster, { allowBoosters: challenge.mode !== 'trail' });
+    if (tools && settled) {
+      // Hint and How to Play live in this strip too, so keyboard focus returns to the same control after the refresh.
+      const focus = document.activeElement instanceof HTMLElement && tools.contains(document.activeElement) ? document.activeElement.dataset : undefined;
+      tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster, { allowBoosters: challenge.mode !== 'trail' });
+      if (focus?.action) tools.querySelector<HTMLElement>(`[data-action="${focus.action}"]${focus.value ? `[data-value="${focus.value}"]` : ''}`)?.focus({ preventScroll: true });
+    }
     if (goals) {
       const previous = [...goals.querySelectorAll('.progress-counter')].map(counter => counter.textContent);
       const next = document.createElement('template');
-      next.innerHTML = objectives(snapshot.objectives, 'objectives');
+      next.innerHTML = objectives(snapshot.objectives, 'objectives', true);
       const current = goals.querySelectorAll('.objective-card');
       next.content.querySelectorAll('.objective-card').forEach((item, index) => {
         const counter = item.querySelector('.progress-counter');
@@ -718,6 +737,7 @@ class GameApp {
     try {
       await this.commit({ type: 'saveRun', run: next });
       this.active = { challenge: { ...challenge, index, level }, run: next, engine: after };
+      this.introPending = true;
       this.render('game');
     } finally { this.busy = false; }
   }
