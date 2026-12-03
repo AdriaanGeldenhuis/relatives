@@ -138,10 +138,11 @@ export class BoardEffects {
     this.spells.push({ event, start, destinations, bolts: lightningEnds(strike, destinations), age: 0, duration });
   }
 
-  update(delta: number, reducedFlashing: boolean): void {
+  /** Advances and draws every particle and spell; returns whether any of them is still showing. */
+  update(delta: number, reducedFlashing: boolean): boolean {
     if (!this.sparks.length && !this.shards.length && !this.spells.length) {
       if (this.graphics.visible) this.graphics.clear().setVisible(false);
-      return;
+      return false;
     }
     const graphics = this.graphics.clear().setVisible(true);
     const seconds = delta * 0.001;
@@ -196,6 +197,7 @@ export class BoardEffects {
       }
       this.paintSpell(spell, reducedFlashing);
     }
+    return true;
   }
 
   private paintSpell(spell: Spell, reducedFlashing: boolean): void {

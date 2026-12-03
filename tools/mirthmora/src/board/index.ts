@@ -72,6 +72,11 @@ const TRAIL_COLORS: Record<GemColor, string> = {
 const MAX_GOAL_TRAILS = 6;
 /** Device-pixel ratio caps for the board canvas, by quality setting. */
 const PIXEL_RATIO_CAP = { high: 2.5, low: 1.5 };
+/**
+ * Low quality runs at 30 fps. Phaser's limiter drops its accumulated time on every step, so a limit
+ * of exactly 30 often needs three 60 Hz frames (about 20 fps); 32 steps on every second frame.
+ */
+const LOW_FPS_LIMIT = 32;
 /** How far a held gem follows the finger before release: towards a neighbour, or against the board edge. */
 const DRAG_LIMIT = 0.3;
 const EDGE_DRAG_LIMIT = 0.1;
@@ -192,6 +197,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     reducedMotion: options.reducedMotion,
     reducedFlashing: options.reducedFlashing,
     renderScale,
+    onWake: fps?.resumed,
     onReady() {
       if (destroyed) return;
       ready = true;
@@ -450,7 +456,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     disableContextMenu: true,
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     audio: { noAudio: true },
-    fps: { target: 60, limit: options.quality === 'low' ? 30 : 0, forceSetTimeOut: false },
+    fps: { target: 60, limit: options.quality === 'low' ? LOW_FPS_LIMIT : 0, forceSetTimeOut: false },
     render: { antialias: true, roundPixels: false, powerPreference: 'default', mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
     scene,
   });
@@ -572,7 +578,15 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       if (resizeTimer !== undefined) clearTimeout(resizeTimer);
       fps?.destroy();
       scene.cancel();
+      // Free the GPU context once Phaser has torn down: Phaser keeps a document listener that holds
+      // the game, so an un-lost context would linger until the browser evicts it.
+      game.events.once(Phaser.Core.Events.DESTROY, () => {
+        const gl = game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer ? game.renderer.gl : null;
+        if (gl) queueMicrotask(() => gl.getExtension('WEBGL_lose_context')?.loseContext());
+      });
       game.destroy(true);
+      // Phaser destroys on its next step; an idle board's loop sleeps, so run that step now.
+      if (game.isRunning && !game.loop.running) game.loop.wake();
       grid?.remove();
       canvasRoot.remove();
       host.style.aspectRatio = initialAspect;

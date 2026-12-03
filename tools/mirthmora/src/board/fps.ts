@@ -2,10 +2,13 @@
  * Opt-in frame-rate overlay for checking smoothness on a real phone: add `fps=1` to the page query.
  * Shows the rendered board frames per second, the 95th-percentile frame time over the last two
  * seconds, and the last move time (swipe or second tap until the board accepts input again).
+ * An idle board stops rendering, so it reads 0 fps until something moves.
  */
 export interface FpsOverlay {
   /** Call after every rendered board frame. */
   frame(): void;
+  /** Call when the board's loop wakes from sleep: the time it slept is not a frame time. */
+  resumed(): void;
   moveStarted(): void;
   boardUnlocked(): void;
   destroy(): void;
@@ -36,7 +39,6 @@ export function mountFpsOverlay(): FpsOverlay {
   let head = 0;
   let count = 0;
   let previous = 0;
-  let painted = 0;
   let moveStart = 0;
   let moveText = '–';
 
@@ -57,6 +59,8 @@ export function mountFpsOverlay(): FpsOverlay {
     }
     box.textContent = `${recent} fps · p95 ${p95.toFixed(1)} ms · move ${moveText}`;
   };
+  // Repaint on a timer rather than per frame, so the readout stays current while the board sleeps.
+  const refresh = window.setInterval(() => paint(performance.now()), REFRESH_MS);
 
   return {
     frame() {
@@ -68,10 +72,9 @@ export function mountFpsOverlay(): FpsOverlay {
         count = Math.min(count + 1, CAPACITY);
       }
       previous = now;
-      if (now - painted >= REFRESH_MS) {
-        painted = now;
-        paint(now);
-      }
+    },
+    resumed() {
+      previous = 0;
     },
     moveStarted() {
       moveStart = performance.now();
@@ -82,6 +85,7 @@ export function mountFpsOverlay(): FpsOverlay {
       moveStart = 0;
     },
     destroy() {
+      window.clearInterval(refresh);
       box.remove();
     },
   };

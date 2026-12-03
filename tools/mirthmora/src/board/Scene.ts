@@ -53,13 +53,18 @@ interface SceneOptions extends BoardPreferences {
   /** Device pixels per board unit; the camera zooms by this so game coordinates stay in CELL units. */
   renderScale?: number;
   onReady: () => void;
+  /** Called when the game loop wakes after sleeping through an idle board. */
+  onWake?: () => void;
 }
 
 /** The most a chained playback stage is pulled back to make up for a late frame. */
 const MAX_LATENESS = 50;
+/** Frames with nothing moving before the game loop sleeps; any change wakes it again (see `wake`). */
+const IDLE_FRAMES = 3;
 const MOTION = {
-  swap: 130,
-  swapArrive: 0.5,
+  swap: 140,
+  /** The swapped gems reach their cells at this point of the swap; only the overshoot settle remains. */
+  swapArrive: 0.6,
   wobble: 150,
   clear: 150,
   handoff: 0.6,
@@ -67,16 +72,21 @@ const MOTION = {
   land: 105,
   spring: 120,
   pulse: 300,
-  laneStagger: 12,
+  laneStagger: 15,
   rankStagger: 6,
   rankStaggerLimit: 24,
   shortest: 90,
 };
 const BOARD_ART = 'mm-gem-atlas';
 const BACKDROP_ART = 'mm-grid-backdrop';
+const OVERLAY_ART = 'mm-board-overlay';
+const FLASH_ART = 'mm-gem-flash';
 const SIZE = CELL * 0.95;
 const HALF = SIZE / 2;
 const IMAGE_Y = -2;
+/** How far (in cells) a swapped gem overshoots its new cell, and a refused one its home cell. */
+const SWAP_OVERSHOOT = 3 / CELL;
+const REFUSE_OVERSHOOT = 3.5 / CELL;
 const VECTORS: Record<Direction, Position> = {
   down: { row: 1, col: 0 },
   up: { row: -1, col: 0 },
@@ -95,9 +105,9 @@ function boardPalette(worldId?: string) {
   return BOARD_PALETTES.forest;
 }
 
-/** Gravity-like timing: longer drops take longer, but sub-linearly, and never drag on. */
 const still = (): void => undefined;
 
+/** Gravity-like timing: longer drops take longer, but sub-linearly, and never drag on. */
 function fallDuration(distance: number): number {
   return Math.min(320, 40 + 90 * Math.sqrt(Math.max(1, distance)));
 }
@@ -105,6 +115,34 @@ function fallDuration(distance: number): number {
 /** A damped squash: compresses, rebounds slightly, rests at 0. Crosses 0 exactly at t = 0.5. */
 function squashAt(t: number): number {
   return Math.sin(Math.PI * 2 * t) * (1 - t) * (1 - t) / 0.61;
+}
+
+/** Half a cosine wave from 0 to 1: starts and ends at rest, at most about 1.6x linear speed. */
+function sineInOut(t: number): number {
+  return (1 - Math.cos(Math.PI * t)) / 2;
+}
+
+/**
+ * Swap travel: leaves at once but at most about twice linear speed (so the eye can follow it instead
+ * of seeing a one-frame snap), slows into the neighbouring cell `overshoot` cells past it by 70 %,
+ * then settles back.
+ */
+function swapEase(t: number, overshoot: number): number {
+  const travel = 0.7;
+  if (t >= travel) return 1 + overshoot * sineInOut(1 - (t - travel) / (1 - travel));
+  const x = t / travel;
+  return (1 + overshoot) * x * (1.2 + x * (0.6 - 0.8 * x));
+}
+
+/**
+ * A refused swap's way home: slides back in the first half, then a short damped side-to-side
+ * shake (past home by `overshoot` cells, back by two thirds of that, and so on) reads as "no".
+ */
+function refuseEase(t: number, overshoot: number): number {
+  const travel = 0.5;
+  if (t < travel) return (1 + overshoot) * sineInOut(t / travel);
+  const shake = (t - travel) / (1 - travel);
+  return 1 + overshoot * Math.cos(3 * Math.PI * shake) * (1 - shake);
 }
 
 export class BoardScene extends Phaser.Scene {
@@ -148,7 +186,17 @@ export class BoardScene extends Phaser.Scene {
   private backdrop?: Phaser.GameObjects.Image;
   private backdropVersion = 0;
   private wave = 0;
+  /** Off-screen painter for hints, selection and Realm Shift marks; baked into `overlayImage`. */
   private overlay!: Phaser.GameObjects.Graphics;
+  private overlayImage?: Phaser.GameObjects.Image;
+  private overlayBaked: readonly unknown[] = [];
+  private overlayScale = 0;
+  /** The canvas renderer cannot tint, so it flashes white gem silhouettes instead. */
+  private flashArt = false;
+  private idleFrames = 0;
+  private asleep = false;
+  private waking = false;
+  private wakeRequested = 0;
   private effects!: BoardEffects;
   private scoreText!: Phaser.GameObjects.Text;
   private hintGhost!: Phaser.GameObjects.Image;
@@ -172,9 +220,10 @@ export class BoardScene extends Phaser.Scene {
 
   create(): void {
     installBoardTextures(this.textures, this.options.quality === 'low' ? 1 : 2);
+    if (this.renderer.type === Phaser.CANVAS) this.installFlashArt();
     this.cameras.main.setOrigin(0, 0).setZoom(this.renderScale);
     this.drawBackdrop();
-    this.overlay = this.add.graphics().setDepth(25);
+    this.overlay = this.make.graphics(undefined, false);
     this.effects = new BoardEffects(this, this.options.quality);
     this.hintGhost = this.add.image(0, 0, BOARD_ART, 'ruby').setDepth(26).setVisible(false);
     this.scoreText = this.add.text(0, 0, '', {
@@ -190,15 +239,63 @@ export class BoardScene extends Phaser.Scene {
     this.renderStable(this.snapshot);
     this.paintOverlay();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cancel());
+    // A sleeping loop draws nothing, so redraw whatever a restored context or a shown page lost.
+    this.game.events.on(Phaser.Core.Events.VISIBLE, this.wake, this);
+    this.renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, this.wake, this);
     this.options.onReady();
   }
 
   update(time: number, delta: number): void {
+    this.asleep = false;
     this.advanceMotions(time);
-    this.effects?.update(Math.min(delta, 50), this.reducedFlashing);
-    if (this.reducedMotion || this.reducedFlashing || this.options.quality === 'low' || !this.specials.size) return;
-    this.wave = Math.sin(time / 290) * 0.5 + 0.5;
-    this.specials.forEach(this.animateSpecial);
+    const sparking = this.effects.update(Math.min(delta, 50), this.reducedFlashing);
+    const ambient = !this.reducedMotion && !this.reducedFlashing && this.options.quality !== 'low' && this.specials.size > 0;
+    if (ambient) {
+      this.wave = Math.sin(time / 290) * 0.5 + 0.5;
+      this.specials.forEach(this.animateSpecial);
+    }
+    if (ambient || sparking || this.motions.length || this.pendingAnimations.size || this.tweens.tweens.length
+      || this.cameras.main.shakeEffect.isRunning) {
+      this.idleFrames = 0;
+    } else if (++this.idleFrames >= IDLE_FRAMES) {
+      // Nothing moves: stop the loop instead of redrawing the same board every frame. This frame
+      // still renders; `wake` restarts the loop as soon as anything changes.
+      this.asleep = true;
+      this.game.loop.sleep();
+    }
+  }
+
+  /**
+   * Restarts a sleeping game loop on the next animation frame. Every change to the board calls this
+   * (public methods and every new animation); while the loop runs it only resets the idle count.
+   */
+  wake(): void {
+    this.idleFrames = 0;
+    if (!this.asleep || this.waking) return;
+    this.waking = true;
+    this.wakeRequested = Date.now();
+    requestAnimationFrame(this.resume);
+  }
+
+  private readonly resume = (): void => {
+    this.waking = false;
+    if (!this.asleep || !this.ready) return;
+    this.asleep = false;
+    // The tween clock stood still while the loop slept; let it run on from the wake request, so
+    // a tween created meanwhile starts there instead of jumping ahead by the whole sleep.
+    const tweens = this.tweens;
+    const slept = this.wakeRequested - tweens.prevTime;
+    if (slept > 0) {
+      tweens.startTime += slept;
+      tweens.prevTime += slept;
+    }
+    this.options.onWake?.();
+    this.game.loop.wake();
+  };
+
+  /** Scene time for new motions: the frame clock, or real time while the loop sleeps and the clock stands still. */
+  private now(): number {
+    return this.asleep ? performance.now() : this.time.now;
   }
 
   private readonly animateSpecial = (special: Special, { icon }: Visual): void => {
@@ -214,8 +311,10 @@ export class BoardScene extends Phaser.Scene {
     if (!(scale > 0) || Math.abs(scale - this.renderScale) < 0.001) return;
     this.renderScale = scale;
     if (!this.ready) return;
+    this.wake();
     this.cameras.main.setZoom(scale);
     this.drawBackdrop();
+    this.bakeOverlay();
     this.scoreText.setResolution(scale);
   }
 
@@ -241,6 +340,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   render(snapshot: BoardSnapshot): void {
+    this.wake();
     this.stopPlayback();
     this.setHint([]);
     this.renderStable(snapshot);
@@ -264,6 +364,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   setSelection(selection: Position | null): void {
+    this.wake();
     this.selection = selection;
     this.paintOverlay();
     this.refreshPulse();
@@ -271,6 +372,7 @@ export class BoardScene extends Phaser.Scene {
 
   setHint(hint: readonly Position[]): void {
     if (!hint.length && !this.hint.length && !this.hintMatches.length) return;
+    this.wake();
     this.hint = hint;
     this.hintMatches = [];
     if (this.hintGhost) {
@@ -285,6 +387,7 @@ export class BoardScene extends Phaser.Scene {
     this.hintMatches = matches;
     this.paintOverlay();
     if (!this.ready || this.reducedMotion || this.reducedFlashing) return;
+    this.wake();
     const tile = this.snapshot.board[from.row]?.[from.col];
     if (tile?.kind !== 'gem') return;
     const target = center(to);
@@ -297,17 +400,20 @@ export class BoardScene extends Phaser.Scene {
   }
 
   setDeliveryPreview(from: Position | null, exits: readonly Position[] = []): void {
+    this.wake();
     this.deliveryFrom = from;
     this.deliveryExits = exits;
     this.paintOverlay();
   }
 
   setDirection(direction: Direction | null): void {
+    this.wake();
     this.direction = direction;
     this.paintOverlay();
   }
 
   setPreferences(preferences: BoardPreferences): void {
+    this.wake();
     this.reducedMotion = preferences.reducedMotion ?? this.reducedMotion;
     this.reducedFlashing = preferences.reducedFlashing ?? this.reducedFlashing;
     if (this.reducedMotion || this.reducedFlashing) {
@@ -328,13 +434,16 @@ export class BoardScene extends Phaser.Scene {
   /** Drag preview: the held gem follows the finger by (dx, dy) cells; the caller clamps and axis-locks. */
   setDrag(at: Position, dx: number, dy: number): void {
     if (!this.ready || this.reducedMotion || this.anticipated) return;
+    this.wake();
     if (this.drag && !samePosition(this.drag.at, at)) this.releaseDrag(false);
     if (!this.drag) {
       if (!this.swappable(at)) return;
       const id = this.slots.get(positionKey(at));
       const visual = id === undefined ? undefined : this.visuals.get(id);
       if (!visual) return;
-      this.finishDecorations();
+      // Only this gem stops what it was doing; other gems keep landing or springing back.
+      this.finishLanding(visual);
+      if (this.spring?.visual === visual) this.finishSpring(false);
       this.drag = { visual, at, ...center(at) };
       visual.container.setDepth(12);
     }
@@ -349,6 +458,7 @@ export class BoardScene extends Phaser.Scene {
     this.drag = undefined;
     const { container } = drag.visual;
     if (!this.ready) return;
+    this.wake();
     if (!animate || this.reducedMotion || (container.x === drag.x && container.y === drag.y)) {
       container.setPosition(drag.x, drag.y).setDepth(10);
       return;
@@ -367,6 +477,7 @@ export class BoardScene extends Phaser.Scene {
 
   async beginSwap(from: Position, to: Position): Promise<void> {
     if (this.anticipated) return;
+    this.wake();
     this.setHint([]);
     this.anticipated = this.startSwap(from, to);
     if (!this.anticipated) this.releaseDrag();
@@ -381,7 +492,9 @@ export class BoardScene extends Phaser.Scene {
     const revision = ++this.playbackRevision;
     this.cascade = 1;
     this.ripple = null;
-    this.finishDecorations();
+    this.wake();
+    // Landings and a drag spring-back from before this move keep running; each stage finishes them
+    // only for the gems it moves (see startSwap, playClear, drop and the shuffle).
     if (this.anticipated && !events.some((event) => event.type === 'swap')) {
       const animation = this.anticipated;
       this.anticipated = undefined;
@@ -487,6 +600,28 @@ export class BoardScene extends Phaser.Scene {
       && !this.snapshot.obstacles.some((blocker) => samePosition(at, blocker) && OBSTACLE_RULES[blocker.kind].locksSwap);
   }
 
+  /**
+   * White gem silhouettes for the pop flash on the canvas renderer, which ignores `setTintFill`.
+   * Low quality draws at most 1.5 device pixels per unit, so 128 px is plenty.
+   */
+  private installFlashArt(): void {
+    const size = 128;
+    for (const color of this.textures.get(BOARD_ART).getFrameNames()) {
+      const frame = this.textures.getFrame(BOARD_ART, color);
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(frame.source.image as CanvasImageSource, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, 0, 0, size, size);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      this.textures.addCanvas(`${FLASH_ART}-${color}`, canvas);
+    }
+    this.flashArt = true;
+  }
+
   /** Paints the board stones at the current render scale, so they map 1:1 to device pixels. */
   private drawBackdrop(): void {
     const scale = this.renderScale;
@@ -552,7 +687,10 @@ export class BoardScene extends Phaser.Scene {
     this.visuals.set(tile.id, visual);
     this.slots.set(positionKey(at), tile.id);
     const { x, y } = center(at);
-    visual.container.setVisible(true).setAlpha(1).setScale(1).setAngle(0).setPosition(x, y).setDepth(10);
+    visual.container.setVisible(true).setAlpha(1).setScale(1).setAngle(0).setDepth(10);
+    // A gem springing back to this very cell keeps its spring; its tween ends exactly here.
+    const spring = this.spring;
+    if (spring?.visual !== visual || spring.x !== x || spring.y !== y) visual.container.setPosition(x, y);
     visual.image.setCrop().setAlpha(1).setPosition(0, IMAGE_Y);
     visual.flash.setVisible(false).setAlpha(0);
     visual.icon.setAngle(0);
@@ -562,7 +700,9 @@ export class BoardScene extends Phaser.Scene {
       visual.icon.setVisible(false);
     } else {
       visual.image.setTexture(BOARD_ART, tile.color).setDisplaySize(SIZE, SIZE).setVisible(tile.special !== 'rainbow');
-      visual.flash.setTexture(BOARD_ART, tile.color).setDisplaySize(SIZE, SIZE);
+      if (this.flashArt) visual.flash.setTexture(`${FLASH_ART}-${tile.color}`);
+      else visual.flash.setTexture(BOARD_ART, tile.color);
+      visual.flash.setDisplaySize(SIZE, SIZE);
       if (tile.special) {
         const rainbow = tile.special === 'rainbow';
         this.specials.set(visual, tile.special);
@@ -699,6 +839,35 @@ export class BoardScene extends Phaser.Scene {
         this.arrow(markX, markY, angle, 6.5, 0xcdb8ff, 0.95);
       }
     }
+    this.bakeOverlay();
+  }
+
+  /**
+   * Draws the overlay once into a texture at the render scale. A live Graphics object would be
+   * re-tessellated by Phaser on every rendered frame, even though it only changes on input.
+   */
+  private bakeOverlay(): void {
+    const graphics = this.overlay;
+    const commands = graphics.commandBuffer;
+    const scale = this.renderScale;
+    if (scale === this.overlayScale && commands.length === this.overlayBaked.length
+      && commands.every((command, index) => command === this.overlayBaked[index])) return;
+    this.overlayBaked = commands.slice();
+    this.overlayScale = scale;
+    if (!commands.length) {
+      this.overlayImage?.setVisible(false);
+      return;
+    }
+    const width = Math.max(1, Math.ceil(this.snapshot.board[0].length * CELL * scale));
+    const height = Math.max(1, Math.ceil(this.snapshot.board.length * CELL * scale));
+    let texture = this.textures.exists(OVERLAY_ART) ? this.textures.get(OVERLAY_ART) as Phaser.Textures.CanvasTexture : null;
+    if (texture) texture.setSize(width, height).context.clearRect(0, 0, width, height);
+    else texture = this.textures.createCanvas(OVERLAY_ART, width, height);
+    if (!texture) return;
+    graphics.setScale(scale).generateTexture(OVERLAY_ART, width, height);
+    this.overlayImage ??= this.add.image(0, 0, OVERLAY_ART).setOrigin(0).setDepth(25);
+    // Re-read the frame size, which changes with the render scale.
+    this.overlayImage.setTexture(OVERLAY_ART).setScale(1 / scale).setVisible(true);
   }
 
   private paintDeliveryRoute(): void {
@@ -761,6 +930,7 @@ export class BoardScene extends Phaser.Scene {
 
   private settle(create: (done: () => void) => () => void): Promise<boolean> {
     if (!this.ready) return Promise.resolve(false);
+    this.wake();
     return new Promise((resolve) => {
       let stop: () => void;
       const cancel = (): void => {
@@ -791,7 +961,7 @@ export class BoardScene extends Phaser.Scene {
   private progress(duration: number, step: (t: number) => void, delay = 0): Promise<boolean> {
     return this.settle((done) => {
       const pulled = this.latenessFrame === this.time.now ? this.lateness : 0;
-      const motion: Motion = { start: this.time.now - pulled + delay, duration: Math.max(1, duration), step, finish: done };
+      const motion: Motion = { start: this.now() - pulled + delay, duration: Math.max(1, duration), step, finish: done };
       this.motions.push(motion);
       return () => {
         const index = this.motions.indexOf(motion);
@@ -842,12 +1012,13 @@ export class BoardScene extends Phaser.Scene {
     visual.container.setScale(1).setPosition(landing.x, landing.y);
   }
 
-  private finishSpring(): void {
+  /** Stops a drag spring-back; `settle` puts the gem in its cell, otherwise it stays where it is. */
+  private finishSpring(settle = true): void {
     const spring = this.spring;
     if (!spring) return;
     this.spring = undefined;
     spring.tween.remove();
-    spring.visual.container.setPosition(spring.x, spring.y).setDepth(10);
+    if (settle) spring.visual.container.setPosition(spring.x, spring.y).setDepth(10);
   }
 
   /** Completes every decorative motion so gems sit exactly in their cells. */
@@ -935,6 +1106,12 @@ export class BoardScene extends Phaser.Scene {
   private async showCreation(event: Extract<BoardEvent, { type: 'create' }>): Promise<void> {
     const existing = this.slots.get(positionKey(event.at));
     if (existing !== undefined && existing !== event.tile.id) this.removeTile(existing);
+    // A gem turned into a special keeps its id; let its pop start from rest.
+    const prior = this.visuals.get(event.tile.id);
+    if (prior) {
+      this.finishLanding(prior);
+      if (this.spring?.visual === prior) this.finishSpring();
+    }
     const visual = this.addTile(event.tile, event.at);
     this.effects.burst(event.at, event.tile.color, this.reducedMotion ? 2 : 9);
     if (!this.reducedMotion) {
@@ -955,25 +1132,42 @@ export class BoardScene extends Phaser.Scene {
     if (!firstVisual || !secondVisual) return;
     const { container: first } = firstVisual;
     const { container: second } = secondVisual;
-    this.finishDecorations();
-    // A drag preview hands its gem over: the swap continues from wherever the finger left it.
+    this.finishLanding(firstVisual);
+    this.finishLanding(secondVisual);
+    // A drag preview hands its gem over: the swap continues from wherever the finger left it, and
+    // so does a gem still springing back from an earlier, too-short drag.
+    if (this.spring?.visual === firstVisual || this.spring?.visual === secondVisual) this.finishSpring(false);
     if (this.drag && this.drag.visual !== firstVisual && this.drag.visual !== secondVisual) this.releaseDrag(false);
     this.drag = undefined;
     if (this.pulse?.visual === firstVisual || this.pulse?.visual === secondVisual) this.stopPulse();
     first.setDepth(12);
     const duration = this.duration(MOTION.swap);
+    const ahead = this.overshootRoom(to, from, SWAP_OVERSHOOT);
+    const behind = this.overshootRoom(from, to, SWAP_OVERSHOOT);
     const finished = Promise.all([
-      this.moveSwapTile(first, to, duration), this.moveSwapTile(second, from, duration),
+      this.moveSwapTile(first, to, duration, (t) => swapEase(t, ahead)),
+      this.moveSwapTile(second, from, duration, (t) => swapEase(t, behind)),
     ]).then((results) => results.every(Boolean));
     // Swaps start on input, between frames: count from now rather than from the last frame.
-    const now = Math.max(this.time.now, performance.now());
+    const now = Math.max(this.now(), performance.now());
     return { from, to, a, b, first, second, finished, arrive: now + duration * MOTION.swapArrive };
   }
 
-  private moveSwapTile(container: Phaser.GameObjects.Container, to: Position, duration: number, back = false): Promise<boolean> {
-    return this.tween({
-      targets: container, ...center(to), duration, ease: 'Back.Out', easeParams: [back ? 2.4 : 1.2],
-    });
+  private moveSwapTile(container: Phaser.GameObjects.Container, to: Position, duration: number, ease: (t: number) => number): Promise<boolean> {
+    return this.tween({ targets: container, ...center(to), duration, ease });
+  }
+
+  /**
+   * How far (in cells) a gem moving from `origin` into `target` may overshoot: `wanted`, or at the
+   * board edge only its own cell's margin, so the canvas edge never cuts it off.
+   */
+  private overshootRoom(target: Position, origin: Position, wanted: number): number {
+    const rowStep = target.row - origin.row;
+    const row = target.row + rowStep;
+    const col = 2 * target.col - origin.col;
+    if (row >= 0 && row < this.snapshot.board.length && col >= 0 && col < this.snapshot.board[0].length) return wanted;
+    // The gem art sits IMAGE_Y above the cell centre, so it has less margin at the top than at the bottom.
+    return Math.min(wanted, Math.max(0, CELL / 2 - HALF - IMAGE_Y * rowStep) / CELL);
   }
 
   private async finishSwap(animation: SwapAnimation, valid: boolean): Promise<void> {
@@ -985,15 +1179,18 @@ export class BoardScene extends Phaser.Scene {
       this.tails.push(finished.then((completed) => {
         if (completed && this.ready) first.setDepth(10);
       }));
-      const remaining = animation.arrive - this.time.now;
+      const remaining = animation.arrive - this.now();
       if (remaining > 4) await this.wait(remaining);
       return;
     }
     if (!await finished || !this.ready) return;
-    // Not a match: wobble back so the refusal reads clearly.
+    // Not a match: slide back and shake a little so the refusal reads clearly.
     const duration = this.duration(MOTION.wobble);
+    const home = this.overshootRoom(from, to, REFUSE_OVERSHOOT);
+    const away = this.overshootRoom(to, from, REFUSE_OVERSHOOT);
     const reversed = await Promise.all([
-      this.moveSwapTile(first, from, duration, true), this.moveSwapTile(second, to, duration, true),
+      this.moveSwapTile(first, from, duration, (t) => refuseEase(t, home)),
+      this.moveSwapTile(second, to, duration, (t) => refuseEase(t, away)),
     ]);
     if (!reversed.every(Boolean)) return;
     if (this.ready) first.setDepth(10);
@@ -1184,6 +1381,7 @@ export class BoardScene extends Phaser.Scene {
     const { visual, x, y, entry } = drop;
     const { container } = visual;
     this.finishLanding(visual);
+    if (this.spring?.visual === visual) this.finishSpring();
     const sx = entry?.x ?? container.x;
     const sy = entry?.y ?? container.y;
     const clip = entry?.clip;
