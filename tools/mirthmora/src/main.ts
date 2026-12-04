@@ -374,7 +374,8 @@ class GameApp {
 
   private tutorialMessage(snapshot: BoardSnapshot): string | undefined {
     const level = this.active?.challenge.level;
-    if (!level) return;
+    // A won level has nothing left to teach: Lumi's tip leaves as the finale starts.
+    if (!level || snapshot.phase === 'VICTORY') return;
     if (this.needsFirstShift(snapshot)) return 'Tap Right to aim the creature toward its lantern.';
     if (this.tutorialSkipped) return;
     if (snapshot.turn === 0 && level.id === 'forest-03') return 'Match the highlighted gems. The creature will slide right toward its lantern.';
@@ -907,6 +908,7 @@ class GameApp {
    */
   private startFinale(display: BoardSnapshot, event: FinaleEvent): void {
     this.clearCombo();
+    this.updateTutorial({ ...display, phase: 'VICTORY' });
     const frame = APP.querySelector('.board-frame');
     if (frame && !frame.querySelector('.finale-skip')) frame.insertAdjacentHTML('beforeend', finaleSkip());
     // The countdown is one quick show, not twelve announcements, and a celebration, not a low-moves warning.
