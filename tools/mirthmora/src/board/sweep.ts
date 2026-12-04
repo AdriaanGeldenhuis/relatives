@@ -72,6 +72,11 @@ export interface SweepOptions {
   swap?: { from: Position; to: Position };
   /** The special whose gem sits at `at` as the wave starts, if any. */
   special(at: Position): Special | undefined;
+  /**
+   * The finale's fireworks rush: firings start this many ms apart, in order, unless a sweep reaches
+   * one sooner. Without it every firing that nothing sets off starts at once.
+   */
+  stagger?: number;
 }
 
 export const SWEEP = {
@@ -174,16 +179,17 @@ function build(events: readonly EffectEvent[], options: SweepOptions, pace: numb
     if (known === undefined || time < known) own.set(key, time);
   };
 
-  for (const event of events) {
+  for (const [index, event] of events.entries()) {
     const kind = kindOf(event);
     const key = positionKey(event.at);
-    let start = 0;
+    const staggered = options.stagger && !options.reduced ? index * options.stagger * pace : undefined;
+    let start = staggered ?? 0;
     if (!options.reduced) {
       // A special set off by an earlier firing starts when that sweep reaches it.
       for (const earlier of steps) {
         const reached = earlier.hits.get(key);
         if (reached !== undefined) {
-          start = reached;
+          start = staggered === undefined ? reached : Math.min(staggered, reached);
           break;
         }
       }

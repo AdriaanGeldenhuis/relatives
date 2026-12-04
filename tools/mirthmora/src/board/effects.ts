@@ -43,8 +43,27 @@ type Spell = {
   landed: number;
 };
 
+/** A finale launch streaking in from above the board to its cell along a gentle curve. */
+type Comet = {
+  x0: number;
+  y0: number;
+  /** The curve's control point. */
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+  /** Scene time (ms) it leaves, and how long it flies. */
+  start: number;
+  duration: number;
+  color: number;
+  head: Phaser.GameObjects.Image | null;
+};
+
 const FIRED = 1;
 const LANDED = 2;
+/** Trail samples behind a comet's head, and how far apart they are along its flight (0 to 1). */
+const COMET_TRAIL = 8;
+const COMET_GAP = 0.04;
 
 const SPARK_COLORS: Record<GemColor, number> = {
   ruby: 0xff739c,
@@ -69,7 +88,7 @@ const LIMITS = {
 };
 const MAX_SPELLS = 40;
 const HEADS = 24;
-const GLOWS = 12;
+const GLOWS = 18;
 const FLIERS = 4;
 const SHARD_GRAVITY = 980;
 /** Unit vectors for heads: right, left, down, up. */
@@ -108,11 +127,15 @@ export class BoardEffects {
   private readonly fliers: Flier[] = [];
   /** Short-lived glows: a creation flash or a landing. */
   private readonly flares: { image: Phaser.GameObjects.Image; start: number; duration: number; size: number; alpha: number }[] = [];
+  private readonly comets: Comet[] = [];
+  private readonly cometPool: Comet[] = [];
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly limits: typeof LIMITS.high;
   private width = 0;
   private height = 0;
   private dim = false;
+  /** Scratch point for comet paths, so painting allocates nothing. */
+  private readonly point = { x: 0, y: 0 };
 
   constructor(scene: Phaser.Scene, quality: 'low' | 'high' = 'high', gemArt = '') {
     this.graphics = scene.add.graphics().setDepth(30);
@@ -146,6 +169,7 @@ export class BoardEffects {
     for (let index = this.spells.length - 1; index >= 0; index--) this.finish(index);
     for (const flare of this.flares) this.glows.push(flare.image.setVisible(false));
     this.flares.length = 0;
+    for (let index = this.comets.length - 1; index >= 0; index--) this.land(index);
     this.graphics.clear().setVisible(false);
   }
 
@@ -208,6 +232,31 @@ export class BoardEffects {
     this.flares.push({ image, start: now + delay, duration, size, alpha });
   }
 
+  /**
+   * A finale launch: a comet in the gem's colour streaks from (x0, y0) to (x1, y1), leaving at scene
+   * time `start` and arriving `duration` ms later, its path bent `bend` board units to one side.
+   * The scene turns the gem into its Arrow when it arrives.
+   */
+  comet(x0: number, y0: number, x1: number, y1: number, start: number, duration: number, color: GemColor | undefined, bend: number): void {
+    const comet = this.cometPool.pop()
+      ?? { x0, y0, cx: 0, cy: 0, x1, y1, start, duration, color: 0, head: null };
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const span = Math.hypot(dx, dy) || 1;
+    comet.x0 = x0;
+    comet.y0 = y0;
+    comet.x1 = x1;
+    comet.y1 = y1;
+    // The control point sits a third of the way along, pushed sideways: the comet curves in.
+    comet.cx = x0 + dx * 0.35 - (dy / span) * bend;
+    comet.cy = y0 + dy * 0.35 + (dx / span) * bend;
+    comet.start = start;
+    comet.duration = Math.max(1, duration);
+    comet.color = color ? SPARK_COLORS[color] : 0xffe9a4;
+    comet.head = null;
+    this.comets.push(comet);
+  }
+
   /** Shows one planned firing; its times count from `t0`, the wave's start in scene time. */
   cast(step: SweepStep, t0: number, look: SpellLook, reduced: boolean): void {
     if (this.spells.length >= MAX_SPELLS) return;
@@ -243,7 +292,7 @@ export class BoardEffects {
   /** Advances and draws every particle and firing; returns whether any of them is still showing. */
   update(time: number, delta: number, reducedFlashing: boolean): boolean {
     this.dim = reducedFlashing;
-    if (!this.sparks.length && !this.shards.length && !this.spells.length && !this.flares.length) {
+    if (!this.sparks.length && !this.shards.length && !this.spells.length && !this.flares.length && !this.comets.length) {
       if (this.graphics.visible) this.graphics.clear().setVisible(false);
       return false;
     }
@@ -260,6 +309,12 @@ export class BoardEffects {
       if (local < spell.step.start) continue;
       if (spell.reduced) this.paintCalm(spell, local);
       else this.paintSpell(spell, local);
+    }
+    for (let index = this.comets.length - 1; index >= 0; index--) {
+      const comet = this.comets[index];
+      const t = (time - comet.start) / comet.duration;
+      if (t >= 1) this.land(index);
+      else if (t >= 0) this.paintComet(comet, t);
     }
     for (let index = this.flares.length - 1; index >= 0; index--) {
       const flare = this.flares[index];
@@ -321,6 +376,59 @@ export class BoardEffects {
       }
     }
     return true;
+  }
+
+  /** Retires a comet: its head goes back to the pool. */
+  private land(index: number): void {
+    const comet = this.comets[index];
+    if (comet.head) this.glows.push(comet.head.setVisible(false));
+    comet.head = null;
+    release(this.comets, index, this.cometPool);
+  }
+
+  /** Where a comet is at flight progress `u` (0 to 1) along its curve: written into `out`. */
+  private cometAt(comet: Comet, u: number, out: { x: number; y: number }): void {
+    const v = 1 - u;
+    out.x = v * v * comet.x0 + 2 * v * u * comet.cx + u * u * comet.x1;
+    out.y = v * v * comet.y0 + 2 * v * u * comet.cy + u * u * comet.y1;
+  }
+
+  /** A comet at flight time `t`: it speeds up as it falls in, with a tapering trail and a glowing head. */
+  private paintComet(comet: Comet, t: number): void {
+    const graphics = this.graphics;
+    const bright = this.dim ? 0.4 : 1;
+    const u = t * (0.35 + 0.65 * t);
+    const point = this.point;
+    this.cometAt(comet, u, point);
+    const headX = point.x;
+    const headY = point.y;
+    // The trail: segments back along the path, narrowing and fading, a coloured band round a white core.
+    let lastX = headX;
+    let lastY = headY;
+    for (let sample = 1; sample <= COMET_TRAIL; sample++) {
+      const along = Math.max(0, u - sample * COMET_GAP * (0.5 + u));
+      this.cometAt(comet, along, point);
+      const fade = 1 - (sample - 0.5) / COMET_TRAIL;
+      graphics.lineStyle(CELL * 0.34 * fade + 2, comet.color, 0.32 * fade * bright);
+      graphics.lineBetween(lastX, lastY, point.x, point.y);
+      graphics.lineStyle(CELL * 0.11 * fade + 1, this.dim ? comet.color : 0xfffbe8, 0.85 * fade * bright);
+      graphics.lineBetween(lastX, lastY, point.x, point.y);
+      lastX = point.x;
+      lastY = point.y;
+      if (along <= 0) break;
+    }
+    graphics.fillStyle(comet.color, 0.5 * bright);
+    graphics.fillCircle(headX, headY, CELL * 0.2);
+    if (!this.dim) {
+      graphics.fillStyle(0xffffff, 0.95);
+      graphics.fillCircle(headX, headY, CELL * 0.11);
+    }
+    // The head glow is taken from the pool only once the comet is in flight.
+    comet.head ??= this.glows.pop() ?? null;
+    comet.head?.setPosition(headX, headY).setDisplaySize(CELL * 1.3, CELL * 1.3).setAlpha(0.9 * bright).setVisible(true);
+    if (Math.random() < 0.55) {
+      this.spark(headX, headY, (Math.random() - 0.5) * 70, -20 - Math.random() * 40, 240 + Math.random() * 120, 1.2 + Math.random() * 2, comet.color, 1.5);
+    }
   }
 
   private finish(index: number): void {

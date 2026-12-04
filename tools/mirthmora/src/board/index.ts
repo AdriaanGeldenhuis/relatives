@@ -33,14 +33,23 @@ export interface BoardView {
   sendGoalTrail(at: Position, target: HTMLElement, color?: GemColor): void;
   setHint(positions: readonly Position[]): void;
   clearHint(): void;
-  /** How long (ms) a creation label ("ARROW!" …) still floats over the board; 0 when none shows. */
+  /**
+   * How long (ms) a creation label ("ARROW!" …) or a praise word ("Great!" …) still shows over the
+   * board; 0 when none does.
+   */
   labelTime(): number;
   /**
-   * Phase 3: gems drop in from above as a level starts; resolves when they have landed (at once with
-   * reduced motion). The board stays locked meanwhile.
+   * Phase 3: the gems drop in as a level starts, lane by lane from the side `gravity` comes from
+   * (the level's normal gravity; default 'down'), in about 600 to 700 ms. Resolves when they have
+   * landed (at once with reduced motion); the board stays locked (aria-busy) meanwhile. Call it
+   * right after `mountBoard` (or in `onReady`), so the gems never show at rest first.
    */
-  dropIn(): Promise<void>;
-  /** Phase 3: ends the running playback (the finale) at once and shows its final board. */
+  dropIn(gravity?: Direction): Promise<void>;
+  /**
+   * Phase 3: ends the running playback (the finale, or a drop-in) at once: effects, words, labels
+   * and tweens stop, the board shows the playback's final snapshot, and the pending `play` (or
+   * `dropIn`) resolves. Events not yet shown are not passed to `onEvent`; refresh from the result.
+   */
   skipPlayback(): void;
   destroy(): void;
 }
@@ -121,6 +130,10 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   let locked = false;
   let targeting = false;
   let playing = false;
+  /** The result being played, so a skip can show its final board. */
+  let playingResult: ActionResult | undefined;
+  /** Drop-ins under way (normally 0 or 1). */
+  let dropping = 0;
   let playbackRevision = 0;
   let destroyed = false;
   let active: AccessibleCell | null = null;
@@ -250,7 +263,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   }
 
   function canPlay(): boolean {
-    return ready && !destroyed && !locked && !playing && !requestPending && snapshot.phase === 'WAITING_FOR_INPUT';
+    return ready && !destroyed && !locked && !playing && !dropping && !requestPending && snapshot.phase === 'WAITING_FOR_INPUT';
   }
 
   function refreshControls(): void {
@@ -512,6 +525,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       if (destroyed) return;
       const revision = ++playbackRevision;
       playing = true;
+      playingResult = result;
       pick(null);
       refreshControls();
       try {
@@ -520,6 +534,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
         if (!destroyed && revision === playbackRevision) {
           snapshot = result.snapshot;
           playing = false;
+          playingResult = undefined;
           scene.setDirection(direction ?? snapshot.queuedShift);
           refreshControls();
         }
@@ -529,6 +544,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       if (destroyed) return;
       playbackRevision++;
       playing = false;
+      playingResult = undefined;
       for (const animation of trails.values()) animation?.cancel();
       snapshot = next;
       scene.render(next);
@@ -602,11 +618,23 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     clearHint() {
       scene.setHint([]);
     },
-    async dropIn() {
-      // Phase 3 placeholder: the board track implements the drop-in.
+    async dropIn(gravity = 'down') {
+      if (destroyed) return;
+      dropping++;
+      clearGesture();
+      pick(null);
+      refreshControls();
+      try {
+        await scene.dropIn(gravity);
+      } finally {
+        dropping--;
+        if (!destroyed) refreshControls();
+      }
     },
     skipPlayback() {
-      // Phase 3 placeholder: the board track implements skipping.
+      if (destroyed) return;
+      if (playing && playingResult) scene.skip(playingResult.snapshot);
+      else if (dropping) scene.skip(snapshot);
     },
     labelTime() {
       return destroyed ? 0 : scene.labelTime();
