@@ -381,9 +381,9 @@ class GameApp {
     if (snapshot.turn === 0 && level.id === 'forest-03') return 'Match the highlighted gems. The creature will slide right toward its lantern.';
     if (snapshot.turn === 0) return level.tutorial?.text;
     if (snapshot.turn === 1 && level.id === 'forest-01') {
-      // The lesson move also makes a Bomb: Lumi names it here, since her lesson has the floor over the first-time tip.
-      const bomb = snapshot.board.some(line => line.some(tile => tile?.kind === 'gem' && tile.special === 'bomb'));
-      return bomb ? 'Those Ruby Hearts counted, and you made a Bomb! Swipe it to blast everything around it.'
+      // The lesson move also makes an Arrow: Lumi names it here, since her lesson has the floor over the first-time tip.
+      const arrow = snapshot.board.some(line => line.some(tile => tile?.kind === 'gem' && tile.special?.startsWith('lightning')));
+      return arrow ? 'Those Ruby Hearts counted, and you made an Arrow! Swipe it to fire it and break its whole row.'
         : 'Those Ruby Hearts counted toward your goal. Keep collecting hearts!';
     }
   }

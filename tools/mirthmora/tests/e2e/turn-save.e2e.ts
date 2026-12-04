@@ -33,7 +33,7 @@ test('turn playback updates the goals while the save is pending and holds input 
 
   await openingMatch(page);
   await expect(page.locator('body')).toHaveAttribute('data-test-save-held', 'true');
-  await expect(page.getByTestId('moves')).toHaveText('13');
+  await expect(page.getByTestId('moves')).toHaveText('11');
   await expect(page.getByTestId('score')).not.toHaveText('0');
   await expect(page.getByTestId('objectives')).not.toContainText('0 of');
   await expect(grid(page)).toHaveAttribute('aria-busy', 'true');
@@ -60,12 +60,12 @@ test('a failed save restores the checkpoint and permits a retry', async ({ page 
   await openingMatch(page);
   await expect(page.getByText('Test save was interrupted.', { exact: true })).toBeVisible();
   await expect(grid(page)).toHaveAttribute('aria-busy', 'false');
-  await expect(page.getByTestId('moves')).toHaveText('14');
+  await expect(page.getByTestId('moves')).toHaveText('12');
   await expect(page.getByTestId('score')).toHaveText('0');
   await expect(cell(page, 4, 3)).toHaveAttribute('aria-label', original);
 
   await openingMatch(page);
-  await expect(page.getByTestId('moves')).toHaveText('13');
+  await expect(page.getByTestId('moves')).toHaveText('11');
   await expect(grid(page)).toHaveAttribute('aria-busy', 'false');
 });
 
@@ -75,7 +75,7 @@ test('the Relatives route installs a scoped worker and resumes a turn offline', 
   await expect(page).toHaveURL(/\/games\/mirthmora\/$/);
   await openingMatch(page);
   await expect(grid(page)).toHaveAttribute('aria-busy', 'false');
-  await expect(page.getByTestId('moves')).toHaveText('13');
+  await expect(page.getByTestId('moves')).toHaveText('11');
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   const registration = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
   expect(new URL(registration).pathname).toBe('/games/mirthmora/');
@@ -83,5 +83,5 @@ test('the Relatives route installs a scoped worker and resumes a turn offline', 
   await page.reload();
   await expect(page.getByRole('link', { name: 'Family Arcade' })).toHaveAttribute('href', '/games/');
   await page.locator('[data-action="play"]').click();
-  await expect(page.getByTestId('moves')).toHaveText('13');
+  await expect(page.getByTestId('moves')).toHaveText('11');
 });

@@ -9,7 +9,9 @@
  *
  * --sweep K plays the new build with K extra moves and reports, for every move count up to that, whether the
  * board would pass. A bot's moves never depend on the moves it has left (every run is identical up to its last
- * move), so a single long run answers "what if this board had M moves" for every smaller M exactly.
+ * move), so a single long run answers "what if this board had M moves" for every smaller M exactly. That holds for
+ * wins, moves left, the hint follower and moves mastery, not for scores: the finale turns every move left into points,
+ * so the extra moves inflate the sweep's star and score-mastery verdicts. Check stars with a plain run at the new count.
  */
 import { fork } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'

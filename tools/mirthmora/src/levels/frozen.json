@@ -87,7 +87,7 @@
       "objectives": [
         {"kind": "destroy", "target": 2, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 3150, 3650],
+      "starThresholds": [0, 3150, 3850],
       "difficulty": "tutorial",
       "number": 31,
       "chapter": 1,

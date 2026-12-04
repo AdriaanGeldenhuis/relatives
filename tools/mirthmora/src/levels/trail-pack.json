@@ -40,7 +40,7 @@
         "moves": 11,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "score", "target": 500}],
-        "starThresholds": [0, 4250, 4300],
+        "starThresholds": [0, 4250, 7350],
         "difficulty": "easy",
         "boosters": []
       }
@@ -710,7 +710,7 @@
           {"kind": "collect", "color": "gold", "target": 8},
           {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
         ],
-        "starThresholds": [0, 3200, 3250],
+        "starThresholds": [0, 3200, 3900],
         "difficulty": "medium",
         "boosters": [],
         "mask": [

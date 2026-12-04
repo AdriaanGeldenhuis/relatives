@@ -258,7 +258,7 @@
           "target": 13
         }
       ],
-      "starThresholds": [0, 7250, 7750],
+      "starThresholds": [0, 7250, 9550],
       "difficulty": "medium",
       "boosters": [],
       "startingBoard": [

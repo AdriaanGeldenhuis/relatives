@@ -37,7 +37,7 @@ test('Lumi demonstrates a match and the goal explains progress', async ({ page }
   await play(page);
   const progress = page.locator(`${goal} .progress-counter`);
   await expect(page.locator(goal)).toContainText('Collect Ruby Hearts');
-  await expect(progress).toContainText('0 of 9');
+  await expect(progress).toContainText('0 of 11');
   await expect(page.locator('[data-lumi-message]')).toContainText('Swipe this Ruby Heart up, or tap these two gems.');
   const target = cell(page, 4, 3);
   const box = await target.boundingBox();
@@ -45,8 +45,8 @@ test('Lumi demonstrates a match and the goal explains progress', async ({ page }
   await target.tap();
   await cell(page, 3, 3).tap();
   await idle(page);
-  await expect(page.getByTestId('moves')).toHaveText('13');
-  await expect(progress).not.toContainText('0 of 9');
+  await expect(page.getByTestId('moves')).toHaveText('11');
+  await expect(progress).not.toContainText('0 of 11');
   await expect(page.locator('[data-lumi-message]')).toContainText('Those Ruby Hearts counted');
 });
 
@@ -59,19 +59,19 @@ test('hint and help explain a move and an invalid swap preserves the board', asy
   await cell(page, 0, 0).tap();
   await cell(page, 0, 1).tap();
   await expect(page.locator(hint)).toContainText('Match three of the same gem.');
-  await expect(page.getByTestId('moves')).toHaveText('14');
+  await expect(page.getByTestId('moves')).toHaveText('12');
   await expect(cell(page, 0, 0)).toHaveAttribute('aria-label', original!);
 
   await page.getByRole('button', { name: 'Hint', exact: true }).click();
   await expect(page.locator(hint)).toHaveText(/Move the .+ (up|down|left|right) to .+/);
-  await expect(page.getByTestId('moves')).toHaveText('14');
+  await expect(page.getByTestId('moves')).toHaveText('12');
   await expect(page.getByTestId('score')).toHaveText('0');
   await page.getByRole('button', { name: 'How to Play' }).click();
   await expect(page.getByRole('dialog', { name: 'How to Play' })).toBeVisible();
   await expect(page.getByText(/choose a direction/i)).toBeVisible();
   await page.getByRole('button', { name: 'Back to the board' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.getByTestId('moves')).toHaveText('14');
+  await expect(page.getByTestId('moves')).toHaveText('12');
 });
 
 test('the first Shift asks the player to arm Right and reload resumes the lesson', async ({ page }) => {
