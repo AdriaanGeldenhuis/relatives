@@ -52,6 +52,28 @@ const FINALE_LAUNCH_MS = 70;
 const DROP_IN_LIMIT_MS = 4000;
 /** A retry this soon after the last drop-in starts without one. */
 const DROP_IN_REPEAT_MS = 1000;
+
+/** Sorted-key JSON, so two objective definitions compare equal whatever order their keys were written in. */
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
+  ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item);
+
+/**
+ * A run on the level as it is authored now. A run saved by an older build keeps its own board, moves and goals, so a
+ * lesson written for today's board (and its highlighted move) would teach the wrong thing there.
+ */
+function authoredRun(level: LevelDefinition, snapshot: BoardSnapshot): boolean {
+  if (snapshot.continuations || snapshot.movesRemaining + snapshot.turn !== level.moves) return false;
+  if (canonical(snapshot.objectives.map(item => item.definition)) !== canonical(level.objectives)) return false;
+  if (snapshot.turn > 0) return true;
+  return (level.tutorial?.highlight ?? []).every(({ row, col }) => {
+    const start = level.startingBoard?.[row]?.[col];
+    const tile = snapshot.board[row]?.[col];
+    if (!start) return true;
+    if (typeof start === 'string') return tile?.kind === 'gem' && tile.color === start && !tile.special;
+    if ('objectId' in start) return tile?.kind === 'object' && tile.objectId === start.objectId;
+    return tile?.kind === 'gem' && tile.color === start.color && tile.special === start.special;
+  });
+}
 type FinaleEvent = Extract<BoardEvent, { type: 'finale' }>;
 
 /** The finale's share of a move: the score its events added after the finale event, and the moves the player had left. */
@@ -353,7 +375,9 @@ class GameApp {
       if (!this.profile.settings.reducedMotion) this.audio.levelStart(vertical ? level.cols : level.rows, vertical ? level.rows : level.cols);
       let limit: ReturnType<typeof setTimeout> | undefined;
       try {
-        await Promise.race([board.dropIn(gravity), new Promise<void>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS); })]);
+        const landed = await Promise.race([board.dropIn(gravity).then(() => true), new Promise<false>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS, false); })]);
+        // A drop that never reports landing is ended, so the board itself plays again, not only the controls.
+        if (!landed) board.skipPlayback();
       } catch (error) {
         console.error('MIRTHMORA drop-in', error);
       } finally {
@@ -377,7 +401,7 @@ class GameApp {
     // A won level has nothing left to teach: Lumi's tip leaves as the finale starts.
     if (!level || snapshot.phase === 'VICTORY') return;
     if (this.needsFirstShift(snapshot)) return 'Tap Right to aim the creature toward its lantern.';
-    if (this.tutorialSkipped) return;
+    if (this.tutorialSkipped || snapshot.turn > 1 || !authoredRun(level, snapshot)) return;
     if (snapshot.turn === 0 && level.id === 'forest-03') return 'Match the highlighted gems. The creature will slide right toward its lantern.';
     if (snapshot.turn === 0) return level.tutorial?.text;
     if (snapshot.turn === 1 && level.id === 'forest-01') {
@@ -410,7 +434,7 @@ class GameApp {
   /** The lesson's own move while Lumi teaches it (turn 0, not skipped), so Hint never contradicts the lesson. */
   private lessonHint(snapshot: BoardSnapshot): BoardHint | undefined {
     const level = this.active?.challenge.level;
-    if (!level || this.tutorialSkipped || snapshot.turn > 0 || this.needsFirstShift(snapshot)) return;
+    if (!level || this.tutorialSkipped || snapshot.turn > 0 || this.needsFirstShift(snapshot) || !authoredRun(level, snapshot)) return;
     const [from, to] = level.tutorial?.highlight ?? [];
     if (!from || !to) return;
     const hint = tutorialHint(level, snapshot, { from, to });
