@@ -5,7 +5,7 @@ import { mountBoard } from './board';
 import type { BoardView } from './board';
 import { BoardEngine } from './core/BoardEngine';
 import { adjacent } from './core/rules';
-import type { BoardEvent, BoardSnapshot, Direction, GameAction, Position } from './core/types';
+import type { BoardEvent, BoardSnapshot, Direction, GameAction, LevelDefinition, Position } from './core/types';
 import { campaignLevels, dailyForDate, expeditions, FOREST_FINALE, getCampaignLevel, getWorld, landmarks, utcDateString } from './levels';
 import type { WorldId } from './levels';
 import { TRAIL_MILESTONES } from './levels/trail';
@@ -315,7 +315,7 @@ class GameApp {
         const current = this.active?.engine.getSnapshot() ?? snapshot;
         // The intro card and the goals in it start with the board's first frame (style.css), so they are announced now.
         if (intro) this.announceGoals(current);
-        if (drop) void this.dropIn().catch(error => this.report(error));
+        if (drop) void this.dropIn(challenge.level).catch(error => this.report(error));
         else this.boardSettled(current);
       },
     });
@@ -339,7 +339,7 @@ class GameApp {
    * A new board's gems drop in while the level intro shows. The board stays locked, and the controls wait, until they
    * have landed. A retry within a second of the last drop-in starts at once.
    */
-  private async dropIn(): Promise<void> {
+  private async dropIn(level: LevelDefinition): Promise<void> {
     const board = this.board;
     const revision = this.viewRevision;
     const now = performance.now();
@@ -347,9 +347,13 @@ class GameApp {
       this.lastDropIn = now;
       this.dropping = true;
       board.setLocked(true);
+      // Gems fall in from the side gravity comes from; the soft landing sound follows the same lanes (board/feel.ts).
+      const gravity = level.normalGravity ?? 'down';
+      const vertical = gravity === 'down' || gravity === 'up';
+      if (!this.profile.settings.reducedMotion) this.audio.levelStart(vertical ? level.cols : level.rows, vertical ? level.rows : level.cols);
       let limit: ReturnType<typeof setTimeout> | undefined;
       try {
-        await Promise.race([board.dropIn(), new Promise<void>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS); })]);
+        await Promise.race([board.dropIn(gravity), new Promise<void>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS); })]);
       } catch (error) {
         console.error('MIRTHMORA drop-in', error);
       } finally {
@@ -939,6 +943,7 @@ class GameApp {
       this.updateGame(this.finaleDisplay, false);
     }
     this.board.skipPlayback();
+    this.audio.hush();
   }
 
   /** After a move has played: the finale pill goes, the moves counter speaks again, and the combo meter starts to fade. */

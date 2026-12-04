@@ -70,6 +70,8 @@ export class GameAudio {
   private context?: AudioContext;
   private musicBus?: GainNode;
   private effectsBus?: GainNode;
+  /** Where the effects bus feeds in (the master gain before the compressor and limiter); hush() replaces the bus. */
+  private effectsMaster?: GainNode;
   /** One second of white noise shared by every noisy sound (whooshes, cracks, hisses, booms). */
   private noiseBuffer?: AudioBuffer;
   private musicTimer?: number;
@@ -106,6 +108,26 @@ export class GameAudio {
     const context = this.context;
     if (context?.state !== 'running' && !document.hidden) void context?.resume().then(() => this.syncMusic()).catch(() => {});
     this.syncMusic();
+  }
+
+  /**
+   * A skipped playback (the finale's Skip): sounds already scheduled for it, such as the finale's ticks and chord,
+   * fade out within about 60 ms. Later sounds play on a fresh effects bus at the same volume.
+   */
+  hush(): void {
+    const context = this.context;
+    const old = this.effectsBus;
+    if (!context || !old) return;
+    const bus = context.createGain();
+    bus.gain.value = this.preferences.sound ? (this.preferences.soundVolume ?? 85) / 100 : 0;
+    bus.connect(this.effectsMaster!);
+    this.effectsBus = bus;
+    old.gain.cancelScheduledValues(context.currentTime);
+    old.gain.setTargetAtTime(0, context.currentTime, .015);
+    window.setTimeout(() => old.disconnect(), 250);
+    this.finaleShots = 0;
+    this.batchAt = -Infinity;
+    this.batchIndex = 0;
   }
 
   onVisibility(hidden: boolean): void {
@@ -199,6 +221,7 @@ export class GameAudio {
     this.effectsBus = context.createGain();
     this.musicBus.connect(master);
     this.effectsBus.connect(master);
+    this.effectsMaster = master;
     const noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const data = noise.getChannelData(0);
     for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1;
