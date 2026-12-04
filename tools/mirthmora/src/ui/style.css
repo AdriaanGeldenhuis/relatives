@@ -653,3 +653,277 @@ a.btn { text-decoration: none; }
   .play-stage .realm-glyph { border: 2px solid ButtonText; }
   .star-meter { border: 1px solid CanvasText; }
 }
+
+/* Goal chips for "fire a special" objectives show that special's shape (icons.ts). */
+.objective-orb[data-special] { color: #ffe08f; background: radial-gradient(circle at 40% 32%, #6d4588, #2e1c40 78%); }
+.objective-orb[data-special='bomb'] { color: #ff9d7a; }
+.objective-orb[data-special='butterfly'] { color: #f6bbff; }
+
+/* First-time special tips (main.ts offerSpecialTip): a bubble and a ring over the board. They float in the board frame,
+   so they never resize or move the board, and they never take a touch. */
+.special-tip-layer { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.special-tip-layer:empty { display: none; }
+.special-tip, .special-tip * { pointer-events: none; }
+.special-tip__ring {
+  position: absolute; border-radius: 12px; box-shadow: 0 0 0 3px #ffe08f, 0 0 16px 4px #ffd36ec4;
+  animation: tip-ring .8s ease-in-out infinite alternate;
+}
+.special-tip__bubble {
+  position: absolute; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(90%, 19rem);
+  padding: 6px 11px 6px 6px; border: 1px solid #f2c98c; border-radius: 14px; color: #f8eeff; font-size: .88rem; line-height: 1.28;
+  background: linear-gradient(135deg, #5b3a72, #2c1f3c); box-shadow: 0 8px 22px #0a041acc; animation: tip-in .28s cubic-bezier(.2, .9, .3, 1.25) both;
+}
+.special-tip__bubble::before {
+  content: ''; position: absolute; left: calc(var(--tip-x, 50%) - 6px); width: 12px; height: 12px; transform: rotate(45deg);
+  background: #4a3160; border: solid #f2c98c;
+}
+.special-tip[data-place='below'] .special-tip__bubble::before { top: -7px; border-width: 1px 0 0 1px; }
+.special-tip[data-place='above'] .special-tip__bubble::before { bottom: -7px; border-width: 0 1px 1px 0; }
+.special-tip__bubble .lumi-avatar { width: 32px; height: 32px; }
+.special-tip__copy b { color: #ffd892; margin-right: .2rem; }
+@keyframes tip-ring { to { transform: scale(1.07); } }
+@keyframes tip-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+[data-motion='reduced'] .special-tip__ring, [data-motion='reduced'] .special-tip__bubble { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .special-tip__ring, .special-tip__bubble { animation: none; }
+}
+
+/* How to Play: one looping 5 × 5 mini-board per special (screens.ts miniBoard). One 4 s loop: a finger swipes a gem in (4–12%),
+   the match slides together (15–23%), the special appears (20–28%), new gems drop (26–34%), the finger swipes the special
+   (40–48%), its effect plays (52–70%), then the board fades and resets (88–100%). Only transform and opacity animate. */
+.mm-sprites { position: absolute; width: 0; height: 0; overflow: hidden; }
+.play-guide li.play-guide__special { align-items: center; gap: .7rem; padding: .5rem .55rem .5rem .5rem; }
+.play-guide__special strong { display: inline-flex; align-items: center; gap: .32rem; }
+.play-guide__special strong .icon { width: 1.12rem; height: 1.12rem; color: #ffd583; }
+.mm-mini {
+  --loop: 4s;
+  position: relative; width: clamp(84px, 27vw, 112px); aspect-ratio: 1; overflow: hidden; isolation: isolate; border-radius: 10px;
+  border: 1px solid #b680d870; background: conic-gradient(#2e224b 25%, #231939 0 50%, #2e224b 0 75%, #231939 0) 0 0 / 40% 40%;
+  box-shadow: inset 0 0 0 1px #0d0720, 0 3px 10px #07031299;
+}
+.mm-mini__layer, .mm-mini__shake { position: absolute; inset: 0; }
+.mm-mini__layer { animation: mm-cycle var(--loop) linear infinite; }
+.mm-mini--bomb .mm-mini__shake { animation: mm-shake var(--loop) linear infinite; }
+.mg, .mm-fx, .mm-goal, .mm-finger, .mm-swipe { position: absolute; left: calc(var(--c) * 20%); top: calc(var(--r) * 20%); width: 20%; height: 20%; }
+.mg, .mm-fx, .mm-goal { animation-duration: var(--loop); animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-fill-mode: both; }
+.mg { z-index: 1; }
+.mg[data-gem='ruby'] { --gem: #ff5a7e; --sprite: 0 0; }
+.mg[data-gem='sapphire'] { --gem: #49c2f5; --sprite: 50% 0; }
+.mg[data-gem='gold'] { --gem: #ffcc4a; --sprite: 100% 0; }
+.mg[data-gem='emerald'] { --gem: #3fd884; --sprite: 0 100%; }
+.mg[data-gem='amethyst'] { --gem: #bf7bff; --sprite: 50% 100%; }
+.mg[data-gem='amber'] { --gem: #ff9a45; --sprite: 100% 100%; }
+.mg__gem { position: absolute; inset: 3%; border-radius: 28%; background: url('/gems/forest-gems.webp') var(--sprite, 0 0) / 300% 200% no-repeat; }
+.mg__gem--pop { animation: mg-pop var(--loop) ease-in-out var(--d, 0s) infinite both; }
+.mg__gem--glow { animation: mg-glow var(--loop) ease-in-out infinite both; }
+.mg--make { animation-name: mg-make; }
+.mg--room { animation-name: mg-room; }
+.mg--merge { animation-name: mg-merge; }
+.mg--refill { animation-name: mg-refill; }
+.mg--refill-shift { animation-name: mg-refill-shift; }
+.mg--shift { animation-name: mg-shift; }
+.mg--special { animation-name: mg-special; }
+.mg-special--orb.mg--special { animation-name: mg-special-hold; }
+.mg--special-pre { animation-name: mg-special-pre; }
+.mg--partner { animation-name: mg-partner; }
+.mg--fly { animation-name: mg-fly; }
+.mg-special { z-index: 3; }
+.mg-mark { position: absolute; inset: -8%; width: 116%; height: 116%; filter: drop-shadow(0 0 3px #ffd36e); animation: mg-pulse .9s ease-in-out infinite alternate; }
+.mg-mark--column { rotate: 90deg; }
+.mg-wobble { position: absolute; inset: 0; animation: mg-wobble 1s ease-in-out infinite alternate; }
+.mg-bomb { position: absolute; inset: 2%; width: 96%; height: 96%; color: var(--gem); }
+.mg-fuse {
+  position: absolute; left: 75%; top: -1%; width: 28%; height: 28%; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 20%, #ffd36e 34%, #ff8a3d99 58%, transparent 72%); animation: mg-spark .24s steps(2) infinite alternate;
+}
+.mg-wings { position: absolute; left: -30%; top: -14%; width: 160%; height: 107%; animation: mg-flap .3s ease-in-out infinite alternate; }
+.mg-special--butterfly .mg__gem { inset: 16%; }
+.mg-orb { position: absolute; inset: 5%; border-radius: 50%; box-shadow: 0 0 8px #ffffff8c; }
+.mg-orb::before, .mg-orb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.mg-orb::before { background: conic-gradient(#ff7a93, #ffc25e, #ffe27a, #5eee9b, #62d5fd, #c58bff, #ff7a93); animation: mg-spin 2.2s linear infinite; }
+.mg-orb::after { background: radial-gradient(circle at 50% 50%, #fffdf3 0 24%, #fff8e7aa 34%, transparent 52%), radial-gradient(circle at 34% 30%, #fff 0 8%, transparent 14%); }
+.mm-fx { z-index: 4; opacity: 0; pointer-events: none; animation-timing-function: ease-out; }
+.mm-flash { z-index: 2; border-radius: 50%; box-shadow: 0 0 0 3px #fff3c4, 0 0 14px 4px #ffd36e; animation-name: mm-flash; }
+.mm-streak--row, .mm-streak--column { border-radius: 99px; box-shadow: 0 0 8px 2px #ffd36ecc; }
+.mm-streak--row {
+  left: 0; width: 100%; top: calc(var(--r) * 20% + 7%); height: 6%; transform-origin: calc((var(--c) + .5) * 20%) 50%;
+  background: linear-gradient(90deg, #ffe9a800, #ffe9a8 10%, #fff 50%, #ffe9a8 90%, #ffe9a800); animation-name: mm-streak-x;
+}
+.mm-streak--column {
+  top: 0; height: 100%; left: calc(var(--c) * 20% + 7%); width: 6%; transform-origin: 50% calc((var(--r) + .5) * 20%);
+  background: linear-gradient(180deg, #ffe9a800, #ffe9a8 10%, #fff 50%, #ffe9a8 90%, #ffe9a800); animation-name: mm-streak-y;
+}
+.mm-bolt { z-index: 5; animation-name: mm-bolt; }
+.mm-bolt svg, .mm-swipe svg { display: block; width: 100%; height: 100%; rotate: var(--rot); filter: drop-shadow(0 0 3px #ffd36e); }
+.mm-blast, .mm-ring { left: calc((var(--c) + .5) * 20%); top: calc((var(--r) + .5) * 20%); border-radius: 50%; }
+.mm-blast { width: 110%; height: 110%; background: radial-gradient(circle, #fff 0 10%, #fff3c4 20%, #ffb35ccc 40%, #ff7a4d55 58%, transparent 70%); animation-name: mm-blast; }
+.mm-ring { width: 100%; height: 100%; border: 2px solid #fff3c4; box-shadow: 0 0 10px #ffd36e, inset 0 0 10px #ffd36e; animation-name: mm-ring; }
+.mm-area {
+  display: none; left: calc((var(--c) - 2) * 20% + 2%); top: calc((var(--r) - 2) * 20% + 2%); width: 96%; height: 96%;
+  border: 2px dashed #ffe9a8; border-radius: 12%; background: #ffd36e24;
+}
+.mm-beam {
+  left: calc((var(--c) + .5) * 20%); top: calc((var(--r) + .5) * 20%); width: calc(var(--len) * 20%); height: 3%; margin-top: -1.5%;
+  border-radius: 99px; transform-origin: 0 50%; background: linear-gradient(90deg, #fff, #c58bff 35%, #62d5fd 65%, #ffe27a); box-shadow: 0 0 6px #fff;
+  animation-name: mm-beam;
+}
+.mm-beam--path { display: none; height: 2%; margin-top: -1%; background: repeating-linear-gradient(90deg, #ffe7fb 0 9px, transparent 9px 15px); box-shadow: none; }
+.mm-goal { z-index: 2; animation-name: mm-goal; }
+.mm-goal::before {
+  content: ''; position: absolute; inset: 7%; border: 2px solid #5b3418; border-radius: 18%;
+  background: linear-gradient(90deg, transparent 46%, #5b3418a8 46% 54%, transparent 54%), linear-gradient(0deg, transparent 46%, #5b3418a8 46% 54%, transparent 54%), linear-gradient(160deg, #dca266, #8a5427);
+}
+.mm-goal::after { content: ''; position: absolute; inset: -2%; border-radius: 26%; box-shadow: 0 0 0 2px #ffe08f, 0 0 10px #ffd36e; animation: mg-pulse .9s ease-in-out infinite alternate; }
+.mm-sparkle { z-index: 5; border-radius: 50%; background: radial-gradient(circle, #fff 0 12%, #ffe9a8aa 30%, transparent 62%); animation-name: mm-sparkle; }
+.mm-finger { z-index: 6; left: 0; top: 0; animation: mm-finger var(--loop) ease-in-out infinite both; }
+.mm-finger--once { animation-name: mm-finger-once; }
+.mm-finger::before { content: ''; position: absolute; inset: 26%; border-radius: 50%; background: #ffffff59; box-shadow: 0 0 0 2px #ffffffa6; }
+.mm-finger svg { position: absolute; left: -6%; top: 38%; width: 130%; height: 130%; filter: drop-shadow(0 2px 2px #0b041e99); }
+.mm-swipe { display: none; z-index: 7; transform: translate(calc(var(--fc) * 55%), calc(var(--fr) * 55%)) scale(.85); }
+
+@keyframes mm-cycle { 0% { opacity: 0; } 3%, 88% { opacity: 1; } 93%, 100% { opacity: 0; } }
+@keyframes mm-shake { 0%, 52% { transform: none; } 53.5% { transform: translate(-3%, 2%); } 55% { transform: translate(3%, -2%); } 56.5% { transform: translate(-2%, -1%); } 58%, 100% { transform: none; } }
+@keyframes mg-make {
+  0%, 4% { transform: none; opacity: 1; }
+  12%, 20% { transform: translate(calc(var(--mc) * 100%), calc(var(--mr) * 100%)); opacity: 1; }
+  23%, 94% { transform: translate(calc(var(--mc) * 100%), calc(var(--mr) * 100%)); opacity: 0; }
+  95%, 100% { transform: none; opacity: 1; }
+}
+@keyframes mg-room {
+  0%, 4% { transform: none; }
+  12%, 94% { transform: translate(calc(var(--mc) * -100%), calc(var(--mr) * -100%)); }
+  95%, 100% { transform: none; }
+}
+@keyframes mg-merge {
+  0%, 15% { transform: none; opacity: 1; }
+  23%, 94% { transform: translate(calc(var(--gc) * 100%), calc(var(--gr) * 100%)) scale(.5); opacity: 0; }
+  95%, 100% { transform: none; opacity: 1; }
+}
+@keyframes mg-refill {
+  0%, 26% { transform: translateY(-90%); opacity: 0; }
+  34%, 94% { transform: none; opacity: 1; }
+  95%, 100% { transform: translateY(-90%); opacity: 0; }
+}
+@keyframes mg-refill-shift {
+  0%, 26% { transform: translateY(-90%); opacity: 0; }
+  34%, 40% { transform: none; opacity: 1; }
+  48%, 94% { transform: translate(calc(var(--fc) * -100%), calc(var(--fr) * -100%)); opacity: 1; }
+  95%, 100% { transform: translateY(-90%); opacity: 0; }
+}
+@keyframes mg-shift {
+  0%, 40% { transform: none; }
+  48%, 94% { transform: translate(calc(var(--fc) * -100%), calc(var(--fr) * -100%)); }
+  95%, 100% { transform: none; }
+}
+@keyframes mg-special {
+  0%, 20% { transform: scale(.2); opacity: 0; }
+  24% { transform: scale(1.25); opacity: 1; }
+  28%, 40% { transform: none; opacity: 1; }
+  48%, 50% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)); opacity: 1; }
+  52% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)) scale(1.25); opacity: 1; }
+  56%, 100% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)) scale(1.7); opacity: 0; }
+}
+@keyframes mg-special-hold {
+  0%, 20% { transform: scale(.2); opacity: 0; }
+  24% { transform: scale(1.25); opacity: 1; }
+  28%, 40% { transform: none; opacity: 1; }
+  48%, 50% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)); opacity: 1; }
+  54%, 60% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)) scale(1.3); opacity: 1; }
+  65%, 100% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)) scale(1.8); opacity: 0; }
+}
+@keyframes mg-special-pre {
+  0%, 40% { transform: none; opacity: 1; }
+  48%, 50% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)); opacity: 1; }
+  52% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)) scale(1.25); opacity: 1; }
+  56%, 94% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)) scale(1.7); opacity: 0; }
+  95%, 100% { transform: none; opacity: 1; }
+}
+@keyframes mg-partner {
+  0%, 40% { transform: none; opacity: 1; }
+  48%, 50% { transform: translate(calc(var(--fc) * -100%), calc(var(--fr) * -100%)); opacity: 1; }
+  52% { transform: translate(calc(var(--fc) * -100%), calc(var(--fr) * -100%)) scale(1.25); opacity: 1; }
+  56%, 94% { transform: translate(calc(var(--fc) * -100%), calc(var(--fr) * -100%)) scale(1.7); opacity: 0; }
+  95%, 100% { transform: none; opacity: 1; }
+}
+@keyframes mg-fly {
+  0%, 20% { transform: scale(.2); opacity: 0; }
+  24% { transform: scale(1.25); opacity: 1; }
+  28%, 40% { transform: none; opacity: 1; }
+  48%, 51% { transform: translate(calc(var(--fc) * 100%), calc(var(--fr) * 100%)); opacity: 1; }
+  56% { transform: translate(calc((var(--fc) + var(--tc) * .1 - .35) * 100%), calc((var(--fr) + var(--tr) * .4) * 100%)) rotate(-14deg); opacity: 1; }
+  61% { transform: translate(calc((var(--fc) + var(--tc) * .55) * 100%), calc((var(--fr) + var(--tr) * .85) * 100%)) rotate(10deg); opacity: 1; }
+  66% { transform: translate(calc((var(--fc) + var(--tc)) * 100%), calc((var(--fr) + var(--tr)) * 100%)); opacity: 1; }
+  71%, 100% { transform: translate(calc((var(--fc) + var(--tc)) * 100%), calc((var(--fr) + var(--tr)) * 100%)) scale(1.5); opacity: 0; }
+}
+@keyframes mg-pop {
+  0%, 52% { transform: none; opacity: 1; }
+  55% { transform: scale(1.3); opacity: 1; }
+  60%, 95% { transform: scale(0); opacity: 0; }
+  95.5%, 100% { transform: none; opacity: 1; }
+}
+@keyframes mg-glow {
+  0%, 11% { transform: none; box-shadow: none; }
+  13.5% { transform: scale(1.12); box-shadow: 0 0 0 2px #ffe9a8, 0 0 9px 2px #ffd36ecc; }
+  16%, 100% { transform: none; box-shadow: none; }
+}
+@keyframes mg-pulse { to { transform: scale(1.1); } }
+@keyframes mg-wobble { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@keyframes mg-spark { to { transform: scale(.62) rotate(45deg); opacity: .7; } }
+@keyframes mg-flap { to { transform: scaleX(.6); } }
+@keyframes mg-spin { to { transform: rotate(1turn); } }
+@keyframes mm-flash { 0%, 20% { opacity: 0; transform: scale(.3); } 23% { opacity: 1; } 30%, 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes mm-streak-x { 0%, 51% { opacity: 0; transform: scaleX(0); } 53% { opacity: 1; transform: scaleX(.12); } 60% { opacity: 1; transform: scaleX(1); } 70%, 100% { opacity: 0; transform: scaleX(1); } }
+@keyframes mm-streak-y { 0%, 51% { opacity: 0; transform: scaleY(0); } 53% { opacity: 1; transform: scaleY(.12); } 60% { opacity: 1; transform: scaleY(1); } 70%, 100% { opacity: 0; transform: scaleY(1); } }
+@keyframes mm-bolt {
+  0%, 51% { opacity: 0; transform: none; }
+  53% { opacity: 1; transform: none; }
+  61% { opacity: 1; transform: translate(calc(var(--tx) * 100%), calc(var(--ty) * 100%)); }
+  64%, 100% { opacity: 0; transform: translate(calc(var(--tx) * 100%), calc(var(--ty) * 100%)); }
+}
+@keyframes mm-blast {
+  0%, 51% { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+  53% { opacity: 1; transform: translate(-50%, -50%) scale(.2); }
+  60% { opacity: .95; transform: translate(-50%, -50%) scale(1); }
+  68%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1); }
+}
+@keyframes mm-ring { 0%, 52% { opacity: 0; transform: translate(-50%, -50%) scale(.1); } 54% { opacity: 1; } 66%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); } }
+@keyframes mm-beam { 0%, 52% { opacity: 0; transform: rotate(var(--a)) scaleX(0); } 54% { opacity: 1; } 59% { opacity: 1; transform: rotate(var(--a)) scaleX(1); } 66%, 100% { opacity: 0; transform: rotate(var(--a)) scaleX(1); } }
+@keyframes mm-goal {
+  0%, 65% { transform: none; opacity: 1; }
+  68% { transform: scale(1.18) rotate(-6deg); opacity: 1; }
+  72%, 94% { transform: scale(.3) rotate(12deg); opacity: 0; }
+  95%, 100% { transform: none; opacity: 1; }
+}
+@keyframes mm-sparkle { 0%, 65% { opacity: 0; transform: scale(.2); } 68% { opacity: 1; transform: scale(1.6); } 76%, 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes mm-finger {
+  0% { opacity: 0; transform: translate(calc(var(--ac) * 100%), calc(var(--ar) * 100%)) scale(1.12); }
+  3% { opacity: 1; transform: translate(calc(var(--ac) * 100%), calc(var(--ar) * 100%)) scale(1.12); }
+  5% { opacity: 1; transform: translate(calc(var(--ac) * 100%), calc(var(--ar) * 100%)) scale(.94); }
+  12% { opacity: 1; transform: translate(calc((var(--ac) + var(--mc)) * 100%), calc((var(--ar) + var(--mr)) * 100%)) scale(.94); }
+  16%, 32% { opacity: 0; transform: translate(calc((var(--ac) + var(--mc)) * 100%), calc((var(--ar) + var(--mr)) * 100%)) scale(1.1); }
+  33% { opacity: 0; transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)) scale(1.12); }
+  36% { opacity: 1; transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)) scale(1.12); }
+  39% { opacity: 1; transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)) scale(.94); }
+  48% { opacity: 1; transform: translate(calc((var(--bc) + var(--fc)) * 100%), calc((var(--br) + var(--fr)) * 100%)) scale(.94); }
+  52%, 100% { opacity: 0; transform: translate(calc((var(--bc) + var(--fc)) * 100%), calc((var(--br) + var(--fr)) * 100%)) scale(1.1); }
+}
+@keyframes mm-finger-once {
+  0%, 33% { opacity: 0; transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)) scale(1.12); }
+  36% { opacity: 1; transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)) scale(1.12); }
+  39% { opacity: 1; transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)) scale(.94); }
+  48% { opacity: 1; transform: translate(calc((var(--bc) + var(--fc)) * 100%), calc((var(--br) + var(--fr)) * 100%)) scale(.94); }
+  52%, 100% { opacity: 0; transform: translate(calc((var(--bc) + var(--fc)) * 100%), calc((var(--br) + var(--fr)) * 100%)) scale(1.1); }
+}
+
+/* Reduced motion (OS or the in-game setting, see main.ts): each mini-board holds one still frame that explains the swipe:
+   the special in place, the finger on it with a swipe arrow, and what its blast will reach. */
+.play-guide--still .mm-mini *, .play-guide--still .mm-mini *::before, .play-guide--still .mm-mini *::after { animation: none !important; }
+.play-guide--still .mm-mini__layer { animation: none !important; }
+.play-guide--still .mg--make, .play-guide--still .mg--merge { opacity: 0; }
+.play-guide--still .mg--room { transform: translate(calc(var(--mc) * -100%), calc(var(--mr) * -100%)); }
+.play-guide--still .mm-finger { transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)); }
+.play-guide--still .mm-swipe, .play-guide--still .mm-area, .play-guide--still .mm-beam--path { display: block; }
+.play-guide--still .mm-streak { opacity: .55; }
+.play-guide--still .mm-beam { opacity: .6; transform: rotate(var(--a)); }
+.play-guide--still .mg__gem--pop { box-shadow: 0 0 0 2px #ffe08f, 0 0 8px #ffd36ecc; }
+.play-guide--still .mm-mini--bomb .mg__gem--pop { box-shadow: none; }

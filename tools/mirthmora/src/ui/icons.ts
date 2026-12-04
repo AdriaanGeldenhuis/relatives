@@ -32,6 +32,13 @@ const paths: Record<string, string> = {
   snow: '<path d="M12 2v20M3.4 7l17.2 10M3.4 17 20.6 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',
   rescue: '<path d="M12 18c-2-3-8-6-8-11a3 3 0 0 1 5-2l3 2 3-2a3 3 0 0 1 5 2c0 5-6 8-8 11Z"/><path d="M9 11h.1m5.9 0h.1"/>',
   deliver: '<path d="M3 20h18M5 20V6h14v14m-9 0v-8h4v8M12 2v4"/>',
+  // Specials, in the board's shape language: a big double arrow across a gem, a round bomb with a lit fuse, wings, an orb.
+  'arrow-row': '<rect x="6" y="6" width="12" height="12" rx="3.6" fill="currentColor" stroke="none" opacity=".26"/><path d="M3.2 12h17.6M7.6 7.6 3.2 12l4.4 4.4m8.8-8.8 4.4 4.4-4.4 4.4" stroke-width="2.6"/>',
+  'arrow-column': '<rect x="6" y="6" width="12" height="12" rx="3.6" fill="currentColor" stroke="none" opacity=".26"/><path d="M12 3.2v17.6M7.6 7.6 12 3.2l4.4 4.4m-8.8 8.8 4.4 4.4 4.4-4.4" stroke-width="2.6"/>',
+  bomb: '<circle cx="10.6" cy="14" r="7.2" fill="currentColor" stroke="none"/><circle cx="8.2" cy="11.6" r="1.9" fill="#fff8e7" stroke="none" opacity=".6"/><path d="m14.9 8.8 1.8-1.8" stroke-width="3"/><path d="M17.2 6.5c.7-1.7 2.3-2.4 3.6-1.6" stroke-width="1.5"/><path d="m21.2.9.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z" fill="#ffb347" stroke="#ffb347" stroke-width=".9"/>',
+  butterfly: '<g fill="currentColor" stroke="none"><path d="M11.4 11.4C9 6.2 4.6 3.4 2.8 5c-1.5 1.4.1 5.4 8.6 6.4Z"/><path d="M11.4 12.6c-5 0-7.7 2.4-6.5 5.4 1 2.2 4.6.6 6.5-5.4Z" opacity=".8"/><path d="M12.6 11.4C15 6.2 19.4 3.4 21.2 5c1.5 1.4-.1 5.4-8.6 6.4Z"/><path d="M12.6 12.6c5 0 7.7 2.4 6.5 5.4-1 2.2-4.6.6-6.5-5.4Z" opacity=".8"/></g><path d="M12 8.6v9.2" stroke-width="2.1"/><path d="M12 8.6c-.3-1.6-1.2-2.6-2.5-3m2.5 3c.3-1.6 1.2-2.6 2.5-3" stroke-width="1.2"/>',
+  orb: '<g stroke-width="3.2"><path d="M12 4a8 8 0 0 1 6.9 4" stroke="#ff7a93"/><path d="M18.9 8a8 8 0 0 1 0 8" stroke="#ffc25e"/><path d="M18.9 16a8 8 0 0 1-6.9 4" stroke="#ffe27a"/><path d="M12 20a8 8 0 0 1-6.9-4" stroke="#5eee9b"/><path d="M5.1 16a8 8 0 0 1 0-8" stroke="#62d5fd"/><path d="M5.1 8A8 8 0 0 1 12 4" stroke="#c58bff"/></g><circle cx="12" cy="12" r="4.2" fill="#fff8e7" stroke="none"/><circle cx="10.6" cy="10.6" r="1.3" fill="#fff" stroke="none"/>',
+  specials: '<path d="m12 2.6 7.4 9.4-7.4 9.4L4.6 12Z"/><path d="M12 7.6c.3 2.3 1 3 3.3 3.4-2.3.4-3 1.1-3.3 3.4-.3-2.3-1-3-3.3-3.4 2.3-.4 3-1.1 3.3-3.4Z" fill="currentColor" stroke="none"/>',
 };
 
 export const icon = (id: string, className = '') =>

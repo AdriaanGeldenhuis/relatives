@@ -15,7 +15,7 @@
     {
       "number": 2,
       "name": "Aurora Lines",
-      "focus": "Aim Lightning and cross-board combinations through split lanes.",
+      "focus": "Aim Arrows and combos through split lanes.",
       "firstLevel": 36,
       "lastLevel": 40
     },
@@ -233,7 +233,7 @@
         [null, null, null, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "amber", "special": "lightning-column"}, null, null],
         [null, null, null, null, null, null, null, null]
       ],
-      "tutorial": {"title": "Strike across the ice", "text": "A row of four makes Lightning. Match that special again or swap it with another special to strike across the ice.", "highlight": [{"row": 4, "col": 5}, {"row": 3, "col": 5}]}
+      "tutorial": {"title": "Arrows across the ice", "text": "Four in a line make an Arrow. Swipe an Arrow to break the ice along its whole line.", "highlight": [{"row": 4, "col": 5}, {"row": 3, "col": 5}]}
     },
     {
       "id": "frozen-35",
@@ -341,7 +341,7 @@
         [null, null, null, null, {"color": "gold", "special": "lightning-column"}, {"color": "ruby", "special": "bomb"}, null, null],
         [null, null, null, null, null, null, null, null]
       ],
-      "tutorial": {"title": "Follow the lightning", "text": "A Lightning gem shows the direction it strikes. Swap these two to clear a row and a column.", "highlight": [{"row": 2, "col": 5}, {"row": 2, "col": 6}]}
+      "tutorial": {"title": "Follow the arrows", "text": "An Arrow breaks the line it points along. Swipe these two Arrows together to clear a row and a column.", "highlight": [{"row": 2, "col": 5}, {"row": 2, "col": 6}]}
     },
     {
       "id": "frozen-37",
@@ -1284,7 +1284,7 @@
       ],
       "realmShift": ["right"],
       "initialEnergy": 100,
-      "tutorial": {"title": "Turn the current", "text": "Arm Right, then use Lightning to clear the puffin’s row and slide it to the exit."}
+      "tutorial": {"title": "Turn the current", "text": "Arm Right, then fire an Arrow to clear the puffin’s row and slide it to the exit."}
     },
     {
       "id": "frozen-54",
@@ -1670,7 +1670,7 @@
       "number": 60,
       "chapter": 6,
       "gold": 50,
-      "mastery": {"kind": "combo", "target": 3, "text": "Unleash three special combinations in one victory."},
+      "mastery": {"kind": "combo", "target": 3, "text": "Make three combos in one win."},
       "mask": [
         [false, false, false, true, true, false, false, false],
         [false, true, true, true, true, true, true, false],

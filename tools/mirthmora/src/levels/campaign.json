@@ -104,8 +104,8 @@
         [null, null, null, null, null, null, null, null]
       ],
       "tutorial": {
-        "title": "Make lightning",
-        "text": "Swipe this Golden Star up to match four stars and make Lightning. Match Lightning again, or swap two specials, to fire it.",
+        "title": "Make an Arrow",
+        "text": "Swipe this Golden Star up. Four stars in a line make an Arrow! Swipe an Arrow to break its whole line.",
         "highlight": [
           {
             "row": 3,
@@ -336,7 +336,7 @@
       ],
       "tutorial": {
         "title": "Find your wings",
-        "text": "Swipe the highlighted gem up to make a two-by-two square and earn a Mystic Butterfly. Activate it to free the moth.",
+        "text": "Swipe this Emerald Leaf up to make a square of four. That makes a Butterfly! Swipe a Butterfly and it flies off to free the moth.",
         "highlight": [
           {
             "row": 5,
@@ -757,8 +757,8 @@
         [null, null, null, null, null, null, null, null]
       ],
       "tutorial": {
-        "title": "Cross the sparks",
-        "text": "Swap the two Lightning Crystals to strike a row and column together.",
+        "title": "Arrow meets Arrow",
+        "text": "Swipe these two Arrows together for a combo. It breaks a whole row and a whole column!",
         "highlight": [
           {
             "row": 3,
@@ -776,7 +776,7 @@
       "mastery": {
         "kind": "combo",
         "target": 1,
-        "text": "Trigger a special combination."
+        "text": "Make a combo: swipe two specials together."
       }
     },
     {
@@ -870,8 +870,8 @@
         }
       ],
       "tutorial": {
-        "title": "Wake a Nova",
-        "text": "Swap the Nova Bomb with Lightning for a blast across three rows and three columns.",
+        "title": "Bomb meets Arrow",
+        "text": "Swipe the Bomb into the Arrow for a combo. It breaks three rows and three columns at once!",
         "highlight": [
           {
             "row": 3,
@@ -889,7 +889,7 @@
       "mastery": {
         "kind": "combo",
         "target": 1,
-        "text": "Trigger a special combination."
+        "text": "Make a combo: swipe two specials together."
       }
     },
     {
@@ -993,7 +993,7 @@
       "mastery": {
         "kind": "combo",
         "target": 1,
-        "text": "Send a combined special toward a rescue."
+        "text": "Swipe two specials together for a combo during the rescue."
       }
     },
     {
@@ -1044,7 +1044,7 @@
       ],
       "tutorial": {
         "title": "Wake the rainbow",
-        "text": "Swap a Rainbow Orb with a regular gem to clear every gem of that color.",
+        "text": "Swipe the Rainbow Orb into a gem. Every gem of that colour disappears!",
         "highlight": [
           {
             "row": 3,
@@ -1168,7 +1168,7 @@
       "mastery": {
         "kind": "combo",
         "target": 1,
-        "text": "Trigger a rainbow combination."
+        "text": "Swipe the Rainbow Orb into another special for a combo."
       }
     },
     {
@@ -1723,7 +1723,7 @@
       "mastery": {
         "kind": "combo",
         "target": 1,
-        "text": "Trigger a special combination during the rescue."
+        "text": "Swipe two specials together for a combo during the rescue."
       }
     },
     {
@@ -2253,7 +2253,7 @@
       "mastery": {
         "kind": "combo",
         "target": 1,
-        "text": "Trigger a special combination while freeing the grove."
+        "text": "Swipe two specials together for a combo while freeing the grove."
       }
     },
     {

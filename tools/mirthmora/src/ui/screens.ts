@@ -1,4 +1,6 @@
-import type { BoardSnapshot, Direction, GemColor, LevelDefinition, ObjectiveDefinition, ObjectiveProgress } from '../core/types';
+import type {
+  Board, BoardSnapshot, Direction, GemColor, LevelDefinition, ObjectiveDefinition, ObjectiveProgress, Position, Special, SpecialTarget,
+} from '../core/types';
 import { dailyForDate, expeditions, featuredExpedition, FOREST_FINALE } from '../levels';
 import { TRAIL_UNLOCK_LEVEL } from '../levels/trail';
 import { ACHIEVEMENTS, BOOSTER_IDS, BOOSTERS, DAILY_REWARD_GOLD } from '../storage';
@@ -39,16 +41,26 @@ const gems: Record<GemColor, [string, string]> = {
 
 const spirits: Record<string, string> = { ice: 'Ice', crate: 'Crates', stone: 'Stone Barriers', vines: 'Magical Vines', chain: 'Locked Chains', treasure: 'Treasure Boxes', barrier: 'Layered Barriers' };
 const creatureName = (id: string): string => id.split('-').map(word => word ? word[0].toUpperCase() + word.slice(1) : word).join(' ');
-const specials: Record<string, string> = { lightning: 'Lightning Crystals', 'lightning-row': 'Row Lightning', 'lightning-column': 'Column Lightning', butterfly: 'Mystic Butterflies', bomb: 'Nova Bombs', rainbow: 'Rainbow Orbs' };
+/** Goal names and chip icons for each special. Internal ids stay the engine's ('lightning' is any Arrow). */
+const specials: Record<SpecialTarget, { title: string; detail: string; graphic: string }> = {
+  lightning: { title: 'Fire Arrows', detail: 'Swipe an Arrow to clear its line', graphic: 'arrow-row' },
+  'lightning-row': { title: 'Fire Row Arrows', detail: 'Swipe a row Arrow to clear its row', graphic: 'arrow-row' },
+  'lightning-column': { title: 'Fire Column Arrows', detail: 'Swipe a column Arrow to clear its column', graphic: 'arrow-column' },
+  bomb: { title: 'Set off Bombs', detail: 'Swipe a Bomb to blast around it', graphic: 'bomb' },
+  butterfly: { title: 'Send Butterflies', detail: 'Swipe a Butterfly to send it to a goal', graphic: 'butterfly' },
+  rainbow: { title: 'Fire Rainbow Orbs', detail: 'Swipe a Rainbow Orb into a gem', graphic: 'orb' },
+};
 
-export function describeObjective(definition: ObjectiveDefinition): { title: string; detail: string; graphic: string; color?: GemColor } {
+export function describeObjective(definition: ObjectiveDefinition): { title: string; detail: string; graphic: string; color?: GemColor; special?: SpecialTarget | 'any' } {
   switch (definition.kind) {
     case 'collect': return { title: `Collect ${gems[definition.color][0]}`, detail: 'Match these gems', graphic: 'spark', color: definition.color };
     case 'destroy': return { title: `Clear ${definition.obstacle ? spirits[definition.obstacle] : 'Obstacles'}`, detail: 'Break every layer', graphic: definition.obstacle === 'ice' ? 'snow' : 'hammer' };
     case 'score': return { title: 'Earn points', detail: 'Make matches and cascades', graphic: 'trophy' };
     case 'rescue': return { title: definition.objectId ? `Rescue the ${creatureName(definition.objectId)}` : 'Rescue creatures', detail: 'Break the obstacle holding them', graphic: 'rescue' };
     case 'deliver': return { title: definition.objectId ? `Guide the ${creatureName(definition.objectId)} to an exit` : 'Guide creatures to an exit', detail: 'Guide the creature through its gate', graphic: 'deliver' };
-    case 'activate': return { title: definition.special ? `Activate ${specials[definition.special]}` : 'Activate specials', detail: 'Set off special gems', graphic: 'cross' };
+    case 'activate': return definition.special
+      ? { ...specials[definition.special], special: definition.special }
+      : { title: 'Fire specials', detail: 'Swipe special gems to fire them', graphic: 'specials', special: 'any' };
   }
 }
 
@@ -56,7 +68,7 @@ function objectiveIcon(details: ReturnType<typeof describeObjective>): string {
   const symbol = details.color
     ? `<svg class="gem-symbol" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${gems[details.color][1]}"></path></svg>`
     : icon(details.graphic);
-  return `<span class="objective-orb"${details.color ? ` data-gem="${details.color}"` : ''}>${symbol}</span>`;
+  return `<span class="objective-orb"${details.color ? ` data-gem="${details.color}"` : ''}${details.special ? ` data-special="${details.special}"` : ''}>${symbol}</span>`;
 }
 
 export function objectives(items: ObjectiveProgress[], id = '', compact = false): string {
@@ -226,6 +238,7 @@ export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: 
       <div class="board-slot">
         <div class="board-frame">
           <div id="board-host" class="board-host" style="${ratio}"></div>
+          <div class="special-tip-layer" data-special-tip aria-live="polite"></div>
           ${options.intro ? levelIntro(worldName, level.name, levelText(label)) : ''}
         </div>
       </div>
@@ -260,15 +273,200 @@ function levelIntro(world: string, name: string, number: string): string {
   </div>`;
 }
 
-export function howToPlayMarkup(): string {
-  const rules = [
-    ['swap', 'Make a match', 'Swipe a gem or tap two neighbors. Line up three gems of the same shape in a row or column.'],
-    ['cross', 'Create specials', 'Match four in a line for Lightning, four in a square for a Butterfly, a T or L for a Bomb, or five in a line for a Rainbow Orb. Swap two specials together to combine them.'],
-    ['deliver', 'Reach the goal', 'Complete each goal above the board before your moves run out. For deliveries, clear a path between the creature and a marked exit.'],
-    ['spark', 'Turn gravity', 'When Realm Shift is ready, choose a direction. Your next valid match and every cascade from it fall that way.'],
-  ];
-  return dialogMarkup('How to Play', 'Puzzle guide', `<ol class="play-guide">${rules.map(([graphic, title, copy]) => `<li>${icon(graphic)}<div><strong>${title}</strong><p>${copy}</p></div></li>`).join('')}</ol>`,
-    button('dismiss', 'Back to the board', { tone: 'gold', graphic: 'check' }));
+/* How to Play mini-boards: each special card loops a tiny 5 × 5 board in pure CSS (style.css, "mini-boards").
+   A finger swipes a gem in, the matched gems slide together into the special, new gems drop in, the finger swipes the
+   special and its effect plays. Every gem is an outer piece that moves (its role) around an inner gem that may pop. */
+type Cell = readonly [number, number];
+type MiniSpecial = 'arrow-row' | 'arrow-column' | 'bomb' | 'butterfly' | 'orb';
+interface MiniCard {
+  id: string; title: string; caption: string; graphic: string;
+  /** Five rows of gem codes (r s g e a o); '.' leaves a cell for a special or a goal tile. */
+  rows: readonly string[];
+  special: { kind: MiniSpecial; at: Cell; color: GemColor };
+  /** The gem the first swipe moves into the special's cell. Without it the special starts on the board. */
+  make?: Cell;
+  merge?: readonly Cell[];
+  /** Gem codes that drop into the merged cells, in the same order. */
+  refill?: string;
+  /** A second special waiting where the first is swiped (a combo). */
+  partner?: { kind: MiniSpecial; color: GemColor };
+  /** The swipe that fires the special. */
+  fire: Cell;
+  /** Seconds after the blast at which a gem at this final cell pops, or undefined when the effect misses it. */
+  pop?: (at: Cell, color: GemColor) => number | undefined;
+  effect: (fireAt: Cell, popped: Cell[]) => string;
+}
+
+const gemCodes: Record<string, GemColor> = { r: 'ruby', s: 'sapphire', g: 'gold', e: 'emerald', a: 'amethyst', o: 'amber' };
+const cellVars = ([row, col]: Cell, prefix = '') => `--${prefix}r:${row};--${prefix}c:${col}`;
+const same = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1];
+const step = (seconds: number) => Math.round(seconds * 100) / 100;
+
+function miniSpecialArt(kind: MiniSpecial): string {
+  switch (kind) {
+    case 'arrow-row':
+    case 'arrow-column': return `<b class="mg__gem"></b><svg class="mg-mark${kind === 'arrow-column' ? ' mg-mark--column' : ''}" viewBox="0 0 24 24"><use href="#mm-arrow"/></svg>`;
+    case 'bomb': return '<b class="mg-wobble"><svg class="mg-bomb" viewBox="0 0 24 24"><use href="#mm-bomb"/></svg><i class="mg-fuse"></i></b>';
+    case 'butterfly': return '<svg class="mg-wings" viewBox="0 0 36 24"><use href="#mm-wings"/></svg><b class="mg__gem"></b>';
+    case 'orb': return '<b class="mg-orb"></b>';
+  }
+}
+
+const streak = (axis: 'row' | 'column', at: Cell) => `<i class="mm-fx mm-streak mm-streak--${axis}" style="${cellVars(at)}"></i>`
+  + (axis === 'row'
+    ? [-1, 1].map(side => `<i class="mm-fx mm-bolt" style="${cellVars(at)};--tx:${side * (side < 0 ? at[1] : 4 - at[1])};--ty:0;--rot:${side < 0 ? 180 : 0}deg"><svg viewBox="0 0 24 24"><use href="#mm-chevron"/></svg></i>`)
+    : [-1, 1].map(side => `<i class="mm-fx mm-bolt" style="${cellVars(at)};--tx:0;--ty:${side * (side < 0 ? at[0] : 4 - at[0])};--rot:${side < 0 ? -90 : 90}deg"><svg viewBox="0 0 24 24"><use href="#mm-chevron"/></svg></i>`)).join('');
+
+const miniCards: readonly MiniCard[] = [
+  {
+    id: 'arrow', title: 'Arrow', graphic: 'arrow-row', caption: '4 in a line makes an Arrow. Swipe it to clear its whole row or column.',
+    rows: ['segra', 'gaesr', 'oaoor', 'eosge', 'areag'],
+    make: [3, 1], merge: [[2, 0], [2, 2], [2, 3]], refill: 'ges',
+    special: { kind: 'arrow-row', at: [2, 1], color: 'amber' }, fire: [0, 1],
+    pop: ([row, col]) => row === 2 ? step(Math.abs(col - 2) * 0.09) : undefined,
+    effect: at => streak('row', at),
+  },
+  {
+    id: 'bomb', title: 'Bomb', graphic: 'bomb', caption: 'A T or L shape makes a Bomb. Swipe it to blast everything around it.',
+    rows: ['argso', 'soerg', 'geaer', 'rseoa', 'ogeas'],
+    make: [1, 2], merge: [[2, 1], [2, 3], [3, 2], [4, 2]], refill: 'ragr',
+    special: { kind: 'bomb', at: [2, 2], color: 'emerald' }, fire: [0, 1],
+    pop: ([row, col]) => Math.abs(row - 2) <= 2 && Math.abs(col - 3) <= 2 ? step(Math.max(Math.abs(row - 2), Math.abs(col - 3)) * 0.06) : undefined,
+    effect: at => `<i class="mm-fx mm-blast" style="${cellVars(at)}"></i><i class="mm-fx mm-ring" style="${cellVars(at)}"></i><i class="mm-fx mm-area" style="${cellVars(at)}"></i>`,
+  },
+  {
+    id: 'butterfly', title: 'Butterfly', graphic: 'butterfly', caption: 'A square of 4 makes a Butterfly. Swipe it and it flies to your goal.',
+    rows: ['gsre.', 'rogsa', 'earag', 'saaor', 'orsge'],
+    make: [2, 3], merge: [[2, 1], [3, 1], [3, 2]], refill: 'goe',
+    special: { kind: 'butterfly', at: [2, 2], color: 'amethyst' }, fire: [1, 0],
+    effect: ([row, col]) => {
+      const goal: Cell = [0, 4];
+      const [dy, dx] = [goal[0] - row, goal[1] - col];
+      return `<i class="mm-fx mm-beam mm-beam--path" style="${cellVars([row, col])};--len:${Math.hypot(dx, dy).toFixed(3)};--a:${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}deg"></i>`
+        + `<i class="mm-goal" style="${cellVars(goal)}"></i><i class="mm-fx mm-sparkle" style="${cellVars(goal)}"></i>`;
+    },
+  },
+  {
+    id: 'rainbow', title: 'Rainbow Orb', graphic: 'orb', caption: '5 in a line makes a Rainbow Orb. Swipe it into a gem to clear that whole colour.',
+    rows: ['rgear', 'gareo', 'ssoss', 'resga', 'argor'],
+    make: [3, 2], merge: [[2, 0], [2, 1], [2, 3], [2, 4]], refill: 'agee',
+    special: { kind: 'orb', at: [2, 2], color: 'sapphire' }, fire: [-1, 0],
+    pop: ([row, col], color) => color === 'ruby' ? step(0.12 + Math.hypot(row - 1, col - 2) * 0.05) : undefined,
+    effect: ([row, col], popped) => popped.map(([toRow, toCol]) => {
+      const [dy, dx] = [toRow - row, toCol - col];
+      return `<i class="mm-fx mm-beam" style="${cellVars([row, col])};--len:${Math.hypot(dx, dy).toFixed(3)};--a:${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}deg"></i>`;
+    }).join(''),
+  },
+  {
+    id: 'combo', title: 'Mix two specials', graphic: 'specials', caption: 'Swipe two specials together for a giant combo!',
+    rows: ['gerag', 'rsage', 'e..rg', 'agesr', 'srgea'],
+    special: { kind: 'arrow-row', at: [2, 1], color: 'amber' }, partner: { kind: 'arrow-column', color: 'sapphire' }, fire: [0, 1],
+    pop: ([row, col]) => row === 2 || col === 2 ? step((Math.abs(row - 2) + Math.abs(col - 2)) * 0.09) : undefined,
+    effect: at => streak('row', at) + streak('column', at),
+  },
+];
+
+function miniBoard(card: MiniCard): string {
+  const { special, make, fire } = card;
+  const [row, col] = special.at;
+  const target: Cell = [row + fire[0], col + fire[1]];
+  const swipe = `--fr:${fire[0]};--fc:${fire[1]}`;
+  const made = make ? `--mr:${row - make[0]};--mc:${col - make[1]}` : '';
+  const pieces: string[] = [];
+  const popped: Cell[] = [];
+  const piece = (at: Cell, color: GemColor, role: string, vars: string, end: Cell | undefined) => {
+    const delay = end && card.pop?.(end, color);
+    if (end && delay !== undefined) popped.push(end);
+    const inner = delay !== undefined ? `<b class="mg__gem mg__gem--pop" style="--d:${delay}s"></b>`
+      : `<b class="mg__gem${role === 'make' || role === 'merge' ? ' mg__gem--glow' : ''}"></b>`;
+    pieces.push(`<i class="mg${role ? ` mg--${role}` : ''}" data-gem="${color}" style="${cellVars(at)}${vars ? `;${vars}` : ''}">${inner}</i>`);
+  };
+  card.rows.forEach((line, r) => [...line].forEach((code, c) => {
+    const color = gemCodes[code];
+    const at: Cell = [r, c];
+    if (!color) return;
+    if (make && same(at, make)) piece(at, color, 'make', made, undefined);
+    else if (make && same(at, special.at)) piece(at, color, 'room', made, make);
+    else if (card.merge?.some(cell => same(cell, at))) piece(at, color, 'merge', `--gr:${row - r};--gc:${col - c}`, undefined);
+    else if (same(at, target)) piece(at, color, 'shift', swipe, special.at);
+    else piece(at, color, '', '', at);
+  }));
+  card.merge?.forEach((at, index) => {
+    const shifted = same(at, target);
+    piece(at, gemCodes[card.refill?.[index] ?? 'g']!, shifted ? 'refill-shift' : 'refill', shifted ? swipe : '', shifted ? special.at : at);
+  });
+  const role = card.partner ? 'special-pre' : special.kind === 'butterfly' ? 'fly' : 'special';
+  const fly = special.kind === 'butterfly' ? ';--tr:-3;--tc:2' : '';
+  pieces.push(`<i class="mg mg-special mg-special--${special.kind} mg--${role}" data-gem="${special.color}" style="${cellVars(special.at)};${swipe}${fly}">${miniSpecialArt(special.kind)}</i>`);
+  if (card.partner) pieces.push(`<i class="mg mg-special mg-special--${card.partner.kind} mg--partner" data-gem="${card.partner.color}" style="${cellVars(target)};${swipe}">${miniSpecialArt(card.partner.kind)}</i>`);
+  if (make) pieces.push(`<i class="mm-fx mm-flash" style="${cellVars(special.at)}"></i>`);
+  const finger = `<i class="mm-finger${make ? '' : ' mm-finger--once'}" style="${cellVars(make ?? special.at, 'a')};${made || '--mr:0;--mc:0'};${cellVars(special.at, 'b')};${swipe}"><svg viewBox="0 0 24 24"><use href="#mm-hand"/></svg></i>`;
+  const cue = `<i class="mm-swipe" style="${cellVars(special.at)};${swipe};--rot:${Math.round(Math.atan2(fire[0], fire[1]) * 180 / Math.PI)}deg"><svg viewBox="0 0 24 24"><use href="#mm-chevron"/></svg></i>`;
+  return `<div class="mm-mini mm-mini--${card.id}" aria-hidden="true"><div class="mm-mini__layer"><div class="mm-mini__shake">${pieces.join('')}${card.effect(target, popped)}</div>${cue}${finger}</div></div>`;
+}
+
+/** Shapes the mini-boards reuse: a double arrow, a round bomb, butterfly wings, a swipe chevron and a pointing hand. */
+const miniSprites = `<svg class="mm-sprites" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+  <radialGradient id="mm-bomb-shade" cx=".36" cy=".32" r=".78"><stop offset=".42" stop-color="#12061f" stop-opacity="0"/><stop offset="1" stop-color="#12061f" stop-opacity=".62"/></radialGradient>
+  <symbol id="mm-arrow" viewBox="0 0 24 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12h18.8M7.4 7.2 2.6 12l4.8 4.8m9.2-9.6 4.8 4.8-4.8 4.8" stroke="#2b1203" stroke-opacity=".6" stroke-width="5.6"/><path d="M2.6 12h18.8M7.4 7.2 2.6 12l4.8 4.8m9.2-9.6 4.8 4.8-4.8 4.8" stroke="#fff6cf" stroke-width="3"/></g></symbol>
+  <symbol id="mm-bomb" viewBox="0 0 24 24"><circle cx="11.2" cy="13.6" r="8.6" fill="currentColor"/><circle cx="11.2" cy="13.6" r="8.6" fill="url(#mm-bomb-shade)"/><ellipse cx="8.2" cy="10.2" rx="2.8" ry="1.8" fill="#fff" opacity=".6" transform="rotate(-35 8.2 10.2)"/><rect x="14.6" y="4.4" width="4.2" height="3.6" rx="1" fill="#4b3a60" transform="rotate(45 16.7 6.2)"/><path d="M18.2 4.6c.7-1.6 2-2.3 3.3-1.8" fill="none" stroke="#e0c08f" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="mm-wings" viewBox="0 0 36 24"><g stroke="#b45be0" stroke-width=".9"><path d="M17 11C14 4 7 0 3.6 2.2 1 4 3 10 17 11.6Z" fill="#ffd9f6"/><path d="M17 12.6c-7 0-11 3.4-9.4 7.4 1.4 3 6.6.8 9.4-7.4Z" fill="#f3b6ff"/><path d="M19 11c3-7 10-11 13.4-8.8C35 4 33 10 19 11.6Z" fill="#ffd9f6"/><path d="M19 12.6c7 0 11 3.4 9.4 7.4-1.4 3-6.6.8-9.4-7.4Z" fill="#f3b6ff"/></g></symbol>
+  <symbol id="mm-chevron" viewBox="0 0 24 24"><path d="m8.5 4.5 7.5 7.5-7.5 7.5" fill="none" stroke="#fff3c4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="mm-hand" viewBox="0 0 24 24"><path d="M8.6 13.4V4.2a1.7 1.7 0 0 1 3.4 0v6.2l.2-.6a1.6 1.6 0 0 1 3.1.6v.4a1.6 1.6 0 0 1 3.1.4v.5a1.6 1.6 0 0 1 3 .8v3.1c0 4-2.8 6.6-6.6 6.6h-1.4c-2.1 0-3.5-.8-4.8-2.4l-3.6-4.6a1.7 1.7 0 0 1 2.6-2.2Z" fill="#fff8ec" stroke="#2d1742" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+</defs></svg>`;
+
+/** How to Play. With reduced motion (OS or in-game setting) every mini-board shows one still frame that explains the swipe. */
+export function howToPlayMarkup(still = false): string {
+  const row = (graphic: string, title: string, copy: string) => `<li>${icon(graphic)}<div><strong>${title}</strong><p>${copy}</p></div></li>`;
+  const cards = miniCards.map(card => `<li class="play-guide__special" data-special-card="${card.id}">${miniBoard(card)}<div><strong>${icon(card.graphic)} ${escape(card.title)}</strong><p>${escape(card.caption)}</p></div></li>`).join('');
+  return dialogMarkup('How to Play', 'Puzzle guide', `${miniSprites}<ol class="play-guide${still ? ' play-guide--still' : ''}">
+    ${row('swap', 'Make a match', 'Swipe a gem or tap two neighbors. Line up three gems of the same shape in a row or column.')}
+    ${cards}
+    ${row('deliver', 'Reach the goal', 'Complete each goal above the board before your moves run out. For deliveries, clear a path between the creature and a marked exit.')}
+    ${row('spark', 'Turn gravity', 'When Realm Shift is ready, choose a direction. Your next valid match and every cascade from it fall that way.')}
+  </ol>`, button('dismiss', 'Back to the board', { tone: 'gold', graphic: 'check' }));
+}
+
+/** First-time special tips: Lumi names a special the first time it sits on the board. */
+export type TipKind = Special | 'combo';
+const tipText: Record<TipKind, string> = {
+  'lightning-row': 'An Arrow! Swipe it any way to break the whole row.',
+  'lightning-column': 'An Arrow! Swipe it any way to break the whole column.',
+  bomb: 'A Bomb! Swipe it to blast everything around it.',
+  butterfly: 'A Butterfly! Swipe it and it flies to your goal.',
+  rainbow: 'A Rainbow Orb! Swipe it into a gem to clear that whole colour.',
+  combo: 'Swipe two specials together for a giant combo!',
+};
+
+/** The specials a level's own lesson already teaches, so their first-time tips count as seen. */
+export function tipsTaughtBy(lesson: string): TipKind[] {
+  const taught: TipKind[] = [];
+  if (/\bArrows?\b/.test(lesson)) taught.push('lightning-row', 'lightning-column');
+  if (/\bBombs?\b/.test(lesson)) taught.push('bomb');
+  if (/\bButterfl(y|ies)\b/.test(lesson)) taught.push('butterfly');
+  if (/\bRainbow Orbs?\b/.test(lesson)) taught.push('rainbow');
+  if (/\bcombos?\b/i.test(lesson)) taught.push('combo');
+  return taught;
+}
+
+/** The next tip to show: a special made this move first, then any on the board, then two specials side by side. */
+export function nextSpecialTip(board: Board, fresh: readonly number[], unseen: (kind: TipKind) => boolean): { kind: TipKind; cells: Position[] } | undefined {
+  const found = board.flatMap((line, row) => line.flatMap((tile, col) => tile?.kind === 'gem' && tile.special ? [{ id: tile.id, kind: tile.special, at: { row, col } }] : []));
+  const single = [...found.filter(item => fresh.includes(item.id)), ...found].find(item => unseen(item.kind));
+  if (single) return { kind: single.kind, cells: [single.at] };
+  if (!unseen('combo')) return undefined;
+  for (const item of found) {
+    const partner = found.find(other => other.at.row === item.at.row && other.at.col === item.at.col + 1
+      || other.at.col === item.at.col && other.at.row === item.at.row + 1);
+    if (partner) return { kind: 'combo', cells: [item.at, partner.at] };
+  }
+  return undefined;
+}
+
+export function specialTipMarkup(kind: TipKind, cosmetic: string): string {
+  return `<div class="special-tip" data-tip="${kind}"><span class="special-tip__ring"></span>
+    <div class="special-tip__bubble"><img class="lumi-avatar" data-cosmetic="${escape(cosmetic)}" src="${artUrl('lumi.webp')}" alt="" />
+    <p class="special-tip__copy"><b>Lumi</b> <span data-special-tip-text>${escape(tipText[kind])}</span></p></div></div>`;
 }
 
 export function victorySummary({ rating, score, starsEarned, goldEarned, next }: {

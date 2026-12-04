@@ -23,9 +23,10 @@ import { levelLabel, levelRating, mastered, matchSavedRun, newRun, recordAction,
 import type { ActiveGame, Challenge } from './ui/runs';
 import {
   achievementsPage, arcadeLink, artUrl, boardControls, boardScore, boardStats, button, chrome, dailyPage, dialogMarkup, escape, expeditionPage,
-  format, gameLayout, howToPlayMarkup, inventoryPage, lumiMessage, modalText, objectives, profilePage, realmMeter, settingsPage, victorySummary, wallet,
+  format, gameLayout, howToPlayMarkup, inventoryPage, lumiMessage, modalText, nextSpecialTip, objectives, profilePage, realmMeter, settingsPage,
+  specialTipMarkup, tipsTaughtBy, victorySummary, wallet,
 } from './ui/screens';
-import type { Screen } from './ui/screens';
+import type { Screen, TipKind } from './ui/screens';
 import { mountTrailPreviews, trailPage } from './ui/trail';
 import { landmarkScene, mapPage, restorationPage } from './ui/worlds';
 import type { ForestAnchors, ForestLandmarkId, ForestView } from './world/forest';
@@ -39,6 +40,28 @@ const firstLevel = campaignLevels[0]!;
 const pages = new Set<Screen>(['home', 'map', 'levels', 'daily', 'expeditions', 'trail', 'inventory', 'restoration', 'achievements', 'settings', 'profile']);
 const directions = ['down', 'up', 'left', 'right'] as const;
 const gestureOptions = { passive: true } as const;
+const SEEN_TIPS_KEY = 'mirthmora.seenSpecialTips';
+const TIP_MS = 5000;
+
+/** Which first-time special tips this device has shown. Kept in localStorage, outside the save, with a memory fallback. */
+class SeenTips {
+  private readonly seen = new Set<string>();
+
+  constructor() {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(SEEN_TIPS_KEY) ?? '[]');
+      if (Array.isArray(stored)) for (const kind of stored) if (typeof kind === 'string') this.seen.add(kind);
+    } catch { /* Storage is blocked or the value is damaged: remember tips for this visit only. */ }
+  }
+
+  has(kind: TipKind): boolean { return this.seen.has(kind); }
+
+  add(kind: TipKind): void {
+    if (this.seen.has(kind)) return;
+    this.seen.add(kind);
+    try { localStorage.setItem(SEEN_TIPS_KEY, JSON.stringify([...this.seen])); } catch { /* Memory only. */ }
+  }
+}
 
 class GameApp {
   private screen: Screen = 'home';
@@ -62,6 +85,10 @@ class GameApp {
   private busy = false;
   private updateReady = false;
   private readonly audio = new GameAudio();
+  private readonly seenTips = new SeenTips();
+  private tipTimer?: ReturnType<typeof setTimeout>;
+  /** Tile ids of the specials the current move created, so Lumi names a fresh special before an older one. */
+  private freshSpecials: number[] = [];
 
   constructor(private readonly store: PlayerStore, profile: PlayerProfile) {
     this.profile = profile;
@@ -141,6 +168,7 @@ class GameApp {
   private render(screen: Screen): void {
     this.viewRevision++;
     clearTimeout(this.noteTimer);
+    clearTimeout(this.tipTimer);
     this.board?.destroy();
     this.board = undefined;
     this.forest?.dispose();
@@ -249,6 +277,7 @@ class GameApp {
         const current = this.active?.engine.getSnapshot() ?? snapshot;
         this.updateDirection(current);
         this.previewTutorial(current);
+        this.offerSpecialTip(current);
       },
     });
   }
@@ -314,6 +343,69 @@ class GameApp {
     if (!note) return;
     note.textContent = text;
     if (text && !hold) this.noteTimer = setTimeout(() => { note.textContent = ''; }, 2800);
+  }
+
+  /** The first time a kind of special sits on the board, Lumi names it in a bubble over the board. Never during a level lesson. */
+  private offerSpecialTip(snapshot: BoardSnapshot): void {
+    const layer = APP.querySelector<HTMLElement>('[data-special-tip]');
+    if (!layer || layer.childElementCount || !this.active || this.screen !== 'game' || this.modalKind || snapshot.phase !== 'WAITING_FOR_INPUT') return;
+    const lesson = this.tutorialMessage(snapshot);
+    if (lesson) {
+      // Lumi's own lesson has the floor. The specials it teaches count as seen; the others wait until it is over.
+      for (const kind of tipsTaughtBy(lesson)) this.seenTips.add(kind);
+      return;
+    }
+    const intro = APP.querySelector('.level-intro');
+    if (intro) {
+      intro.addEventListener('animationend', event => {
+        if (event.target === intro && this.active) this.offerSpecialTip(this.active.engine.getSnapshot());
+      });
+      return;
+    }
+    const tip = nextSpecialTip(snapshot.board, this.freshSpecials, kind => !this.seenTips.has(kind));
+    if (!tip) return;
+    this.seenTips.add(tip.kind);
+    layer.innerHTML = specialTipMarkup(tip.kind, this.profile.selectedCosmetic);
+    this.placeSpecialTip(layer, tip.cells);
+    clearTimeout(this.tipTimer);
+    this.tipTimer = setTimeout(() => this.hideSpecialTip(), TIP_MS);
+  }
+
+  /** Rings the special's cells and hangs the bubble above or below them, whichever side has more board. */
+  private placeSpecialTip(layer: HTMLElement, cells: readonly Position[]): void {
+    const tip = layer.querySelector<HTMLElement>('.special-tip');
+    const ring = layer.querySelector<HTMLElement>('.special-tip__ring');
+    const bubble = layer.querySelector<HTMLElement>('.special-tip__bubble');
+    const frame = layer.getBoundingClientRect();
+    const boxes = cells.flatMap(at => {
+      const cell = APP.querySelector(`#board-host button[data-row="${at.row}"][data-col="${at.col}"]`);
+      return cell ? [cell.getBoundingClientRect()] : [];
+    });
+    if (!tip || !ring || !bubble || !boxes.length || !frame.width || !frame.height) return;
+    const left = Math.min(...boxes.map(box => box.left)) - frame.left;
+    const top = Math.min(...boxes.map(box => box.top)) - frame.top;
+    const right = Math.max(...boxes.map(box => box.right)) - frame.left;
+    const bottom = Math.max(...boxes.map(box => box.bottom)) - frame.top;
+    const percent = (value: number, size: number) => `${(value / size * 100).toFixed(2)}%`;
+    Object.assign(ring.style, {
+      left: percent(left, frame.width), top: percent(top, frame.height),
+      width: percent(right - left, frame.width), height: percent(bottom - top, frame.height),
+    });
+    const below = (top + bottom) / 2 < frame.height / 2;
+    tip.dataset.place = below ? 'below' : 'above';
+    if (below) bubble.style.top = `${bottom + 10}px`;
+    else bubble.style.bottom = `${frame.height - top + 10}px`;
+    const width = bubble.offsetWidth;
+    const center = (left + right) / 2;
+    const x = Math.max(6, Math.min(frame.width - width - 6, center - width / 2));
+    bubble.style.left = `${x}px`;
+    bubble.style.setProperty('--tip-x', `${Math.max(16, Math.min(width - 16, center - x))}px`);
+  }
+
+  private hideSpecialTip(): void {
+    clearTimeout(this.tipTimer);
+    const layer = APP.querySelector('[data-special-tip]');
+    if (layer?.childElementCount) layer.replaceChildren();
   }
 
   private showHint(): void {
@@ -459,6 +551,10 @@ class GameApp {
     this.busy = true;
     const board = this.board;
     board?.setLocked(true);
+    if (action.type === 'swap' || action.type === 'booster') {
+      this.hideSpecialTip();
+      this.freshSpecials = [];
+    }
     if (action.type === 'swap') {
       this.boardNote('');
       board?.clearHint();
@@ -548,6 +644,7 @@ class GameApp {
       if (action.type === 'pause') this.showPause();
       else if (result.snapshot.phase === 'VICTORY') await this.presentVictory(milestone?.name);
       else if (result.snapshot.phase === 'DEFEAT') this.showDefeat();
+      else this.offerSpecialTip(result.snapshot);
     } finally {
       this.busy = false;
       this.board?.setLocked(false);
@@ -607,6 +704,7 @@ class GameApp {
 
   private presentEvent(display: BoardSnapshot, event: BoardEvent): void {
     this.audio.playEvent(event);
+    if (event.type === 'create' && event.tile.special) this.freshSpecials.push(event.tile.id);
     if (event.type === 'swap' && event.valid) {
       display.movesRemaining = this.active?.engine.getSnapshot().movesRemaining ?? display.movesRemaining;
       this.updateGame(display, false);
@@ -1006,7 +1104,10 @@ class GameApp {
         break;
       case 'shift-clear': await this.action({ type: 'queue-shift', direction: null }); break;
       case 'hint': this.showHint(); break;
-      case 'how-to-play': this.openDialog('help', howToPlayMarkup()); break;
+      case 'how-to-play':
+        // Reduced motion (the in-game setting or the system's) turns each mini-board into one still frame.
+        this.openDialog('help', howToPlayMarkup(this.profile.settings.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches));
+        break;
       case 'tutorial-skip': {
         const snapshot = this.active?.engine.getSnapshot();
         if (!snapshot || this.needsFirstShift(snapshot)) break;
@@ -1014,6 +1115,7 @@ class GameApp {
         this.board?.clearHint();
         this.updateTutorial(snapshot, true);
         APP.querySelector<HTMLElement>('[data-action="hint"]')?.focus({ preventScroll: true });
+        this.offerSpecialTip(snapshot);
         break;
       }
       case 'booster':
