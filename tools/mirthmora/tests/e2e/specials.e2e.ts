@@ -74,6 +74,10 @@ test('How to Play shows one mini-board card per special and a still frame for re
   // The test browser asks for reduced motion, so every mini-board holds one still frame.
   await expect(dialog.locator('.play-guide--still')).toHaveCount(1);
   expect(await animationNames(page)).toEqual(['none']);
+  // Each still frame also shows what its special reaches, the Bomb's dashed 5 x 5 area included.
+  const reach = await cards.evaluateAll(list => list.map(card => Math.max(0, ...[...card.querySelectorAll('.mm-streak, .mm-area, .mm-beam')]
+    .map(node => getComputedStyle(node).display === 'none' ? 0 : Number(getComputedStyle(node).opacity)))));
+  expect(reach.every(opacity => opacity > 0.5), JSON.stringify(reach)).toBe(true);
 
   // The narrow dialog scrolls down to the last card without any sideways overflow.
   const fits = await page.evaluate(() => {
@@ -112,6 +116,8 @@ test('Lumi names each new special once, without moving the board, and remembers 
   await swipe(page, [4, 3], [3, 3]);
   await expect(page.locator('[data-lumi-message]')).toContainText('you made a Bomb! Swipe it to blast everything around it.');
   await expect(page.locator(tip)).toHaveCount(0);
+  // The empty tip layer stays rendered, so its live region is in the accessibility tree before a tip arrives.
+  await expect(page.locator('[data-special-tip]')).toHaveCSS('display', 'block');
   expect(await seenTips(page)).toContain('bomb');
   expect(await frame.boundingBox()).toEqual(levelOne);
 

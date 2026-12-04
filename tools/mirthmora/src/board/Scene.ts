@@ -121,7 +121,7 @@ const BUTTERFLY_GEM = SIZE * 0.64;
  */
 const AMBIENT_INTERVAL = 22;
 /** A match that makes a special: its gems slide into the new special's cell, which then spins in. */
-const CREATION = { slide: 120, appear: 200, label: 700 };
+const CREATION = { slide: 120, appear: 200, label: 480 };
 /** The label's font size in board units: about 20 CSS px on a 320 px wide phone. */
 const LABEL_SIZE = 38;
 const LABELS: Record<Special, { text: string; color: string }> = {
@@ -129,7 +129,7 @@ const LABELS: Record<Special, { text: string; color: string }> = {
   'lightning-column': { text: 'ARROW!', color: '#fff4b8' },
   bomb: { text: 'BOMB!', color: '#ffc27a' },
   butterfly: { text: 'BUTTERFLY!', color: '#ffc8f1' },
-  rainbow: { text: 'RAINBOW!', color: '#ffffff' },
+  rainbow: { text: 'RAINBOW ORB!', color: '#ffffff' },
 };
 /** A popping gem caught in a blast is thrown this far outward (board units). */
 const BLAST_PUSH = 16;
@@ -245,6 +245,8 @@ export class BoardScene extends Phaser.Scene {
   private asleep = false;
   private waking = false;
   private wakeRequested = 0;
+  /** When the loop last went to sleep (performance.now() ms). */
+  private sleptAt = 0;
   /** Frame time for the specials' idle animation. */
   private clock = 0;
   private ambientTimer?: ReturnType<typeof setTimeout>;
@@ -263,10 +265,15 @@ export class BoardScene extends Phaser.Scene {
   private slideEnd = 0;
   /** "ARROW!", "BOMB!" … floating up from a newly made special. */
   private readonly labels: Phaser.GameObjects.Text[] = [];
+  /** Per label: bumped when it is reused, so the float that showed it before stops moving it. */
+  private readonly labelTokens: number[] = [];
+  /** Per label: when it was shown (performance.now() ms), so the oldest is reused first. */
+  private readonly labelShown: number[] = [];
   /** When the latest label has floated away (performance.now() ms), so page overlays can wait for it. */
   private labelsUntil = 0;
   private scoreText!: Phaser.GameObjects.Text;
-  private hintGhost!: Phaser.GameObjects.Image;
+  /** The Hint's sliding preview of the gem to move, dressed like it (a special shows as that special). */
+  private hintGhost!: Visual;
   private ready = false;
   private reducedMotion: boolean;
   private reducedFlashing: boolean;
@@ -293,7 +300,8 @@ export class BoardScene extends Phaser.Scene {
     this.overlay = this.make.graphics(undefined, false);
     this.effects = new BoardEffects(this, this.options.quality, BOARD_ART);
     this.effects.setBoard(this.snapshot.board[0].length, this.snapshot.board.length);
-    this.hintGhost = this.add.image(0, 0, BOARD_ART, 'ruby').setDepth(26).setVisible(false);
+    this.hintGhost = this.takeVisual();
+    this.hintGhost.container.setDepth(26).setVisible(false);
     this.scoreText = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif',
       fontSize: '20px',
@@ -303,7 +311,9 @@ export class BoardScene extends Phaser.Scene {
       strokeThickness: 4,
       resolution: this.renderScale,
     }).setDepth(35).setOrigin(0.5).setVisible(false);
-    for (let index = 0; index < 2; index++) {
+    for (let index = 0; index < 4; index++) {
+      this.labelTokens.push(0);
+      this.labelShown.push(0);
       this.labels.push(this.add.text(0, 0, '', {
         fontFamily: "'Outfit Variable', 'Trebuchet MS', system-ui, sans-serif",
         fontSize: `${LABEL_SIZE}px`,
@@ -344,6 +354,7 @@ export class BoardScene extends Phaser.Scene {
       // still renders; `wake` restarts the loop as soon as anything changes. Idle specials keep
       // animating at a lower frame rate, woken by a timer.
       this.asleep = true;
+      this.sleptAt = performance.now();
       this.game.loop.sleep();
       if (ambient && this.ambientTimer === undefined) this.ambientTimer = setTimeout(this.ambientWake, AMBIENT_INTERVAL);
     }
@@ -384,7 +395,9 @@ export class BoardScene extends Phaser.Scene {
       tweens.startTime += slept;
       tweens.prevTime += slept;
     }
-    this.options.onWake?.();
+    // An idle special's timer tick is a real (lower-rate) frame, so the ?fps=1 overlay keeps counting it,
+    // unless the page was hidden meanwhile and the tick came late.
+    if (!this.ambientTick || performance.now() - this.sleptAt > 250) this.options.onWake?.();
     this.game.loop.wake();
   };
 
@@ -514,8 +527,8 @@ export class BoardScene extends Phaser.Scene {
     this.hint = hint;
     this.hintMatches = [];
     if (this.hintGhost) {
-      this.tweens.killTweensOf(this.hintGhost);
-      this.hintGhost.setVisible(false);
+      this.tweens.killTweensOf(this.hintGhost.container);
+      this.hintGhost.container.setVisible(false);
     }
     this.paintOverlay();
   }
@@ -529,11 +542,12 @@ export class BoardScene extends Phaser.Scene {
     const tile = this.snapshot.board[from.row]?.[from.col];
     if (tile?.kind !== 'gem') return;
     const target = center(to);
-    this.hintGhost.setTexture(BOARD_ART, tile.color).setDisplaySize(CELL * 0.8, CELL * 0.8)
-      .setPosition(center(from).x, center(from).y).setAlpha(0.86).setVisible(true);
+    const ghost = this.hintGhost.container;
+    this.dress(this.hintGhost, tile);
+    ghost.setScale((CELL * 0.8) / SIZE).setPosition(center(from).x, center(from).y).setAlpha(0.86).setVisible(true);
     this.tweens.add({
-      targets: this.hintGhost, ...target, alpha: 0.38, duration: 530, ease: 'Cubic.InOut',
-      onComplete: () => { if (this.ready) this.hintGhost.setVisible(false); },
+      targets: ghost, ...target, alpha: 0.38, duration: 530, ease: 'Cubic.InOut',
+      onComplete: () => { if (this.ready) ghost.setVisible(false); },
     });
   }
 
@@ -556,8 +570,8 @@ export class BoardScene extends Phaser.Scene {
     this.reducedFlashing = preferences.reducedFlashing ?? this.reducedFlashing;
     if (this.reducedMotion || this.reducedFlashing) {
       if (this.hintGhost) {
-        this.tweens.killTweensOf(this.hintGhost);
-        this.hintGhost.setVisible(false);
+        this.tweens.killTweensOf(this.hintGhost.container);
+        this.hintGhost.container.setVisible(false);
       }
       for (const [visual, special] of this.specials) this.pose(visual, special, null);
     }
@@ -1494,30 +1508,63 @@ export class BoardScene extends Phaser.Scene {
     if (appeared && this.current(revision) && !this.landings.has(visual)) container.setScale(1);
   }
 
-  /** "ARROW!", "BOMB!" … floats up from a new special's cell for about 0.7 s; it never holds up play. */
+  /**
+   * "ARROW!", "BOMB!" … floats up from a new special's cell for about half a second and fades as the
+   * board unlocks; it never holds up play. A label it would overlap stands aside: an older one (from an
+   * earlier wave) or the same word fades out at once, and a different word from the same wave stacks.
+   */
   private showLabel(special: Special, at: Position): void {
-    const label = this.labels.find((text) => !text.visible) ?? this.labels[0];
+    let index = this.labels.findIndex((text) => !text.visible);
+    if (index < 0) index = this.labelShown.indexOf(Math.min(...this.labelShown));
+    const label = this.labels[index];
     if (!label) return;
+    // A reused label's earlier float goes stale, so it cannot move or hide the new one.
+    const token = ++this.labelTokens[index]!;
+    this.labelShown[index] = performance.now();
     const { text, color } = LABELS[special];
     const width = this.snapshot.board[0].length * CELL;
-    label.setText(text).setColor(color).setScale(1).setAlpha(1);
+    const height = this.snapshot.board.length * CELL;
+    label.setText(text).setColor(color).setScale(1).setAlpha(1).setVisible(false);
     // Kept inside the board even at the pop-in's largest scale.
     const half = label.width * 0.6;
     const { x, y } = center(at);
     const left = Math.min(Math.max(x, half + 4), width - half - 4);
-    const top = Math.max(y - CELL * 0.45, label.height / 2 + 2);
+    let top = Math.max(y - CELL * 0.45, label.height / 2 + 2);
+    this.labels.forEach((other, slot) => {
+      if (other === label || !other.visible || Math.abs(other.x - left) >= (other.width + label.width) / 2
+        || Math.abs(other.y - top) >= label.height * 0.9) return;
+      if (other.text === text || performance.now() - this.labelShown[slot]! > 150) this.retireLabel(slot);
+      else top = other.y - label.height >= label.height / 2 ? other.y - label.height : Math.min(other.y + label.height, height - label.height / 2);
+    });
     const still = this.reducedMotion;
     // Placed now: the first progress step only runs on the next frame.
     label.setPosition(left, top).setScale(still ? 1 : 0.55).setVisible(true);
     this.labelsUntil = Math.max(this.labelsUntil, performance.now() + CREATION.label);
+    const current = () => this.labelTokens[index] === token;
     void this.progress(CREATION.label, (t) => {
-      if (!label.visible) return;
-      const pop = still ? 1 : t < 0.12 ? 0.55 + 0.65 * (t / 0.12) : t < 0.22 ? 1.2 - 0.2 * ((t - 0.12) / 0.1) : 1;
-      const rise = still ? 0 : (1 - (1 - t) * (1 - t)) * CELL * 0.5;
-      label.setScale(pop).setPosition(left, Math.max(label.height / 2, top - rise)).setAlpha(t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+      if (!current() || !label.visible) return;
+      const pop = still ? 1 : t < 0.15 ? 0.55 + 0.65 * (t / 0.15) : t < 0.3 ? 1.2 - 0.2 * ((t - 0.15) / 0.15) : 1;
+      const rise = still ? 0 : (1 - (1 - t) * (1 - t)) * CELL * 0.35;
+      label.setScale(pop).setPosition(left, Math.max(label.height / 2, top - rise)).setAlpha(t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5);
       if (t >= 1) label.setVisible(false);
     }).then((finished) => {
-      if (!finished) label.setVisible(false);
+      if (!finished && current()) label.setVisible(false);
+    });
+  }
+
+  /** Fades a label out quickly, ending its float, so a newer label can take its spot. */
+  private retireLabel(slot: number): void {
+    const label = this.labels[slot];
+    if (!label) return;
+    const token = ++this.labelTokens[slot]!;
+    const from = label.alpha;
+    const current = () => this.labelTokens[slot] === token;
+    void this.progress(120, (t) => {
+      if (!current()) return;
+      label.setAlpha(from * (1 - t));
+      if (t >= 1) label.setVisible(false);
+    }).then((finished) => {
+      if (!finished && current()) label.setVisible(false);
     });
   }
 

@@ -17,6 +17,7 @@ import {
 import type { BoosterId, GameRun, PlayerCommand, PlayerProfile, PlayerStore, Settings } from './storage';
 import { GameAudio } from './ui/audio';
 import { bestHint, tutorialHint } from './ui/hints';
+import type { BoardHint } from './ui/hints';
 import { icon } from './ui/icons';
 import { showBoardPreview } from './ui/preview';
 import { levelLabel, levelRating, mastered, matchSavedRun, newRun, recordAction, savedChallenge } from './ui/runs';
@@ -89,6 +90,8 @@ class GameApp {
   private tipTimer?: ReturnType<typeof setTimeout>;
   /** Tile ids of the specials the current move created, so Lumi names a fresh special before an older one. */
   private freshSpecials: number[] = [];
+  /** When the "2× Cascade" banner leaves the board (performance.now() ms); a first-time tip waits for it. */
+  private cascadeUntil = 0;
 
   constructor(private readonly store: PlayerStore, profile: PlayerProfile) {
     this.profile = profile;
@@ -321,16 +324,19 @@ class GameApp {
     }) : '';
   }
 
-  private previewTutorial(snapshot: BoardSnapshot): void {
+  /** The lesson's own move while Lumi teaches it (turn 0, not skipped), so Hint never contradicts the lesson. */
+  private lessonHint(snapshot: BoardSnapshot): BoardHint | undefined {
     const level = this.active?.challenge.level;
     if (!level || this.tutorialSkipped || snapshot.turn > 0 || this.needsFirstShift(snapshot)) return;
     const [from, to] = level.tutorial?.highlight ?? [];
     if (!from || !to) return;
     const hint = tutorialHint(level, snapshot, { from, to });
-    if (hint) {
-      const matches = level.id === 'forest-01' ? hint.matches.filter(at => at.row === to.row) : hint.matches;
-      this.board?.previewHint(hint.from, hint.to, matches);
-    }
+    return hint && level.id === 'forest-01' ? { ...hint, matches: hint.matches.filter(at => at.row === to.row) } : hint;
+  }
+
+  private previewTutorial(snapshot: BoardSnapshot): void {
+    const hint = this.lessonHint(snapshot);
+    if (hint) this.board?.previewHint(hint.from, hint.to, hint.matches);
   }
 
   private updateDirection(snapshot: BoardSnapshot): void {
@@ -369,8 +375,8 @@ class GameApp {
     }
     const tip = nextSpecialTip(snapshot.board, this.freshSpecials, kind => !this.seenTips.has(kind));
     if (!tip) return;
-    // A creation label ("ARROW!") still floating over the board has the moment; Lumi speaks once it has gone.
-    const label = this.board?.labelTime() ?? 0;
+    // A creation label ("ARROW!") or a cascade banner still over the board has the moment; Lumi speaks once both have gone.
+    const label = Math.max(this.board?.labelTime() ?? 0, Math.ceil(this.cascadeUntil - performance.now()));
     if (label > 0) {
       clearTimeout(this.tipTimer);
       this.tipTimer = setTimeout(() => {
@@ -429,7 +435,7 @@ class GameApp {
       this.boardNote('Tap Right first to aim the creature toward its lantern.');
       return;
     }
-    const hint = bestHint(engine, challenge.level);
+    const hint = this.lessonHint(engine.getSnapshot()) ?? bestHint(engine, challenge.level);
     if (!hint) return;
     this.board?.previewHint(hint.from, hint.to, hint.matches);
     // While Lumi talks the hint takes her bubble's place, so it times out and hands the bubble back.
@@ -766,6 +772,7 @@ class GameApp {
     tag.textContent = `${cascade}× Cascade`;
     tag.setAttribute('aria-hidden', 'true');
     area.append(tag);
+    this.cascadeUntil = performance.now() + 930;
     setTimeout(() => tag.remove(), 930);
   }
 

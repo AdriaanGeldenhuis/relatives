@@ -261,7 +261,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     const blockers = new Map(snapshot.obstacles.map((obstacle) => [positionKey(obstacle), obstacle]));
     for (const [key, { at, button, gridcell }] of boardCells) {
       const tile = snapshot.board[at.row][at.col];
-      const piece = tile?.kind === 'gem' ? GEM_NAMES[tile.color] : tile?.kind === 'object' ? 'delivery creature' : 'empty';
+      // A Rainbow Orb hides its gem and has no colour in play, so it is named only as the Orb.
+      const piece = tile?.kind === 'gem' ? (tile.special === 'rainbow' ? undefined : GEM_NAMES[tile.color])
+        : tile?.kind === 'object' ? 'delivery creature' : 'empty';
       const special = tile?.kind === 'gem' && tile.special ? SPECIAL_NAMES[tile.special] : undefined;
       const blocker = blockers.get(key);
       const obstacle = blocker

@@ -17,7 +17,7 @@ const paths: Record<string, string> = {
   back: '<path d="m14 6-6 6 6 6"/>',
   hint: '<path d="M8 17h8m-6 4h4M8 17c0-3.8-3-4.1-3-8a7 7 0 0 1 14 0c0 3.9-3 4.2-3 8"/>',
   hammer: '<path d="m4 20 9-9m-8 10-2-2 7-7m2-8 3-2 7 6-2 4-3-.5-2 2-5-5 2-2V4Z"/>',
-  cross: '<path d="m13 2-8 12h6l-1 8 8-12h-6l1-8Zm4 1v4m-2-2h4"/>',
+  cross: '<path d="M12 2.8v18.4M2.8 12h18.4M9.4 5.4 12 2.8l2.6 2.6m-5.2 13.2 2.6 2.6 2.6-2.6M5.4 9.4 2.8 12l2.6 2.6m13.2-5.2 2.6 2.6-2.6 2.6"/>',
   swap: '<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/>',
   shuffle: '<path d="M3 6h4l10 12h4m-4-4 4 4-4 4M3 18h4l10-12h4m-4-4 4 4-4 4"/>',
   rainbow: '<path d="M2.5 18v-1.8a9.5 9.5 0 0 1 19 0V18m-16 0v-1.8a6.5 6.5 0 0 1 13 0V18m-10 0v-1.8a3.5 3.5 0 0 1 7 0V18"/>',
@@ -38,7 +38,8 @@ const paths: Record<string, string> = {
   bomb: '<circle cx="10.6" cy="14" r="7.2" fill="currentColor" stroke="none"/><circle cx="8.2" cy="11.6" r="1.9" fill="#fff8e7" stroke="none" opacity=".6"/><path d="m14.9 8.8 1.8-1.8" stroke-width="3"/><path d="M17.2 6.5c.7-1.7 2.3-2.4 3.6-1.6" stroke-width="1.5"/><path d="m21.2.9.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z" fill="#ffb347" stroke="#ffb347" stroke-width=".9"/>',
   butterfly: '<g fill="currentColor" stroke="none"><path d="M11.4 11.4C9 6.2 4.6 3.4 2.8 5c-1.5 1.4.1 5.4 8.6 6.4Z"/><path d="M11.4 12.6c-5 0-7.7 2.4-6.5 5.4 1 2.2 4.6.6 6.5-5.4Z" opacity=".8"/><path d="M12.6 11.4C15 6.2 19.4 3.4 21.2 5c1.5 1.4-.1 5.4-8.6 6.4Z"/><path d="M12.6 12.6c5 0 7.7 2.4 6.5 5.4-1 2.2-4.6.6-6.5-5.4Z" opacity=".8"/></g><path d="M12 8.6v9.2" stroke-width="2.1"/><path d="M12 8.6c-.3-1.6-1.2-2.6-2.5-3m2.5 3c.3-1.6 1.2-2.6 2.5-3" stroke-width="1.2"/>',
   orb: '<g stroke-width="3.2"><path d="M12 4a8 8 0 0 1 6.9 4" stroke="#ff7a93"/><path d="M18.9 8a8 8 0 0 1 0 8" stroke="#ffc25e"/><path d="M18.9 16a8 8 0 0 1-6.9 4" stroke="#ffe27a"/><path d="M12 20a8 8 0 0 1-6.9-4" stroke="#5eee9b"/><path d="M5.1 16a8 8 0 0 1 0-8" stroke="#62d5fd"/><path d="M5.1 8A8 8 0 0 1 12 4" stroke="#c58bff"/></g><circle cx="12" cy="12" r="4.2" fill="#fff8e7" stroke="none"/><circle cx="10.6" cy="10.6" r="1.3" fill="#fff" stroke="none"/>',
-  specials: '<path d="m12 2.6 7.4 9.4-7.4 9.4L4.6 12Z"/><path d="M12 7.6c.3 2.3 1 3 3.3 3.4-2.3.4-3 1.1-3.3 3.4-.3-2.3-1-3-3.3-3.4 2.3-.4 3-1.1 3.3-3.4Z" fill="currentColor" stroke="none"/>',
+  // Any special: a small Bomb beside an upright Arrow, so it never reads as a gem.
+  specials: '<circle cx="8.4" cy="14.8" r="5.9" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.9" r="1.5" fill="#fff8e7" stroke="none" opacity=".6"/><path d="m12.2 10.3 1.3-1.3" stroke-width="2.4"/><path d="M13.9 8.6c.3-.9 1-1.4 1.7-1.3" stroke-width="1.2"/><path d="M20 3.2v17.6m-2.7-14.9L20 3.2l2.7 2.7m-5.4 12.2 2.7 2.7 2.7-2.7" stroke-width="2.2"/>',
 };
 
 export const icon = (id: string, className = '') =>

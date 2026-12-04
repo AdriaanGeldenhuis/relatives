@@ -420,7 +420,7 @@ export function howToPlayMarkup(still = false): string {
   const row = (graphic: string, title: string, copy: string) => `<li>${icon(graphic)}<div><strong>${title}</strong><p>${copy}</p></div></li>`;
   const cards = miniCards.map(card => `<li class="play-guide__special" data-special-card="${card.id}">${miniBoard(card)}<div><strong>${icon(card.graphic)} ${escape(card.title)}</strong><p>${escape(card.caption)}</p></div></li>`).join('');
   return dialogMarkup('How to Play', 'Puzzle guide', `${miniSprites}<ol class="play-guide${still ? ' play-guide--still' : ''}">
-    ${row('swap', 'Make a match', 'Swipe a gem or tap two neighbors. Line up three gems of the same shape in a row or column.')}
+    ${row('swap', 'Make a match', 'Swipe a gem or tap two neighbours. Line up three gems of the same shape in a row or column.')}
     ${cards}
     ${row('deliver', 'Reach the goal', 'Complete each goal above the board before your moves run out. For deliveries, clear a path between the creature and a marked exit.')}
     ${row('spark', 'Turn gravity', 'When Realm Shift is ready, choose a direction. Your next valid match and every cascade from it fall that way.')}

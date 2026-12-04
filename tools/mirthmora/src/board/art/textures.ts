@@ -91,7 +91,7 @@ export const bombArt = (color: GemColor): string => `mm-special-bomb-${color}`;
  * Where the bomb art puts its emblem recess and its fuse tip, in texture units from the centre of
  * the 128-unit grid; the scene scales these to the displayed size.
  */
-export const BOMB_EMBLEM = { x: -3, y: 9, radius: 31 };
+export const BOMB_EMBLEM = { x: -3, y: 10, radius: 36 };
 export const BOMB_FUSE = { x: 49, y: -56 };
 
 const BOMB_TONES: Record<GemColor, readonly [string, string, string]> = {
@@ -114,7 +114,7 @@ function drawArrow(ctx: CanvasRenderingContext2D, upright: boolean, scale: numbe
     ctx.rotate(Math.PI / 2);
     ctx.translate(-64, -64);
   }
-  const shaft = 9;
+  const shaft = 7.5;
   const head = 29;
   ctx.beginPath();
   ctx.moveTo(5, 64);
@@ -143,6 +143,12 @@ function drawArrow(ctx: CanvasRenderingContext2D, upright: boolean, scale: numbe
   core.addColorStop(1, '#ffb52e');
   ctx.fillStyle = core;
   ctx.fill();
+  // The shaft's core is see-through, so a narrow gem under an upright Arrow (the Sapphire Crystal) keeps its colour.
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.fillRect(38, 64 - shaft + 1.5, 52, (shaft - 1.5) * 2);
+  ctx.restore();
   ctx.lineCap = 'round';
   path(ctx, [[18, 64], [110, 64]], 'rgba(255, 255, 255, 0.95)', 3.2);
 }
@@ -196,10 +202,10 @@ function drawBomb(ctx: CanvasRenderingContext2D, color: GemColor, scale: number)
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.save();
-  ctx.translate(cx - 19, cy - 25);
+  ctx.translate(cx - 22, cy - 29);
   ctx.rotate(-0.62);
   ctx.beginPath();
-  ctx.ellipse(0, 0, 13, 7, 0, 0, TAU);
+  ctx.ellipse(0, 0, 11.5, 6, 0, 0, TAU);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.fill();
   ctx.restore();

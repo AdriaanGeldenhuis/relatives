@@ -661,8 +661,8 @@ a.btn { text-decoration: none; }
 
 /* First-time special tips (main.ts offerSpecialTip): a bubble and a ring over the board. They float in the board frame,
    so they never resize or move the board, and they never take a touch. */
+/* The layer stays rendered while empty, so screen readers already track its live region when a tip arrives. */
 .special-tip-layer { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
-.special-tip-layer:empty { display: none; }
 .special-tip, .special-tip * { pointer-events: none; }
 .special-tip__ring {
   position: absolute; border-radius: 12px; box-shadow: 0 0 0 3px #ffe08f, 0 0 16px 4px #ffd36ec4;
@@ -924,6 +924,7 @@ a.btn { text-decoration: none; }
 .play-guide--still .mm-finger { transform: translate(calc(var(--bc) * 100%), calc(var(--br) * 100%)); }
 .play-guide--still .mm-swipe, .play-guide--still .mm-area, .play-guide--still .mm-beam--path { display: block; }
 .play-guide--still .mm-streak { opacity: .55; }
+.play-guide--still .mm-area { opacity: .9; }
 .play-guide--still .mm-beam { opacity: .6; transform: rotate(var(--a)); }
 .play-guide--still .mg__gem--pop { box-shadow: 0 0 0 2px #ffe08f, 0 0 8px #ffd36ecc; }
 .play-guide--still .mm-mini--bomb .mg__gem--pop { box-shadow: none; }

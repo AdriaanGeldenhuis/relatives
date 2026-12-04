@@ -507,7 +507,7 @@
     {
       "id": "a-pocket-of-nova",
       "worldId": "enchanted-forest",
-      "name": "A Pocket of Nova",
+      "name": "A Pocket of Embers",
       "rows": 8,
       "cols": 8,
       "seed": 4079,
@@ -1374,7 +1374,7 @@
     },
     {
       "id": "forest-route-19",
-      "name": "Nova Traverse",
+      "name": "Ember Traverse",
       "tier": "III",
       "description": "Three demanding boards with mixed goals and tight routes.",
       "boards": [

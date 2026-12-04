@@ -5,10 +5,10 @@ export const BOOSTER_IDS = ENGINE_BOOSTERS;
 
 export const BOOSTERS: Record<BoosterId, { name: string; price: number; description: string }> = {
   hammer: { name: 'Magic Hammer', price: 80, description: 'Break a gem or damage an obstacle.' },
-  cross: { name: 'Cross Lightning', price: 130, description: 'Strike a row and column at once.' },
-  swap: { name: 'Mystic Swap', price: 70, description: 'Trade two neighboring gems without spending a move.' },
+  cross: { name: 'Cross Arrows', price: 130, description: 'Break a row and a column at once.' },
+  swap: { name: 'Mystic Swap', price: 70, description: 'Trade two neighbouring gems without spending a move.' },
   shuffle: { name: 'Shuffle Orb', price: 100, description: 'Rearrange the ordinary gems.' },
-  rainbow: { name: 'Rainbow Orb', price: 160, description: 'Turn a chosen gem into a color-clearing orb.' },
+  rainbow: { name: 'Rainbow Orb', price: 160, description: 'Turn a chosen gem into a colour-clearing orb.' },
 };
 
 export const STARTING_GOLD = 500;
