@@ -4,10 +4,11 @@
 
 .adventure-page[data-world='frozen-kingdom'] { --world-dark: #152747; }
 .adventure-page[data-world='ocean-of-secrets'] { --world-dark: #0d2e36; }
+.adventure-page[data-world='stormspire-heights'] { --world-dark: #1b1a45; }
 
 .world-nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .55rem;
   margin-block: .25rem 1rem;
 }

@@ -5,6 +5,7 @@ import { createPlayerProfile } from '../../src/storage/schema';
 const mapButton = '[data-screen="home"] .story-actions [data-action="nav"][data-value="map"]';
 const frozen = '[data-action="world"][data-value="frozen-kingdom"]';
 const ocean = '[data-action="world"][data-value="ocean-of-secrets"]';
+const storm = '[data-action="world"][data-value="stormspire-heights"]';
 
 async function moveProfileTo(page: Page, unlockedLevel: number) {
   const profile = createPlayerProfile();
@@ -58,4 +59,18 @@ test('worlds unlock in campaign order and landmark artwork works offline', async
   await expect.poll(() => restored.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('.world-map-caption')).toHaveText('1 / 3 landmarks restored');
   await expect(page.locator('[data-wallet-stars]')).toHaveText('27');
+});
+
+test('the Stormspire opens after the Ocean and shows its own map and levels', async ({ page }) => {
+  await page.goto('./');
+  await page.locator(mapButton).click();
+  await expect(page.locator(storm)).toBeDisabled();
+  await moveProfileTo(page, 90);
+  await expect(page.locator(storm)).toBeDisabled();
+  await moveProfileTo(page, 91);
+  await expect(page.locator(storm)).toBeEnabled();
+  await expect(page.locator('.adventure-page')).toHaveAttribute('data-world', 'stormspire-heights');
+  await expect(page.locator('.world-map')).toHaveAttribute('style', /stormspire\.webp/);
+  await expect(page.locator('[data-action="landmark"][data-value="thunder-bell"]')).toBeVisible();
+  await expect(page.locator('.level-node[data-current="true"]')).toHaveAttribute('aria-label', /Level 91, First Crackle/);
 });

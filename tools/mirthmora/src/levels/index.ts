@@ -3,6 +3,7 @@ import campaignPack from './campaign.json'
 import frozenPack from './frozen.json'
 import oceanPack from './ocean.json'
 import replayPack from './replay.json'
+import stormPack from './stormspire.json'
 import worldPack from './world.json'
 import { parseLevel, validateLevel } from './validation'
 
@@ -48,7 +49,7 @@ export interface LandmarkDefinition {
   cost: number
 }
 
-export type WorldId = 'enchanted-forest' | 'frozen-kingdom' | 'ocean-of-secrets'
+export type WorldId = 'enchanted-forest' | 'frozen-kingdom' | 'ocean-of-secrets' | 'stormspire-heights'
 
 export interface ChapterDefinition {
   number: number
@@ -82,6 +83,7 @@ const campaignPacks = [
   { world, landmarks: worldPack.landmarks, levels: campaignPack.levels },
   { world: readWorld(frozenPack, 'frozen-kingdom'), landmarks: frozenPack.landmarks, levels: frozenPack.levels },
   { world: readWorld(oceanPack, 'ocean-of-secrets'), landmarks: oceanPack.landmarks, levels: oceanPack.levels },
+  { world: readWorld(stormPack, 'stormspire-heights'), landmarks: stormPack.landmarks, levels: stormPack.levels },
 ]
 
 function readWorld(pack: Omit<WorldDefinition, 'id'> & { id: string }, id: WorldId): WorldDefinition {

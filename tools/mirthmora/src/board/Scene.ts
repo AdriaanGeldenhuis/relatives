@@ -168,11 +168,13 @@ const BOARD_PALETTES = {
   forest: { stone: 0x211733, facet: 0x291e42, edge: 0x8864a9, sheen: 0xb291c8, route: 0x9debd4 },
   frozen: { stone: 0x142c46, facet: 0x193653, edge: 0x5086ae, sheen: 0x9bdbff, route: 0x93ddff },
   ocean: { stone: 0x12363b, facet: 0x173e45, edge: 0x478e89, sheen: 0x8be9c9, route: 0x92f8dd },
+  storm: { stone: 0x1d2046, facet: 0x252a58, edge: 0x7f86d6, sheen: 0xffe7a0, route: 0xffd96e },
 };
 
 function boardPalette(worldId?: string) {
   if (worldId?.startsWith('frozen')) return BOARD_PALETTES.frozen;
   if (worldId?.startsWith('ocean')) return BOARD_PALETTES.ocean;
+  if (worldId?.startsWith('storm')) return BOARD_PALETTES.storm;
   return BOARD_PALETTES.forest;
 }
 

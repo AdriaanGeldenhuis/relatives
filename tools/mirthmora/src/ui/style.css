@@ -42,6 +42,9 @@ h1, h2, h3, p { margin: 0; }
 #app[data-world='ocean-of-secrets'] .scenery {
   background: linear-gradient(100deg, #061e2ae6, #09283c66), linear-gradient(0deg, #092032, transparent 48%), url('/art/ocean.webp') center / cover;
 }
+#app[data-world='stormspire-heights'] .scenery {
+  background: linear-gradient(100deg, #0d0c2ee6, #1a1a4d68), linear-gradient(0deg, #100f33, transparent 48%), url('/art/stormspire.webp') center / cover;
+}
 .scenery::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 60% 38%, transparent 30%, rgba(10, 6, 19, .52) 100%); }
 .shell { min-height: 100svh; display: flex; flex-direction: column; }
 .topbar {
@@ -77,7 +80,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .game-stage[data-world="frozen-kingdom"] { --realm-accent: #94ddff; --realm-ink: #162f54; --realm-edge: #477399; }
 .game-stage[data-world="ocean-of-secrets"] { --realm-accent: #71e7cc; --realm-ink: #113b49; --realm-edge: #41777d; }
-.game-stage[data-world="frozen-kingdom"] .kicker, .game-stage[data-world="ocean-of-secrets"] .kicker { color: var(--realm-accent); }
+.game-stage[data-world="stormspire-heights"] { --realm-accent: #ffd35e; --realm-ink: #26204f; --realm-edge: #6b6bb8; }
+.game-stage[data-world="frozen-kingdom"] .kicker, .game-stage[data-world="ocean-of-secrets"] .kicker, .game-stage[data-world="stormspire-heights"] .kicker { color: var(--realm-accent); }
 
 .story { min-width: 0; }
 
@@ -579,7 +583,7 @@ a.btn { text-decoration: none; }
   box-shadow: 0 12px 40px #070214b3, inset 0 1px 0 #ffe9b840; animation: level-intro 1.6s cubic-bezier(.2, .8, .3, 1) both;
 }
 .level-intro__world { display: inline-flex; align-items: center; gap: .4rem; color: #d3b5fb; font-size: .7rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
-.game-stage[data-world="frozen-kingdom"] .level-intro__world, .game-stage[data-world="ocean-of-secrets"] .level-intro__world { color: var(--realm-accent); }
+.game-stage[data-world="frozen-kingdom"] .level-intro__world, .game-stage[data-world="ocean-of-secrets"] .level-intro__world, .game-stage[data-world="stormspire-heights"] .level-intro__world { color: var(--realm-accent); }
 .level-intro__world .icon { width: 13px; height: 13px; }
 .level-intro__name { font: 740 clamp(1.35rem, 6vw, 2rem)/1.1 var(--serif); color: #ffe7b0; letter-spacing: -.02em; text-wrap: balance; }
 .level-intro__number { padding: .16rem .7rem; border: 1px solid #ffd58c66; border-radius: 999px; color: #fff2cf; font-size: .78rem; font-weight: 700; letter-spacing: .08em; }

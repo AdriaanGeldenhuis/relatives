@@ -1,0 +1,8511 @@
+{
+ "version": 2,
+ "id": "stormspire-heights",
+ "name": "Stormspire Heights",
+ "firstLevel": 91,
+ "lastLevel": 120,
+ "chapters": [
+  {
+   "number": 1,
+   "name": "Thunder Steps",
+   "focus": "Swipe Arrows through new shapes and break whole rows.",
+   "firstLevel": 91,
+   "lastLevel": 95
+  },
+  {
+   "number": 2,
+   "name": "Cloudbreak",
+   "focus": "Smash solid clouds with Bombs and chained blasts.",
+   "firstLevel": 96,
+   "lastLevel": 100
+  },
+  {
+   "number": 3,
+   "name": "Gale Gardens",
+   "focus": "The wind blows every way: steer creatures up, left and right.",
+   "firstLevel": 101,
+   "lastLevel": 105
+  },
+  {
+   "number": 4,
+   "name": "Lightning Forge",
+   "focus": "Break chains and treasure, and fire Arrows on purpose.",
+   "firstLevel": 106,
+   "lastLevel": 110
+  },
+  {
+   "number": 5,
+   "name": "Skyfall",
+   "focus": "Rainbow Orbs and tight moves: make every swipe count.",
+   "firstLevel": 111,
+   "lastLevel": 115
+  },
+  {
+   "number": 6,
+   "name": "Heart of the Storm",
+   "focus": "Everything at once. Light the Stormspire.",
+   "firstLevel": 116,
+   "lastLevel": 120
+  }
+ ],
+ "landmarks": [
+  {
+   "id": "thunder-bell",
+   "name": "Thunder Bell",
+   "description": "A cracked bell hangs silent between two cloud towers.",
+   "restoredDescription": "The bell rings out and the clouds part around the first spire.",
+   "level": 95,
+   "cost": 3
+  },
+  {
+   "id": "gale-garden",
+   "name": "Gale Garden",
+   "description": "Wind-bent flowers lie flat against the floating stones.",
+   "restoredDescription": "The garden blooms on every side of the wind and skylarks circle above it.",
+   "level": 105,
+   "cost": 7
+  },
+  {
+   "id": "stormspire",
+   "name": "Stormspire",
+   "description": "A dark spire waits for its lightning to return.",
+   "restoredDescription": "Lightning climbs the spire and the whole sky glows gold.",
+   "level": 120,
+   "cost": 15
+  }
+ ],
+ "levels": [
+  {
+   "id": "storm-91",
+   "worldId": "stormspire-heights",
+   "name": "First Crackle",
+   "rows": 8,
+   "cols": 8,
+   "seed": 119907,
+   "moves": 12,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "collect",
+     "color": "ruby",
+     "target": 22
+    },
+    {
+     "kind": "activate",
+     "target": 4
+    }
+   ],
+   "starThresholds": [
+    0,
+    13100,
+    16850
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 91,
+   "chapter": 1,
+   "gold": 34,
+   "mastery": {
+    "kind": "score",
+    "target": 20450,
+    "text": "Reach 20,450 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "amber",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-column"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-92",
+   "worldId": "stormspire-heights",
+   "name": "Diamond Peak",
+   "rows": 8,
+   "cols": 8,
+   "seed": 120884,
+   "moves": 13,
+   "colors": [
+    "ruby",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "collect",
+     "color": "gold",
+     "target": 22
+    },
+    {
+     "kind": "destroy",
+     "target": 8,
+     "obstacle": "ice"
+    }
+   ],
+   "starThresholds": [
+    0,
+    12350,
+    14550
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 92,
+   "chapter": 1,
+   "gold": 34,
+   "mastery": {
+    "kind": "moves",
+    "target": 6,
+    "text": "Finish with 6 moves left."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 4,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "ice",
+     "hp": 1
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "bomb"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-93",
+   "worldId": "stormspire-heights",
+   "name": "Thunder Steps",
+   "rows": 8,
+   "cols": 8,
+   "seed": 121861,
+   "moves": 17,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "collect",
+     "color": "amethyst",
+     "target": 24
+    },
+    {
+     "kind": "destroy",
+     "target": 9,
+     "obstacle": "ice"
+    }
+   ],
+   "starThresholds": [
+    0,
+    15400,
+    18350
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 93,
+   "chapter": 1,
+   "gold": 34,
+   "mastery": {
+    "kind": "combo",
+    "target": 1,
+    "text": "Swipe two specials together for a combo."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "lightning-column"
+     },
+     null
+    ],
+    [
+     null,
+     {
+      "color": "sapphire",
+      "special": "butterfly"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-94",
+   "worldId": "stormspire-heights",
+   "name": "Mist on the Ridge",
+   "rows": 8,
+   "cols": 8,
+   "seed": 122838,
+   "moves": 12,
+   "colors": [
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 8,
+     "obstacle": "vines"
+    },
+    {
+     "kind": "collect",
+     "color": "emerald",
+     "target": 20
+    }
+   ],
+   "starThresholds": [
+    0,
+    11150,
+    16000
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 94,
+   "chapter": 1,
+   "gold": 34,
+   "mastery": {
+    "kind": "score",
+    "target": 21000,
+    "text": "Reach 21,000 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "bomb"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-95",
+   "worldId": "stormspire-heights",
+   "name": "Spire Gate",
+   "rows": 8,
+   "cols": 8,
+   "seed": 123815,
+   "moves": 13,
+   "colors": [
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 6,
+     "obstacle": "crate"
+    },
+    {
+     "kind": "collect",
+     "color": "sapphire",
+     "target": 22
+    },
+    {
+     "kind": "activate",
+     "target": 3
+    }
+   ],
+   "starThresholds": [
+    0,
+    13800,
+    18950
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 95,
+   "chapter": 1,
+   "gold": 34,
+   "mastery": {
+    "kind": "moves",
+    "target": 8,
+    "text": "Finish with 8 moves left."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     false,
+     true,
+     true,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     true,
+     true,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 6,
+     "kind": "crate"
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "kind": "crate"
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "crate"
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "crate"
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "crate"
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "crate"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "gold",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-96",
+   "worldId": "stormspire-heights",
+   "name": "Cloudbreak",
+   "rows": 8,
+   "cols": 8,
+   "seed": 124792,
+   "moves": 24,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 4,
+     "obstacle": "stone"
+    },
+    {
+     "kind": "collect",
+     "color": "ruby",
+     "target": 22
+    }
+   ],
+   "starThresholds": [
+    0,
+    14200,
+    16750
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 96,
+   "chapter": 2,
+   "gold": 38,
+   "mastery": {
+    "kind": "moves",
+    "target": 7,
+    "text": "Finish with 7 moves left."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 5,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "stone",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "lightning-column"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "amber",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-97",
+   "worldId": "stormspire-heights",
+   "name": "Rain Barrels",
+   "rows": 8,
+   "cols": 8,
+   "seed": 125769,
+   "moves": 14,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 8,
+     "obstacle": "crate"
+    },
+    {
+     "kind": "destroy",
+     "target": 10,
+     "obstacle": "ice"
+    }
+   ],
+   "starThresholds": [
+    0,
+    17450,
+    20550
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 97,
+   "chapter": 2,
+   "gold": 38,
+   "mastery": {
+    "kind": "score",
+    "target": 22050,
+    "text": "Reach 22,050 points."
+   },
+   "mask": [
+    [
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 3,
+     "col": 5,
+     "kind": "crate"
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "crate"
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "crate"
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "crate"
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "crate"
+    },
+    {
+     "row": 6,
+     "col": 1,
+     "kind": "crate"
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "crate"
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "crate"
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "butterfly"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "lightning-row"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-98",
+   "worldId": "stormspire-heights",
+   "name": "The Eye of the Gale",
+   "rows": 8,
+   "cols": 8,
+   "seed": 126746,
+   "moves": 19,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "collect",
+     "color": "amber",
+     "target": 24
+    },
+    {
+     "kind": "destroy",
+     "target": 9,
+     "obstacle": "vines"
+    }
+   ],
+   "starThresholds": [
+    0,
+    10800,
+    12750
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 98,
+   "chapter": 2,
+   "gold": 38,
+   "mastery": {
+    "kind": "score",
+    "target": 13800,
+    "text": "Reach 13,800 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "bomb"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "amethyst",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-99",
+   "worldId": "stormspire-heights",
+   "name": "Hail on Glass",
+   "rows": 8,
+   "cols": 8,
+   "seed": 127723,
+   "moves": 18,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 14,
+     "obstacle": "ice"
+    },
+    {
+     "kind": "activate",
+     "target": 5
+    }
+   ],
+   "starThresholds": [
+    0,
+    16000,
+    21550
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 99,
+   "chapter": 2,
+   "gold": 38,
+   "mastery": {
+    "kind": "score",
+    "target": 26350,
+    "text": "Reach 26,350 points."
+   },
+   "mask": [
+    [
+     false,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 3,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-column"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "lightning-row"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-100",
+   "worldId": "stormspire-heights",
+   "name": "Anvil Cloud",
+   "rows": 8,
+   "cols": 8,
+   "seed": 128700,
+   "moves": 19,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 4,
+     "obstacle": "barrier"
+    },
+    {
+     "kind": "collect",
+     "color": "gold",
+     "target": 24
+    },
+    {
+     "kind": "score",
+     "target": 6500
+    }
+   ],
+   "starThresholds": [
+    0,
+    18800,
+    23150
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 100,
+   "chapter": 2,
+   "gold": 38,
+   "mastery": {
+    "kind": "moves",
+    "target": 7,
+    "text": "Finish with 7 moves left."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 6,
+     "kind": "barrier",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "barrier",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 5,
+     "kind": "barrier",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "barrier",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "bomb"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-101",
+   "worldId": "stormspire-heights",
+   "name": "Updraft",
+   "rows": 8,
+   "cols": 8,
+   "seed": 129677,
+   "moves": 22,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 2
+    },
+    {
+     "kind": "collect",
+     "color": "sapphire",
+     "target": 15
+    }
+   ],
+   "starThresholds": [
+    0,
+    12150,
+    15750
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 101,
+   "chapter": 3,
+   "gold": 42,
+   "mastery": {
+    "kind": "score",
+    "target": 16000,
+    "text": "Reach 16,000 points."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "down"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "up",
+   "exits": [
+    {
+     "row": 2,
+     "col": 1
+    },
+    {
+     "row": 0,
+     "col": 3
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "lightning-column"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "objectId": "storm-101-1"
+     },
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "objectId": "storm-101-2"
+     },
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-102",
+   "worldId": "stormspire-heights",
+   "name": "Crosswind",
+   "rows": 8,
+   "cols": 8,
+   "seed": 130654,
+   "moves": 18,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 2
+    },
+    {
+     "kind": "destroy",
+     "target": 7,
+     "obstacle": "vines"
+    }
+   ],
+   "starThresholds": [
+    0,
+    18050,
+    21250
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 102,
+   "chapter": 3,
+   "gold": 42,
+   "mastery": {
+    "kind": "score",
+    "target": 21850,
+    "text": "Reach 21,850 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "right"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "left",
+   "exits": [
+    {
+     "row": 4,
+     "col": 0
+    },
+    {
+     "row": 7,
+     "col": 0
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     {
+      "objectId": "storm-102-1"
+     }
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "butterfly"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "objectId": "storm-102-2"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "storm-103",
+   "worldId": "stormspire-heights",
+   "name": "Sidewinder",
+   "rows": 8,
+   "cols": 8,
+   "seed": 131631,
+   "moves": 23,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 1
+    },
+    {
+     "kind": "rescue",
+     "target": 2
+    },
+    {
+     "kind": "collect",
+     "color": "emerald",
+     "target": 15
+    }
+   ],
+   "starThresholds": [
+    0,
+    9500,
+    11200
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 103,
+   "chapter": 3,
+   "gold": 42,
+   "mastery": {
+    "kind": "shift",
+    "target": 1,
+    "text": "Win after a Realm Shift turns the wind."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    [
+     true,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "left",
+    "down"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "right",
+   "exits": [
+    {
+     "row": 0,
+     "col": 7
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 4,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 3,
+     "col": 4,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 5,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2,
+     "rescueId": "sky-103-1"
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-103-2"
+    }
+   ],
+   "startingBoard": [
+    [
+     {
+      "objectId": "storm-103-1"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-104",
+   "worldId": "stormspire-heights",
+   "name": "Weathervane",
+   "rows": 8,
+   "cols": 8,
+   "seed": 132608,
+   "moves": 27,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 2
+    },
+    {
+     "kind": "activate",
+     "target": 5
+    },
+    {
+     "kind": "destroy",
+     "target": 8,
+     "obstacle": "ice"
+    }
+   ],
+   "starThresholds": [
+    0,
+    10000,
+    15500
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 104,
+   "chapter": 3,
+   "gold": 42,
+   "mastery": {
+    "kind": "moves",
+    "target": 14,
+    "text": "Finish with 14 moves left."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "up",
+    "left"
+   ],
+   "initialEnergy": 100,
+   "exits": [
+    {
+     "row": 7,
+     "col": 3
+    },
+    {
+     "row": 7,
+     "col": 4
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     {
+      "objectId": "storm-104-1"
+     },
+     {
+      "objectId": "storm-104-2"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "lightning-column"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "butterfly"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-105",
+   "worldId": "stormspire-heights",
+   "name": "Cyclone Garden",
+   "rows": 8,
+   "cols": 8,
+   "seed": 133585,
+   "moves": 21,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "rescue",
+     "target": 3
+    },
+    {
+     "kind": "collect",
+     "color": "ruby",
+     "target": 16
+    }
+   ],
+   "starThresholds": [
+    0,
+    7150,
+    8450
+   ],
+   "difficulty": "hard",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 105,
+   "chapter": 3,
+   "gold": 42,
+   "mastery": {
+    "kind": "moves",
+    "target": 10,
+    "text": "Finish with 10 moves left."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "up",
+    "left",
+    "right"
+   ],
+   "initialEnergy": 100,
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 2,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 1,
+     "kind": "chain",
+     "hp": 1,
+     "rescueId": "sky-105-1"
+    },
+    {
+     "row": 6,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-105-2"
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-105-3"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "amethyst",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "bomb"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-106",
+   "worldId": "stormspire-heights",
+   "name": "Forge Sparks",
+   "rows": 8,
+   "cols": 8,
+   "seed": 134562,
+   "moves": 16,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 6,
+     "obstacle": "chain"
+    },
+    {
+     "kind": "activate",
+     "target": 6
+    }
+   ],
+   "starThresholds": [
+    0,
+    10600,
+    14000
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 106,
+   "chapter": 4,
+   "gold": 46,
+   "mastery": {
+    "kind": "score",
+    "target": 21500,
+    "text": "Reach 21,500 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 4,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 5,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "ruby",
+      "special": "lightning-column"
+     },
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-row"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-107",
+   "worldId": "stormspire-heights",
+   "name": "Molten Locks",
+   "rows": 8,
+   "cols": 8,
+   "seed": 135539,
+   "moves": 20,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 3,
+     "obstacle": "treasure"
+    },
+    {
+     "kind": "collect",
+     "color": "amber",
+     "target": 24
+    }
+   ],
+   "starThresholds": [
+    0,
+    15750,
+    19250
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 107,
+   "chapter": 4,
+   "gold": 46,
+   "mastery": {
+    "kind": "score",
+    "target": 25700,
+    "text": "Reach 25,700 points."
+   },
+   "mask": [
+    [
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "up"
+   ],
+   "initialEnergy": 100,
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "treasure",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "treasure",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "treasure",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "ruby",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "rainbow"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-108",
+   "worldId": "stormspire-heights",
+   "name": "Struck Twice",
+   "rows": 8,
+   "cols": 8,
+   "seed": 136516,
+   "moves": 23,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 7,
+     "obstacle": "chain"
+    },
+    {
+     "kind": "destroy",
+     "target": 4,
+     "obstacle": "stone"
+    },
+    {
+     "kind": "activate",
+     "target": 6
+    }
+   ],
+   "starThresholds": [
+    0,
+    10950,
+    15200
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 108,
+   "chapter": 4,
+   "gold": 46,
+   "mastery": {
+    "kind": "moves",
+    "target": 12,
+    "text": "Finish with 12 moves left."
+   },
+   "mask": [
+    [
+     true,
+     false,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     false,
+     true,
+     true,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     false,
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     false,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "left"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "right",
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 1,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 6,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 2,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 5,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 5,
+     "kind": "stone",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "sapphire",
+      "special": "butterfly"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "bomb"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "lightning-column"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-109",
+   "worldId": "stormspire-heights",
+   "name": "Copper Tempest",
+   "rows": 8,
+   "cols": 8,
+   "seed": 137493,
+   "moves": 20,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 2
+    },
+    {
+     "kind": "destroy",
+     "target": 5,
+     "obstacle": "chain"
+    }
+   ],
+   "starThresholds": [
+    0,
+    8650,
+    10200
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 109,
+   "chapter": 4,
+   "gold": 46,
+   "mastery": {
+    "kind": "combo",
+    "target": 1,
+    "text": "Swipe two specials together for a combo."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "down"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "up",
+   "exits": [
+    {
+     "row": 1,
+     "col": 2
+    },
+    {
+     "row": 1,
+     "col": 5
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "chain",
+     "hp": 1
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-row"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "objectId": "storm-109-1"
+     },
+     null,
+     null,
+     {
+      "objectId": "storm-109-2"
+     },
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-110",
+   "worldId": "stormspire-heights",
+   "name": "The Great Anvil",
+   "rows": 8,
+   "cols": 8,
+   "seed": 138470,
+   "moves": 26,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "rescue",
+     "target": 2
+    },
+    {
+     "kind": "destroy",
+     "target": 4,
+     "obstacle": "barrier"
+    },
+    {
+     "kind": "score",
+     "target": 6750
+    }
+   ],
+   "starThresholds": [
+    0,
+    9150,
+    10800
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 110,
+   "chapter": 4,
+   "gold": 46,
+   "mastery": {
+    "kind": "score",
+    "target": 15450,
+    "text": "Reach 15,450 points."
+   },
+   "mask": [
+    [
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ]
+   ],
+   "realmShift": [
+    "left",
+    "right"
+   ],
+   "initialEnergy": 100,
+   "obstacles": [
+    {
+     "row": 4,
+     "col": 5,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 6,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-110-1"
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1,
+     "rescueId": "sky-110-2"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "amber",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "rainbow"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-111",
+   "worldId": "stormspire-heights",
+   "name": "Skyfall",
+   "rows": 8,
+   "cols": 8,
+   "seed": 139447,
+   "moves": 17,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "collect",
+     "color": "sapphire",
+     "target": 28
+    },
+    {
+     "kind": "activate",
+     "target": 8
+    }
+   ],
+   "starThresholds": [
+    0,
+    14500,
+    20300
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 111,
+   "chapter": 5,
+   "gold": 50,
+   "mastery": {
+    "kind": "score",
+    "target": 21250,
+    "text": "Reach 21,250 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "emerald",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "bomb"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-112",
+   "worldId": "stormspire-heights",
+   "name": "Starfall Stairs",
+   "rows": 8,
+   "cols": 8,
+   "seed": 140424,
+   "moves": 20,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 3
+    },
+    {
+     "kind": "destroy",
+     "target": 8,
+     "obstacle": "vines"
+    }
+   ],
+   "starThresholds": [
+    0,
+    8300,
+    9800
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 112,
+   "chapter": 5,
+   "gold": 50,
+   "mastery": {
+    "kind": "score",
+    "target": 15800,
+    "text": "Reach 15,800 points."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ]
+   ],
+   "realmShift": [
+    "right",
+    "down"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "left",
+   "exits": [
+    {
+     "row": 6,
+     "col": 2
+    },
+    {
+     "row": 4,
+     "col": 1
+    },
+    {
+     "row": 5,
+     "col": 0
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "butterfly"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "bomb"
+     },
+     {
+      "objectId": "storm-112-2"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     {
+      "objectId": "storm-112-3"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "objectId": "storm-112-1"
+     }
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-113",
+   "worldId": "stormspire-heights",
+   "name": "Ember Rain",
+   "rows": 8,
+   "cols": 8,
+   "seed": 141401,
+   "moves": 19,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 18,
+     "obstacle": "ice"
+    },
+    {
+     "kind": "collect",
+     "color": "ruby",
+     "target": 24
+    }
+   ],
+   "starThresholds": [
+    0,
+    14850,
+    17500
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 113,
+   "chapter": 5,
+   "gold": 50,
+   "mastery": {
+    "kind": "combo",
+    "target": 1,
+    "text": "Swipe two specials together for a combo."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "up"
+   ],
+   "initialEnergy": 100,
+   "obstacles": [
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 3,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "bomb"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-114",
+   "worldId": "stormspire-heights",
+   "name": "Thunderhead",
+   "rows": 8,
+   "cols": 8,
+   "seed": 142378,
+   "moves": 15,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "rescue",
+     "target": 3
+    },
+    {
+     "kind": "destroy",
+     "target": 6,
+     "obstacle": "crate"
+    },
+    {
+     "kind": "activate",
+     "target": 6
+    }
+   ],
+   "starThresholds": [
+    0,
+    10150,
+    11950
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 114,
+   "chapter": 5,
+   "gold": 50,
+   "mastery": {
+    "kind": "score",
+    "target": 16900,
+    "text": "Reach 16,900 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     true,
+     true,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     true,
+     true,
+     false,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "down",
+    "left"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "up",
+   "obstacles": [
+    {
+     "row": 1,
+     "col": 1,
+     "kind": "crate"
+    },
+    {
+     "row": 1,
+     "col": 3,
+     "kind": "crate"
+    },
+    {
+     "row": 3,
+     "col": 5,
+     "kind": "crate"
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "kind": "crate"
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "crate"
+    },
+    {
+     "row": 3,
+     "col": 3,
+     "kind": "crate"
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "chain",
+     "hp": 1,
+     "rescueId": "sky-114-1"
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "chain",
+     "hp": 1,
+     "rescueId": "sky-114-2"
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "chain",
+     "hp": 1,
+     "rescueId": "sky-114-3"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-column"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "amber",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-115",
+   "worldId": "stormspire-heights",
+   "name": "Nine Bolts",
+   "rows": 8,
+   "cols": 8,
+   "seed": 143355,
+   "moves": 26,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "activate",
+     "target": 9
+    },
+    {
+     "kind": "collect",
+     "color": "gold",
+     "target": 26
+    },
+    {
+     "kind": "score",
+     "target": 11000
+    }
+   ],
+   "starThresholds": [
+    0,
+    17250,
+    27950
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 115,
+   "chapter": 5,
+   "gold": 50,
+   "mastery": {
+    "kind": "combo",
+    "target": 1,
+    "text": "Swipe two specials together for a combo."
+   },
+   "mask": [
+    [
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "up",
+    "left",
+    "right"
+   ],
+   "initialEnergy": 100,
+   "obstacles": [
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 3,
+     "col": 5,
+     "kind": "ice",
+     "hp": 1
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "kind": "ice",
+     "hp": 1
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "lightning-row"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "lightning-row"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-column"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-116",
+   "worldId": "stormspire-heights",
+   "name": "Storm Shelter",
+   "rows": 8,
+   "cols": 8,
+   "seed": 144332,
+   "moves": 22,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "rescue",
+     "target": 2
+    },
+    {
+     "kind": "destroy",
+     "target": 14,
+     "obstacle": "ice"
+    },
+    {
+     "kind": "collect",
+     "color": "emerald",
+     "target": 16
+    }
+   ],
+   "starThresholds": [
+    0,
+    10950,
+    12900
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 116,
+   "chapter": 6,
+   "gold": 50,
+   "mastery": {
+    "kind": "moves",
+    "target": 7,
+    "text": "Finish with 7 moves left."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "up"
+   ],
+   "initialEnergy": 100,
+   "obstacles": [
+    {
+     "row": 2,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 1,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-116-1"
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-116-2"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "emerald",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "butterfly"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-117",
+   "worldId": "stormspire-heights",
+   "name": "Riptide of Light",
+   "rows": 8,
+   "cols": 8,
+   "seed": 145309,
+   "moves": 22,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 2
+    },
+    {
+     "kind": "rescue",
+     "target": 2
+    },
+    {
+     "kind": "activate",
+     "target": 8
+    }
+   ],
+   "starThresholds": [
+    0,
+    14700,
+    17300
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 117,
+   "chapter": 6,
+   "gold": 50,
+   "mastery": {
+    "kind": "score",
+    "target": 17300,
+    "text": "Reach 17,300 points."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "up",
+    "left",
+    "right"
+   ],
+   "initialEnergy": 100,
+   "exits": [
+    {
+     "row": 7,
+     "col": 2
+    },
+    {
+     "row": 5,
+     "col": 7
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 4,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "kind": "vines",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "ice",
+     "hp": 2,
+     "rescueId": "sky-117-1"
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2,
+     "rescueId": "sky-117-2"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     {
+      "objectId": "storm-117-1"
+     },
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "lightning-column"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "objectId": "storm-117-2"
+     }
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "bomb"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-118",
+   "worldId": "stormspire-heights",
+   "name": "The Last Thunderhead",
+   "rows": 8,
+   "cols": 8,
+   "seed": 146286,
+   "moves": 26,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "destroy",
+     "target": 2,
+     "obstacle": "treasure"
+    },
+    {
+     "kind": "destroy",
+     "target": 3,
+     "obstacle": "stone"
+    },
+    {
+     "kind": "collect",
+     "color": "amethyst",
+     "target": 16
+    }
+   ],
+   "starThresholds": [
+    0,
+    10650,
+    12550
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 118,
+   "chapter": 6,
+   "gold": 50,
+   "mastery": {
+    "kind": "score",
+    "target": 12650,
+    "text": "Reach 12,650 points."
+   },
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "realmShift": [
+    "down",
+    "left",
+    "right"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "up",
+   "obstacles": [
+    {
+     "row": 1,
+     "col": 5,
+     "kind": "treasure",
+     "hp": 2
+    },
+    {
+     "row": 1,
+     "col": 3,
+     "kind": "treasure",
+     "hp": 2
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "stone",
+     "hp": 2
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "stone",
+     "hp": 2
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "butterfly"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "gold",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     {
+      "color": "gold",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "rainbow"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-119",
+   "worldId": "stormspire-heights",
+   "name": "Eye of the Storm",
+   "rows": 8,
+   "cols": 8,
+   "seed": 147263,
+   "moves": 28,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "deliver",
+     "target": 2
+    },
+    {
+     "kind": "rescue",
+     "target": 2
+    },
+    {
+     "kind": "destroy",
+     "target": 3,
+     "obstacle": "barrier"
+    },
+    {
+     "kind": "score",
+     "target": 9750
+    }
+   ],
+   "starThresholds": [
+    0,
+    11150,
+    13150
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 119,
+   "chapter": 6,
+   "gold": 50,
+   "mastery": {
+    "kind": "moves",
+    "target": 9,
+    "text": "Finish with 9 moves left."
+   },
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "right",
+    "up",
+    "down"
+   ],
+   "initialEnergy": 100,
+   "normalGravity": "left",
+   "exits": [
+    {
+     "row": 5,
+     "col": 1
+    },
+    {
+     "row": 6,
+     "col": 2
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 5,
+     "col": 2,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "kind": "vines",
+     "hp": 2,
+     "rescueId": "sky-119-1"
+    },
+    {
+     "row": 5,
+     "col": 4,
+     "kind": "chain",
+     "hp": 1,
+     "rescueId": "sky-119-2"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "ruby",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     {
+      "color": "amethyst",
+      "special": "rainbow"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "objectId": "storm-119-1"
+     },
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "lightning-row"
+     },
+     null,
+     {
+      "objectId": "storm-119-2"
+     },
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "id": "storm-120",
+   "worldId": "stormspire-heights",
+   "name": "Stormspire Crowned",
+   "rows": 8,
+   "cols": 8,
+   "seed": 148240,
+   "moves": 24,
+   "colors": [
+    "ruby",
+    "sapphire",
+    "gold",
+    "emerald",
+    "amethyst",
+    "amber"
+   ],
+   "objectives": [
+    {
+     "kind": "rescue",
+     "target": 2
+    },
+    {
+     "kind": "deliver",
+     "target": 1
+    },
+    {
+     "kind": "destroy",
+     "target": 4,
+     "obstacle": "barrier"
+    },
+    {
+     "kind": "score",
+     "target": 14000
+    }
+   ],
+   "starThresholds": [
+    0,
+    15350,
+    18100
+   ],
+   "difficulty": "expert",
+   "boosters": [
+    "hammer",
+    "cross",
+    "swap",
+    "shuffle",
+    "rainbow"
+   ],
+   "number": 120,
+   "chapter": 6,
+   "gold": 50,
+   "mastery": {
+    "kind": "moves",
+    "target": 12,
+    "text": "Finish with 12 moves left."
+   },
+   "mask": [
+    [
+     false,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    [
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     true,
+     true,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   ],
+   "realmShift": [
+    "up",
+    "left",
+    "right"
+   ],
+   "initialEnergy": 100,
+   "exits": [
+    {
+     "row": 6,
+     "col": 4
+    }
+   ],
+   "obstacles": [
+    {
+     "row": 4,
+     "col": 3,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "kind": "barrier",
+     "hp": 3
+    },
+    {
+     "row": 2,
+     "col": 5,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 1,
+     "col": 6,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 5,
+     "col": 2,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 4,
+     "col": 5,
+     "kind": "chain",
+     "hp": 1
+    },
+    {
+     "row": 2,
+     "col": 6,
+     "kind": "vines",
+     "hp": 2,
+     "rescueId": "sky-120-1"
+    },
+    {
+     "row": 5,
+     "col": 3,
+     "kind": "vines",
+     "hp": 2,
+     "rescueId": "sky-120-2"
+    }
+   ],
+   "startingBoard": [
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "sapphire",
+      "special": "rainbow"
+     },
+     {
+      "objectId": "storm-120-1"
+     },
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "color": "emerald",
+      "special": "lightning-column"
+     },
+     null
+    ],
+    [
+     null,
+     {
+      "color": "gold",
+      "special": "rainbow"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     {
+      "color": "amber",
+      "special": "bomb"
+     },
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   ]
+  }
+ ]
+}
