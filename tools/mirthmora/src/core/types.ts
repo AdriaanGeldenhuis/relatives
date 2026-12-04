@@ -158,6 +158,12 @@ export type BoardEvent =
   | { type: 'effect'; at: Position; special?: Special; combo?: Combo; targets: Position[]; progress?: TurnProgress }
   | { type: 'obstacle'; at: Position; obstacle: Obstacle | null; progress?: TurnProgress }
   | { type: 'deliver'; at: Position; tile: DeliveryObject; progress: TurnProgress }
+  /**
+   * Victory with moves left (Phase 3 finale): each listed plain gem turns into an Arrow (same tile id), then they
+   * all fire in the next wave, emitted as the usual ACTIVATING_SPECIALS/effect/clear/fall/refill events, before
+   * phase VICTORY. `movesLeft` is the moves the player had left; the snapshot keeps movesRemaining at that value.
+   */
+  | { type: 'finale'; launches: { at: Position; tile: Gem }[]; movesLeft: number }
   | { type: 'shuffle'; board: Board }
   | { type: 'shift'; direction: Direction }
   | { type: 'phase'; phase: Phase };

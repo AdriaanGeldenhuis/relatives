@@ -1,6 +1,6 @@
 # MIRTHMORA revamp plan: smooth, readable specials, and moves that feel good
 
-Status: decisions made (see section 8). Phase 1 is live (2026-12-04). Phase 2 is built on the working branch `claude/amazing-darwin-ddwv55`; it goes live only after the maintainer has played it on a phone.
+Status: decisions made (see section 8). Phase 1 is live (2026-12-04). Phases 2 and 3 are built on the working branch `claude/amazing-darwin-ddwv55`; they go live only after the maintainer has played them on a phone.
 
 ## 1. What is wrong today (measured, not guessed)
 
@@ -112,3 +112,9 @@ Acceptance targets:
 3. Family leaderboard (Phase 4): **not now**; decide later.
 4. First release: **Phase 1 only**. Phase 2 (Arrows and Bombs) follows as the next release.
 5. Deployment: work on the branch `claude/amazing-darwin-ddwv55`. It is merged to `main` (live) only after the maintainer has played it on a phone and said so.
+
+## 9. Maintainer decisions (2026-12-04)
+
+1. **No level may get easier** than on the live Phase 1 build (commit 19985a9), on any board in any mode. Swipe-to-fire and chain reactions stay; the difficulty comes back by retuning level data (moves, targets, specials placed on the board), measured per board against 19985a9: the bots' win rate and moves left, the shortest win, the stars and the mastery goals.
+2. **Phase 3 is approved** and is built together with Phase 2 on the working branch. The finale's extra score must not make stars or score mastery easier: star thresholds and score targets are raised to match.
+Design choice (for the maintainer to confirm while playing): the Finale converts at most 12 gems into Arrows and fires them in one big wave; the snapshot keeps the moves the player had left, so "finish with N moves left" mastery is unchanged.
