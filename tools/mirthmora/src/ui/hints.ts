@@ -72,7 +72,9 @@ function goalDamage(before: BoardSnapshot, events: BoardEvent[], gains: readonly
 }
 
 function inspect(level: LevelDefinition, before: BoardSnapshot, swap: Swap) {
-  const result = new BoardEngine(level, before).dispatch({ type: 'swap', ...swap });
+  // A hint only asks whether a move wins and what its first wave does, so it skips the finale that a win with
+  // moves left plays: on a board where many moves win, simulating every finale would triple the hint's time.
+  const result = new BoardEngine(level, before, { finale: false }).dispatch({ type: 'swap', ...swap });
   if (!result.accepted) return;
   const events = firstWave(result.events);
   const gains = before.objectives.map(() => 0);

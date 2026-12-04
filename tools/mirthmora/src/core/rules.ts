@@ -28,6 +28,8 @@ export const BALANCE = {
   continueMoves: 5,
   maxCascades: 100,
   maxBoardAttempts: 500,
+  /** Phase 3 finale: a win with moves left launches one Arrow per move left, up to this many. */
+  finaleLaunches: 12,
 } as const;
 
 export const positionKey = ({ row, col }: Position) => `${row}:${col}`;

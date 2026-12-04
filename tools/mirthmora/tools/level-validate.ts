@@ -31,6 +31,12 @@ for (const level of levels) {
       samePosition(swap.from, from) && samePosition(swap.to, to)
       || samePosition(swap.from, to) && samePosition(swap.to, from)
     ))) errors.push(`${level.id} has an invalid guided swap.`)
+    // The Phase 3 finale must settle on every board, or a win with moves left would silently lose it.
+    const goalsMet = { ...attempt, objectives: attempt.objectives.map(goal => ({ ...goal, progress: goal.definition.target })) }
+    const won = legal[0] && new BoardEngine(level, goalsMet).dispatch({ type: 'swap', ...legal[0] })
+    if (won && (won.snapshot.phase !== 'VICTORY' || level.moves > 1 && !won.events.some(event => event.type === 'finale'))) {
+      errors.push(`${level.id} has a finale that does not settle.`)
+    }
   } catch (error) {
     errors.push(`${level.id} — ${error instanceof Error ? error.message : error}`)
   }

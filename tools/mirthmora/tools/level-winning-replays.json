@@ -29,9 +29,9 @@
           }
         }
       ],
-      "hash": "996110fcee3118cd71370ffaf8888ec36fbe484bbc7a2ff87ada2d0c898ccb8c",
+      "hash": "a9ddec2027008f3fb2cf905452612a55c259b985ed8efb194403bb230bc4e601",
       "movesLeft": 12,
-      "score": 1900
+      "score": 6350
     },
     {
       "levelId": "forest-02",
@@ -60,9 +60,9 @@
           }
         }
       ],
-      "hash": "d7020b6cf89054bc0708ef46aaa39bb63f19a5f35055fbafe75a200d41af5c5f",
+      "hash": "7d429c207b1bb7a8caa36183fa4772e3e5ccb6d9245863b29f580494541087de",
       "movesLeft": 16,
-      "score": 2000
+      "score": 4900
     },
     {
       "levelId": "forest-03",
@@ -84,9 +84,9 @@
           }
         }
       ],
-      "hash": "7c4a531cd85e5773eed71ca14baebcdde758d7ba402aab26dfa1fe962894d1d7",
+      "hash": "42e9cefe83ba85d7f084289681287b7271bf54536350df6f89542155952759a7",
       "movesLeft": 12,
-      "score": 1250
+      "score": 4100
     },
     {
       "levelId": "forest-04",
@@ -126,9 +126,9 @@
           }
         }
       ],
-      "hash": "b334d3a61ca134f0188f3e320079597a9913e7f8241668f70d95f27ebf85fc6c",
+      "hash": "e9b23b5239daa31f9fe3eb06e9e88cba0037df28ab5c438f9793bae277f9b70d",
       "movesLeft": 14,
-      "score": 1400
+      "score": 5000
     },
     {
       "levelId": "forest-05",
@@ -157,9 +157,9 @@
           }
         }
       ],
-      "hash": "5ea10758221f8fa2492054d84585a72c5b8a7a544ed92dd5fac0541f04f1e4a6",
+      "hash": "715a003d164c9f11d8015658551ae5289cf3267413ac7269b06809c62912c1e9",
       "movesLeft": 18,
-      "score": 6000
+      "score": 11900
     },
     {
       "levelId": "forest-06",
@@ -188,9 +188,9 @@
           }
         }
       ],
-      "hash": "62a2074ebbc5f86e00a66db8d852cee784cca5b53413ea14c563b5a5d64e0588",
+      "hash": "b9b0d17a984b0a9f43e1c6db07ba508c8268c662e48ea4d561b8320cdda48c3a",
       "movesLeft": 18,
-      "score": 2200
+      "score": 5550
     },
     {
       "levelId": "forest-07",
@@ -263,9 +263,9 @@
           }
         }
       ],
-      "hash": "165e3e4aca59a6d344f4dc053f9369201c36548e8df5966e3b012f6db0ddb4cb",
+      "hash": "12c7bc66619c5642ccd4ef9cc7132e3237413a92ca170026b1c9729bdd9b3743",
       "movesLeft": 14,
-      "score": 7300
+      "score": 12300
     },
     {
       "levelId": "forest-08",
@@ -352,17 +352,17 @@
           "type": "swap",
           "from": {
             "row": 6,
-            "col": 4
+            "col": 3
           },
           "to": {
             "row": 6,
-            "col": 5
+            "col": 4
           }
         }
       ],
-      "hash": "95c7fcadb8b6fc22126c89fb05d7415b0f6527bf125c40cf05c90bbe301e083e",
+      "hash": "fd679e4444e495c58dc0550808278b042ec718a123c5694befb5caf42c58afb8",
       "movesLeft": 13,
-      "score": 6800
+      "score": 11950
     },
     {
       "levelId": "forest-09",
@@ -380,9 +380,9 @@
           }
         }
       ],
-      "hash": "6f02ac639f1d7e30b938a7f584264bd457c07bbdb18947e9fdedeb75ffe3bbff",
+      "hash": "8c03f175ca0e2fe98cd710686254c0da17f48e6d3009072c686bdcdaf9663e94",
       "movesLeft": 21,
-      "score": 5150
+      "score": 9200
     },
     {
       "levelId": "forest-10",
@@ -413,18 +413,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 0,
-            "col": 6
+            "row": 7,
+            "col": 2
           },
           "to": {
-            "row": 1,
-            "col": 6
+            "row": 7,
+            "col": 3
           }
         }
       ],
-      "hash": "dd371354ff2f0e31630a62586d7af06134cadda6d7619dbb23168c951f77cd10",
+      "hash": "ecea8911058e85160912ee188197f4ea15fc0c9a5d336e0d2faab446e6fe3a66",
       "movesLeft": 20,
-      "score": 4650
+      "score": 12200
     },
     {
       "levelId": "forest-11",
@@ -442,9 +442,9 @@
           }
         }
       ],
-      "hash": "d0df1af9c33636ccf04cb721ca3837a66399eb856d93ad90291602d42eaa044d",
+      "hash": "959d757dc3a0ccd20dcaf761d782eff1eab2a9b97f184a900158eb2052a10d4c",
       "movesLeft": 16,
-      "score": 3000
+      "score": 6200
     },
     {
       "levelId": "forest-12",
@@ -484,9 +484,9 @@
           }
         }
       ],
-      "hash": "5b142ad4714802cbd092864b7fdc6ddddf4798f229222080adf1e71393d28f9e",
+      "hash": "3a771e31641e7a152c5c60dbc4d3808b0178ef8057b82ca5471ae9f6a1346ab1",
       "movesLeft": 17,
-      "score": 5100
+      "score": 8300
     },
     {
       "levelId": "forest-13",
@@ -504,9 +504,9 @@
           }
         }
       ],
-      "hash": "b3cd690dae174ddca12e75248ab02099c2ed74b1453c9bbbea050aedbbf0a595",
+      "hash": "5f6849c9c4fa7a09d28f4e6545b3b68c76091b5e3ed4eceb9431cbecc3935510",
       "movesLeft": 19,
-      "score": 7950
+      "score": 10600
     },
     {
       "levelId": "forest-14",
@@ -535,9 +535,9 @@
           }
         }
       ],
-      "hash": "316f9c7bb063a8d6114b7b790465acc2637d8edf8a3d743d26517d4245fde5ea",
+      "hash": "36ea466f5b0b4d07f3bd6371c25f727b02e4106d124b763501fd0d36586b1950",
       "movesLeft": 17,
-      "score": 8350
+      "score": 11350
     },
     {
       "levelId": "forest-15",
@@ -621,9 +621,9 @@
           }
         }
       ],
-      "hash": "7a601c78dbab84d743d1afd1201445e59bdda7ac81591241c886bacf3d4c16ef",
+      "hash": "ab5d9914a336a6e671e363edaa3ccecc34b1d3779da386a4ba83e6ef08e07683",
       "movesLeft": 14,
-      "score": 10850
+      "score": 13800
     },
     {
       "levelId": "forest-16",
@@ -656,9 +656,9 @@
           }
         }
       ],
-      "hash": "9f20734eb561172df7bc2a4ad16e4b20f564f4b87f00f74265fcf03fb9ed1fef",
+      "hash": "a8e68113abbdd149f176890269a527082ce373409356a657f93733c4f9e979e4",
       "movesLeft": 15,
-      "score": 2350
+      "score": 5650
     },
     {
       "levelId": "forest-17",
@@ -702,9 +702,9 @@
           }
         }
       ],
-      "hash": "edc35a9af8b94cf37bb30aa90103f2da5559571bec65859d5b0c60910c222c27",
+      "hash": "7a7593fc66d848f078b3bf7f37053fcc14dd2e1520d99058b4a9bcc2af8c1f82",
       "movesLeft": 15,
-      "score": 2350
+      "score": 5600
     },
     {
       "levelId": "forest-18",
@@ -770,9 +770,9 @@
           }
         }
       ],
-      "hash": "f7da79a462d4fb6cf39de723a13d56bc61a112d304430e4bb9ef7f3b2dd439d0",
+      "hash": "e7a6695eca724c805f55c6dab43217c52dfd00d27d66a326a5a3f7cfa15b4381",
       "movesLeft": 15,
-      "score": 11700
+      "score": 15750
     },
     {
       "levelId": "forest-19",
@@ -815,17 +815,17 @@
           "type": "swap",
           "from": {
             "row": 4,
-            "col": 2
+            "col": 1
           },
           "to": {
-            "row": 5,
+            "row": 4,
             "col": 2
           }
         }
       ],
-      "hash": "933a4494d424f4cf0e1a2c5c3f2cc5129de71a393d2b175d08a733065e113a00",
+      "hash": "00a41e4f5db014d6fc48990fecd2758816805c90ea59758c00c741fd99e72d6d",
       "movesLeft": 17,
-      "score": 15200
+      "score": 24450
     },
     {
       "levelId": "forest-20",
@@ -869,9 +869,9 @@
           }
         }
       ],
-      "hash": "1fbc82004cf903b07a9b113dd5c9677b47d7e15cd748c0ffa8a42f29acf71628",
+      "hash": "36a0dc8deae1a625c502e2a5ee38480f8fa7c8c805aaf20f8f2e2ab3693b4122",
       "movesLeft": 19,
-      "score": 6700
+      "score": 10150
     },
     {
       "levelId": "forest-21",
@@ -977,9 +977,9 @@
           }
         }
       ],
-      "hash": "bac44bbb62b7be60ce4cb4ee1e986f67e5931d601da23d8fe39c9737f29788f7",
+      "hash": "26e17e455ad9994e91b232276181d94bc78a0d2f0d7060e835390dbf57953016",
       "movesLeft": 11,
-      "score": 5950
+      "score": 12300
     },
     {
       "levelId": "forest-22",
@@ -1041,9 +1041,9 @@
           }
         }
       ],
-      "hash": "695b8d0450389dcfba994ca7eebb56bed61fab63b7e7a9590cdec497d7389868",
+      "hash": "73a2917302499b422531d91ff0eb7d5c65925a2ed7f99a0c5ecb419969a1d270",
       "movesLeft": 17,
-      "score": 5900
+      "score": 8900
     },
     {
       "levelId": "forest-23",
@@ -1061,9 +1061,9 @@
           }
         }
       ],
-      "hash": "0f0d26fadae38a44ef5cb989b85c9169cadac772f97eda8db7667bec924ccc02",
+      "hash": "74479379b11ee354955b633ef9f215c4bb4fe201cad542745eba435ab11bed9c",
       "movesLeft": 20,
-      "score": 3900
+      "score": 6400
     },
     {
       "levelId": "forest-24",
@@ -1158,9 +1158,9 @@
           }
         }
       ],
-      "hash": "af8f40d0e1cff2e349f7c48b85ba471cf226d1409ab60c5aea1c4d8591755ed7",
+      "hash": "5099e8f623a9447d37ba44cb6ae5a7e07e2d84a2172cdaa94e25e478028f1cbb",
       "movesLeft": 15,
-      "score": 9350
+      "score": 12850
     },
     {
       "levelId": "forest-25",
@@ -1204,9 +1204,9 @@
           }
         }
       ],
-      "hash": "55965540343f04de2b5b3f64cd46ecab91508a6b8e69dc0645da26568f630e86",
+      "hash": "8571980e54a21d15e793211d8e38458c7aafd6587b7168554fa8ea57f18ad289",
       "movesLeft": 20,
-      "score": 3050
+      "score": 7400
     },
     {
       "levelId": "forest-26",
@@ -1305,9 +1305,9 @@
           }
         }
       ],
-      "hash": "6cd49ef438405da6d2321b3ad87048d0a6542ecd8e3ebd205bcf88fe10cc55f6",
+      "hash": "3001c7e86dfa77c3fe5bd8e228b74cbde62546c7fda54dd3d270ddf7c3b7b078",
       "movesLeft": 12,
-      "score": 11350
+      "score": 14550
     },
     {
       "levelId": "forest-27",
@@ -1336,9 +1336,9 @@
           }
         }
       ],
-      "hash": "fb403ad81df63bdf5f3395ead61fb4131558d018d517733d77ecd3942330d2ad",
+      "hash": "8ff5066419b883a7b06d94018559d4dfd7a92497ad40a52f5b7391bb3875c502",
       "movesLeft": 18,
-      "score": 7250
+      "score": 10500
     },
     {
       "levelId": "forest-28",
@@ -1411,9 +1411,9 @@
           }
         }
       ],
-      "hash": "30e1bde9e3dab28d4a8a546b77a3ebf9c5281eb2d17452b13d7a6b9c5d5b02c8",
+      "hash": "a73dfc19ec6cdab8350905b014e7aba7763136c37190755ae456a990ec8e753f",
       "movesLeft": 17,
-      "score": 6550
+      "score": 11300
     },
     {
       "levelId": "forest-29",
@@ -1488,18 +1488,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 3,
+            "row": 2,
             "col": 2
           },
           "to": {
-            "row": 3,
+            "row": 2,
             "col": 3
           }
         }
       ],
-      "hash": "0e43834ae98502ebe2b93b5289010269bcda018f1fd4ab23a96cc9919561680b",
+      "hash": "0759016d3332eeba649ecbc398d2af7ee5bd01c8e555bc02f17cc6d33038bb1c",
       "movesLeft": 13,
-      "score": 12300
+      "score": 15900
     },
     {
       "levelId": "forest-30",
@@ -1587,9 +1587,9 @@
           }
         }
       ],
-      "hash": "5ca6c915ab5422468bbd63ea9c009b770dc7ca03bb28159ff274d4b1bc356e43",
+      "hash": "375cdf104f68acf5749a8fc4649d21872140fc326b5764d68a2a6ef39f8a8980",
       "movesLeft": 15,
-      "score": 16450
+      "score": 20900
     },
     {
       "levelId": "frozen-31",
@@ -1618,9 +1618,9 @@
           }
         }
       ],
-      "hash": "f0b821c7f0dc55550949f3be3879ebb977c8b82b3bd7c4904dd65620d89d26aa",
+      "hash": "3549625e4b0e8432cc1cbda617e6e3f00cb06ea756b31f986fb6782e63996df6",
       "movesLeft": 12,
-      "score": 1000
+      "score": 2450
     },
     {
       "levelId": "frozen-32",
@@ -1671,9 +1671,9 @@
           }
         }
       ],
-      "hash": "3760eb5fa73cea127b710c5ba70882db9f37df573d810292b31e729078e7e8e9",
+      "hash": "f2822140cfeed63b45bc8a425f2dffd4a283101733afd69f92ac32ab3b0204f2",
       "movesLeft": 12,
-      "score": 2700
+      "score": 4950
     },
     {
       "levelId": "frozen-33",
@@ -1735,9 +1735,9 @@
           }
         }
       ],
-      "hash": "3e2ab94df7aca47d185a31699d86eee1dfcbd977f003a01e2f047dff6830833d",
+      "hash": "ef21476b928dc7d8328b9edc29b64bec5e3e1a82855e616ec8276bed1bc3c7db",
       "movesLeft": 11,
-      "score": 7650
+      "score": 10550
     },
     {
       "levelId": "frozen-34",
@@ -1757,18 +1757,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 5,
+            "row": 4,
             "col": 5
           },
           "to": {
-            "row": 6,
+            "row": 5,
             "col": 5
           }
         }
       ],
-      "hash": "048910963c0b83b1e583068b1f03653d333a0adaa930549414e81f4bc27ac346",
+      "hash": "81b6dae451a0f3601dc1f7323469dde5e33d46c0d54df9f8cea1c1a3d706fcb9",
       "movesLeft": 14,
-      "score": 4500
+      "score": 9950
     },
     {
       "levelId": "frozen-35",
@@ -1863,9 +1863,9 @@
           }
         }
       ],
-      "hash": "9f92736799dc7fa7c89ee04cb19115be372c23bbb75530f03b0129a412a3a507",
+      "hash": "df9717fa73f17ccd7164575aed378274ad872345cbafeb2bfc3613ab31fec02e",
       "movesLeft": 9,
-      "score": 11650
+      "score": 15550
     },
     {
       "levelId": "frozen-36",
@@ -1918,18 +1918,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 3,
-            "col": 5
+            "row": 7,
+            "col": 3
           },
           "to": {
-            "row": 4,
-            "col": 5
+            "row": 7,
+            "col": 4
           }
         }
       ],
-      "hash": "f6da91d62503e5c2352bbed60e677122f1eb8eb7827adba906847f6cb276d0fe",
+      "hash": "fc5b69c398045597c5cb427a836562cc32bdd57c41d9af528b58e1386bcfd981",
       "movesLeft": 10,
-      "score": 14800
+      "score": 19150
     },
     {
       "levelId": "frozen-37",
@@ -1969,9 +1969,9 @@
           }
         }
       ],
-      "hash": "f9b67545348e8fce070ed554446a989b19a937cc9fb3d02c8b04d1f8e38fa088",
+      "hash": "c977c0e14800500f539c396e9585ff46520d1dc5b1b33b1b6fde74354ddfc0a9",
       "movesLeft": 17,
-      "score": 5850
+      "score": 9900
     },
     {
       "levelId": "frozen-38",
@@ -2011,9 +2011,9 @@
           }
         }
       ],
-      "hash": "d5a08e4bde92752b7182711a2abcc4f9f0c49d5dee92c0ab36fee34309ab4e13",
+      "hash": "5bdbfe2a5c7c1fcbec2c2fade75e1912559191ab9a4831f17cf73347241bde19",
       "movesLeft": 15,
-      "score": 12450
+      "score": 15500
     },
     {
       "levelId": "frozen-39",
@@ -2147,14 +2147,14 @@
             "col": 1
           },
           "to": {
-            "row": 4,
-            "col": 1
+            "row": 3,
+            "col": 2
           }
         }
       ],
-      "hash": "ec0fdb6a0d25a29953a53da1fdebcdde8d0e1fc99e27e8c4069156eb06a3b97a",
+      "hash": "ae53210cdd53de8414e7e9c3f4dd910b313c495c61ce8a351ccc3380b9b095c7",
       "movesLeft": 6,
-      "score": 10450
+      "score": 15300
     },
     {
       "levelId": "frozen-40",
@@ -2183,9 +2183,9 @@
           }
         }
       ],
-      "hash": "db5001d25c7e70fe73cbb9cc3ad0e90c7108c7e19ca60c9326c52433dab85242",
+      "hash": "ae7d81a283d6025b36c1537f7b7fe8d54417d196a34ac83a78e1322e715c5810",
       "movesLeft": 15,
-      "score": 7150
+      "score": 10850
     },
     {
       "levelId": "frozen-41",
@@ -2305,17 +2305,17 @@
           "type": "swap",
           "from": {
             "row": 3,
-            "col": 0
+            "col": 2
           },
           "to": {
             "row": 4,
-            "col": 0
+            "col": 2
           }
         }
       ],
-      "hash": "58ac2b6c49a9ccc2bdb3502fd78971b83df463a0c13b3d6c22642bb44d1f9732",
+      "hash": "164f40de37d26fc6772d93e2b15cab9cb911c07fd94c721b7904c0a0a62a4031",
       "movesLeft": 6,
-      "score": 9000
+      "score": 10650
     },
     {
       "levelId": "frozen-42",
@@ -2432,9 +2432,9 @@
           }
         }
       ],
-      "hash": "395b6bdafbf852a7f6b04b5d0b9333bc34a47d45243bf7649af52d80f6c2bb74",
+      "hash": "7079b957c1d1d2624f2d1af37da6302e68460a1786673bdfa2cd5d3f855acfb4",
       "movesLeft": 6,
-      "score": 6100
+      "score": 7550
     },
     {
       "levelId": "frozen-43",
@@ -2454,18 +2454,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 0,
+            "row": 1,
             "col": 2
           },
           "to": {
             "row": 1,
-            "col": 2
+            "col": 3
           }
         }
       ],
-      "hash": "8a609d805118178f90f9958a266d912f7e9fdba24236bd8ffd88f3f764dc4f59",
+      "hash": "cab00678a491bd5f33a78173fa362292567d5cc88c93a84603872921e636e8fe",
       "movesLeft": 16,
-      "score": 6100
+      "score": 9850
     },
     {
       "levelId": "frozen-44",
@@ -2483,9 +2483,9 @@
           }
         }
       ],
-      "hash": "196242232c2d841b915f92cd9ac65b2f827ad7b9975162b07d866d0f33ac615f",
+      "hash": "8644f246899defd85ae77cc8ed50663341988e5a842fa9fb651ac1a9c63f5464",
       "movesLeft": 17,
-      "score": 7550
+      "score": 10000
     },
     {
       "levelId": "frozen-45",
@@ -2547,9 +2547,9 @@
           }
         }
       ],
-      "hash": "fa4e48954cd9426f4a7a6ceebbc300a7696fec49e3d9f1511aea4675d77be4dc",
+      "hash": "0e4d9fae460bf32febbee10d4a1f1ae3ac7c8bcd94498411ec90dd9e3b26688d",
       "movesLeft": 14,
-      "score": 12150
+      "score": 16050
     },
     {
       "levelId": "frozen-46",
@@ -2567,9 +2567,9 @@
           }
         }
       ],
-      "hash": "f6e42a79de7562287ebfa01530f09b36812cd1ac49396274d631551966730419",
+      "hash": "5e9639771644c3a7c323f48d3cfaa4301b534aaf940818d22480c2d8bf30a38b",
       "movesLeft": 15,
-      "score": 4200
+      "score": 6450
     },
     {
       "levelId": "frozen-47",
@@ -2631,9 +2631,9 @@
           }
         }
       ],
-      "hash": "edc4c088e0f69c77e6559d862bcc977f5b40dc856fc347ec4f8e53a86d88d971",
+      "hash": "86dbbc43ff0f6c7da3663c9cfcd765ac5d1191e42c09df43592ef37f95617bed",
       "movesLeft": 13,
-      "score": 19650
+      "score": 22250
     },
     {
       "levelId": "frozen-48",
@@ -2662,9 +2662,9 @@
           }
         }
       ],
-      "hash": "c26246c696ccf5bffb28b15354a19ac94965874c73e1337e1af94c76af3fff0c",
+      "hash": "2ce949d891a89eb8721673bdc75a54bee8d67c2db33d8ba59d5fe7357180f521",
       "movesLeft": 16,
-      "score": 5650
+      "score": 9000
     },
     {
       "levelId": "frozen-49",
@@ -2704,9 +2704,9 @@
           }
         }
       ],
-      "hash": "4a90f28878933a5d74f7e0c6eb6874ff10856d5ddea7f5eefe3019c8f810ee5f",
+      "hash": "7bc574b7ad276b85d2c77949eac4605514571d761f4d5a5583f0bc26e42c41c9",
       "movesLeft": 14,
-      "score": 7850
+      "score": 11300
     },
     {
       "levelId": "frozen-50",
@@ -2735,9 +2735,9 @@
           }
         }
       ],
-      "hash": "0e58c8f7cf2b0ec49cdccba277ff298982f0bc57cfaeed04e3beb65883f67029",
+      "hash": "f39ec4ab3a68c714f3a5ce9a48d88865e952d1dc370369dfd20f3d130af9f62f",
       "movesLeft": 16,
-      "score": 8050
+      "score": 10450
     },
     {
       "levelId": "frozen-51",
@@ -2755,9 +2755,9 @@
           }
         }
       ],
-      "hash": "bfb7ce48cb032a1fb54b9d6a77639c21b1788efc6f54776001274868a0e04c14",
+      "hash": "bd8ea12bb115e7eb87615eace94728d1efa9c31783e8ab261d2cca720c55479a",
       "movesLeft": 18,
-      "score": 7400
+      "score": 10800
     },
     {
       "levelId": "frozen-52",
@@ -2885,9 +2885,9 @@
           }
         }
       ],
-      "hash": "e6c499dd40dd52c6a4018f71456fcf4f8c461ccf32a4029fbcd12d2bb9347fe1",
+      "hash": "b28b14a32ba53531fa50ce0dd682cd3c27e529483dcb6f00cf7a159e5397c1ff",
       "movesLeft": 8,
-      "score": 7450
+      "score": 10050
     },
     {
       "levelId": "frozen-53",
@@ -2977,18 +2977,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 4,
-            "col": 3
+            "row": 2,
+            "col": 1
           },
           "to": {
-            "row": 5,
-            "col": 3
+            "row": 2,
+            "col": 2
           }
         }
       ],
-      "hash": "d26e219cea34924b213bdf751556e269fdb92a148d49f16af6e5bc59585af1d4",
+      "hash": "4d2cd883816a0e1a97478393c89f68cbac7a89ea586d9840e6ba2d4077b19ed5",
       "movesLeft": 10,
-      "score": 10250
+      "score": 13450
     },
     {
       "levelId": "frozen-54",
@@ -3017,9 +3017,9 @@
           }
         }
       ],
-      "hash": "d8fb1b413d5d4fd3fb8937b79d1400ed11f3395900ca6616fe0f229a84d8046c",
+      "hash": "f2168a9efdbeabe624861c03479da09101e7aa6d48904212b945c744a38e02b8",
       "movesLeft": 17,
-      "score": 12800
+      "score": 15950
     },
     {
       "levelId": "frozen-55",
@@ -3070,9 +3070,9 @@
           }
         }
       ],
-      "hash": "37cd95d301617409248773d703554971c9fbcd53605bc3824502b79ea991c454",
+      "hash": "8a27378107bfd4675456e091605ee20e56f5aea7b6c8e4d1bd08c265459eb5fb",
       "movesLeft": 16,
-      "score": 9400
+      "score": 14900
     },
     {
       "levelId": "frozen-56",
@@ -3134,9 +3134,9 @@
           }
         }
       ],
-      "hash": "9f2c22aafbf4a2a63eac20fd768e75fbdac481feb529d108327ace2ebebf2e2e",
+      "hash": "45935bb5fbe22fe3c6fc036edf1347e62fda2e52cbb344087623bf315cf99c4c",
       "movesLeft": 14,
-      "score": 17300
+      "score": 21250
     },
     {
       "levelId": "frozen-57",
@@ -3187,9 +3187,9 @@
           }
         }
       ],
-      "hash": "c76d89617b7a1cfd461494278c265e252f4e0a8712a32886470852fc50b82db7",
+      "hash": "6a519907d5fe5ab9ae3e499c569af9bc951450d5d2987f3fcf6ab8ff87101cb7",
       "movesLeft": 16,
-      "score": 16350
+      "score": 19100
     },
     {
       "levelId": "frozen-58",
@@ -3251,9 +3251,9 @@
           }
         }
       ],
-      "hash": "f1d92796ab6d518b089292706088eadfc8880eae4de5aff5facb45ced0beb7b0",
+      "hash": "80f37449fb0aeedd46f5384b2c25e8eea33cebde81b206d594389da110cf699b",
       "movesLeft": 13,
-      "score": 6100
+      "score": 9500
     },
     {
       "levelId": "frozen-59",
@@ -3306,18 +3306,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 6,
-            "col": 1
+            "row": 5,
+            "col": 0
           },
           "to": {
             "row": 6,
-            "col": 2
+            "col": 0
           }
         }
       ],
-      "hash": "43dfb913002c2c0ff990e899381592413f5db8fa18af1d6f24318213528d2979",
+      "hash": "ce79c2e43513eddc77f97362cbb73696c624cb1377e80309867fae6e7638df27",
       "movesLeft": 15,
-      "score": 9300
+      "score": 12650
     },
     {
       "levelId": "frozen-60",
@@ -3368,9 +3368,9 @@
           }
         }
       ],
-      "hash": "43ec76c8bd179fb748559c4f8da3b5539d01af567fe023463a810d3d6ce361c9",
+      "hash": "1026282272764bb9256e0f438acf75ce9967de161ec78a87283e6082731c2f43",
       "movesLeft": 17,
-      "score": 12650
+      "score": 18600
     },
     {
       "levelId": "ocean-61",
@@ -3410,9 +3410,9 @@
           }
         }
       ],
-      "hash": "a280bf5f0e04a3fabdf88379426aa25c4d265f4a07126137adbb1a3cd965453f",
+      "hash": "bf53fc6635c5293120418fc5d16faa069e8e82c349ff6fc624b0c346dbb42ce1",
       "movesLeft": 12,
-      "score": 8300
+      "score": 11900
     },
     {
       "levelId": "ocean-62",
@@ -3540,9 +3540,9 @@
           }
         }
       ],
-      "hash": "3fecf42e253166adeb6fb800ce08ddb8e5a11022291f93fcb9959df997898b83",
+      "hash": "6ec4a1b341a91fa994fbbd629175d1fdbfcd7514d2d113790ea8fb1dbfed307b",
       "movesLeft": 5,
-      "score": 7850
+      "score": 10500
     },
     {
       "levelId": "ocean-63",
@@ -3615,9 +3615,9 @@
           }
         }
       ],
-      "hash": "34d4a2d87f4eff2a2e08c57f546b07d7444d05a8d16b35de314ebf760351cc41",
+      "hash": "28a451ca41915f912aed6b06f36d6e42a028dd43816536000addb23f1b402c69",
       "movesLeft": 10,
-      "score": 10300
+      "score": 12800
     },
     {
       "levelId": "ocean-64",
@@ -3672,9 +3672,9 @@
           }
         }
       ],
-      "hash": "5428db748a22459c1fd635a0fcc152053b4234d032cdd9681e2d8351c71ad57c",
+      "hash": "d42eb741ea826f9d230b2834542d3afeee1c2118dd5e6ad897c012f57112b3f3",
       "movesLeft": 12,
-      "score": 6500
+      "score": 10950
     },
     {
       "levelId": "ocean-65",
@@ -3780,9 +3780,9 @@
           }
         }
       ],
-      "hash": "7b9a6ad9f6ea2980d5d9eca25834679a41e65bb1b23096a57cb9f128e3648650",
+      "hash": "59cee84fefbf2eeb18aee9159afa20ce9edcf0fbf4f952a92fa57c4d0cefea39",
       "movesLeft": 8,
-      "score": 19100
+      "score": 22500
     },
     {
       "levelId": "ocean-66",
@@ -3855,9 +3855,9 @@
           }
         }
       ],
-      "hash": "b38a52c251eb44e69db9bdc6ed26fe33f123dd62325c1f587d064a4832a6ccdb",
+      "hash": "0f5cb2c46906cd296d9f18e806f72852729dda0b8d9b64f9419e5319b7daf38f",
       "movesLeft": 11,
-      "score": 12900
+      "score": 17050
     },
     {
       "levelId": "ocean-67",
@@ -3963,9 +3963,9 @@
           }
         }
       ],
-      "hash": "e1ab16054e273ad240919d8598e52c94baa8838e5ac41f3e3138eb3810a60638",
+      "hash": "809cfa8e1530ff54d66b7bcfb8c9deb4b01bfc41eb9d0322b9b91261e6cc1da7",
       "movesLeft": 9,
-      "score": 13400
+      "score": 16050
     },
     {
       "levelId": "ocean-68",
@@ -3994,9 +3994,9 @@
           }
         }
       ],
-      "hash": "dd5e2abd0f889afe042dac5bd129be4504c79205e152913a0ad1faa45ab94bfa",
+      "hash": "5f51ce350a725dec4ada88659f6f138cbaaa82f97663346a4f55d7403de0cb61",
       "movesLeft": 15,
-      "score": 6600
+      "score": 9750
     },
     {
       "levelId": "ocean-69",
@@ -4036,9 +4036,9 @@
           }
         }
       ],
-      "hash": "e0bbeaabbb9f3dfe43ea67df737bc31c82e0624e1accc54957d2cfc75d2bb739",
+      "hash": "82694f8c34a7c7226980371e2209bd9da99bdd9ccfea50e4626d7c123df2824f",
       "movesLeft": 15,
-      "score": 9150
+      "score": 13500
     },
     {
       "levelId": "ocean-70",
@@ -4071,9 +4071,9 @@
           }
         }
       ],
-      "hash": "a962e581dc8634766ea9e3f317652ff504808196151b341a5101f545790677a3",
+      "hash": "23f25fdc8a505f21e082e3b30def7984f234e05e52128ac6a8f6bbb45dea75df",
       "movesLeft": 16,
-      "score": 7700
+      "score": 13300
     },
     {
       "levelId": "ocean-71",
@@ -4124,9 +4124,9 @@
           }
         }
       ],
-      "hash": "1cac2257ba0389b30f5b9677e8493db40515fa1085be701f465acd9135582383",
+      "hash": "286b455c62df8495ad902e724cc8d68acb085ad7bbe02788141dc9b5119a415b",
       "movesLeft": 13,
-      "score": 5950
+      "score": 8350
     },
     {
       "levelId": "ocean-72",
@@ -4155,9 +4155,9 @@
           }
         }
       ],
-      "hash": "0e99364353699ce72b173d6a07fb0a7b51c96bf90068fb3bbfd7e764afec314e",
+      "hash": "64d2dc163b2b6914895cdbfdaaac738bd2f3389e1e5df9ae305787699e0ffa14",
       "movesLeft": 16,
-      "score": 8150
+      "score": 10750
     },
     {
       "levelId": "ocean-73",
@@ -4197,9 +4197,9 @@
           }
         }
       ],
-      "hash": "b4ebf6ef33caf34983ae3c4ca10a6174d5f0c191c127d61c72c5398e0ccb4c96",
+      "hash": "007b7f51a3b33c26bac6926eca636627e91096c1cf222afe1f5a8e7b295efb91",
       "movesLeft": 15,
-      "score": 6450
+      "score": 9150
     },
     {
       "levelId": "ocean-74",
@@ -4228,9 +4228,9 @@
           }
         }
       ],
-      "hash": "4833d0e15a338ed83328edeca5e4da5545bf88c7056dbc60db05430f636243c6",
+      "hash": "5b5980432df334a64e5dc77653be9a0d0f558ef8c91f585b79b1878cf15ffebf",
       "movesLeft": 17,
-      "score": 9750
+      "score": 11850
     },
     {
       "levelId": "ocean-75",
@@ -4351,9 +4351,9 @@
           }
         }
       ],
-      "hash": "20208c2c138bf55253d0885e3e8d294a99c3df5813d050d4a3c00e6013611fb7",
+      "hash": "25a25007567893bf52304e05eaee812d634b44debbf7ef8804fb796d03286436",
       "movesLeft": 9,
-      "score": 7600
+      "score": 9650
     },
     {
       "levelId": "ocean-76",
@@ -4388,8 +4388,8 @@
         {
           "type": "swap",
           "from": {
-            "row": 3,
-            "col": 6
+            "row": 4,
+            "col": 5
           },
           "to": {
             "row": 4,
@@ -4397,9 +4397,9 @@
           }
         }
       ],
-      "hash": "7f8b3653132429d576412d70746e277901f8b9aee0c14741602f0e87e63aba63",
+      "hash": "6ef51be0575aa342caff4820641a8b9cafde620dd56360e8ab7a88af400d6753",
       "movesLeft": 15,
-      "score": 6050
+      "score": 11100
     },
     {
       "levelId": "ocean-77",
@@ -4461,9 +4461,9 @@
           }
         }
       ],
-      "hash": "8be4c4de281a2bfc6f90e7793ebf8cc4ae5f9d6d39a52c3ea553ad6a091bbc79",
+      "hash": "9a2fcc998d46eae311273997e3c703e7a5baf814762349156d578ca1f9a90138",
       "movesLeft": 13,
-      "score": 20800
+      "score": 23500
     },
     {
       "levelId": "ocean-78",
@@ -4498,18 +4498,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 0,
-            "col": 3
+            "row": 4,
+            "col": 6
           },
           "to": {
-            "row": 1,
-            "col": 3
+            "row": 5,
+            "col": 6
           }
         }
       ],
-      "hash": "9f95734a907477a95c3aadb248de4909fe1751e57fa384c1ec230345da0d2605",
+      "hash": "d6249f346a7d4ead1c1764447cc10ab6be111b29cfd452212dc48f6fe255ecba",
       "movesLeft": 16,
-      "score": 6850
+      "score": 9750
     },
     {
       "levelId": "ocean-79",
@@ -4549,9 +4549,9 @@
           }
         }
       ],
-      "hash": "4142959db5a93111e7a4179dea0d4b027fd894748be25a0314ab05d8b1fe9ca3",
+      "hash": "affed4ad92ae84b9c1af689ed72d0583c9ac9cd9fcbc241791308d1375a80ef3",
       "movesLeft": 16,
-      "score": 4150
+      "score": 6750
     },
     {
       "levelId": "ocean-80",
@@ -4595,9 +4595,9 @@
           }
         }
       ],
-      "hash": "7ed032887e6daa0f607012682f2efe31f5638d7d95732ce58f335b7f7bba6b4d",
+      "hash": "0a589ce8130ccf5caad963a0456a5f62600253cb456cdfc4f5222a37c32b1779",
       "movesLeft": 17,
-      "score": 12900
+      "score": 25250
     },
     {
       "levelId": "ocean-81",
@@ -4652,9 +4652,9 @@
           }
         }
       ],
-      "hash": "7ceee0afe6a686d0a131316982800449716e332998a7ae3942092eeeb587fd77",
+      "hash": "451d67c470ca3029d4476267ae168e6d72def2b73d2cc43dd20ef0472a3b77dc",
       "movesLeft": 14,
-      "score": 9250
+      "score": 11750
     },
     {
       "levelId": "ocean-82",
@@ -4716,9 +4716,9 @@
           }
         }
       ],
-      "hash": "d6fd7f96c39266baea3153d4ed73af0f8adfdee6aec566bae04cbb186cb59a60",
+      "hash": "c072931e411b3debca1791c96ee826afbb4b649c29884c56cc40de9ce351ee1f",
       "movesLeft": 14,
-      "score": 10050
+      "score": 15050
     },
     {
       "levelId": "ocean-83",
@@ -4813,9 +4813,9 @@
           }
         }
       ],
-      "hash": "39174fccc8a542e52cb143763dadd4dfcbaa5dceff3a5e97e454d6306083119e",
+      "hash": "bb0fa7685862ba84100e884ddfbf54658fb69985c325bd4eda6e72959fda8be8",
       "movesLeft": 12,
-      "score": 10650
+      "score": 13800
     },
     {
       "levelId": "ocean-84",
@@ -4859,9 +4859,9 @@
           }
         }
       ],
-      "hash": "837350f42bc1ce99cd77729cd3f45dca1a41f7d69624b3efee5bac883f0c3c7c",
+      "hash": "87578665cfa88100d1b4bbe5f80f0a6ee549f8eb6d920334afdd60b372ff6b92",
       "movesLeft": 17,
-      "score": 5000
+      "score": 8500
     },
     {
       "levelId": "ocean-85",
@@ -5015,9 +5015,9 @@
           }
         }
       ],
-      "hash": "2655e4cb286aecacbf519d5ac545628df3fc40136048a5ebaf016823e1f30cb3",
+      "hash": "d95cf0c12bda8b73672daec4cddb92d72cf8edfc97383169e979660b84c5b58e",
       "movesLeft": 8,
-      "score": 11500
+      "score": 14600
     },
     {
       "levelId": "ocean-86",
@@ -5038,17 +5038,17 @@
           "type": "swap",
           "from": {
             "row": 2,
-            "col": 7
+            "col": 6
           },
           "to": {
-            "row": 3,
+            "row": 2,
             "col": 7
           }
         }
       ],
-      "hash": "9b9edeb3170015f55db8128b6990269e0b2e27eacbb888b242d3a3781881ba89",
+      "hash": "23d382d5f9dc051086bfc7bef98a75e20597fc82c0a297658101063d8e988765",
       "movesLeft": 17,
-      "score": 8800
+      "score": 13200
     },
     {
       "levelId": "ocean-87",
@@ -5070,9 +5070,9 @@
           }
         }
       ],
-      "hash": "12eb85dab3f4869bf578da7d087e93fd6580567c1bc90012e8517da67a66d39b",
+      "hash": "b46de2185bc763811aeee339785248d5dd45e60ea9d10f1c1976f56493b66fab",
       "movesLeft": 19,
-      "score": 5600
+      "score": 7950
     },
     {
       "levelId": "ocean-88",
@@ -5104,17 +5104,17 @@
           "type": "swap",
           "from": {
             "row": 0,
-            "col": 4
+            "col": 3
           },
           "to": {
-            "row": 1,
+            "row": 0,
             "col": 4
           }
         }
       ],
-      "hash": "3bfb0cbdbb727482def7922db6143755a4ea58d22994ecf4363fea06b86a6f1f",
+      "hash": "3e992ebc268d4023605507c03e69e6b461f400778a5f0758ac9694c13af1ccf6",
       "movesLeft": 17,
-      "score": 17250
+      "score": 21400
     },
     {
       "levelId": "ocean-89",
@@ -5139,17 +5139,17 @@
           "type": "swap",
           "from": {
             "row": 5,
-            "col": 7
+            "col": 2
           },
           "to": {
             "row": 6,
-            "col": 7
+            "col": 2
           }
         }
       ],
-      "hash": "2245d4d244b4102ec6426d99ea6b44258225a992cefb9032ad3a85c388fc73ef",
+      "hash": "798af45abb419bf8ddd9e69ace0aef112b3e1857b3d156030cf29e3b7f8768be",
       "movesLeft": 18,
-      "score": 8900
+      "score": 12650
     },
     {
       "levelId": "ocean-90",
@@ -5259,9 +5259,9 @@
           }
         }
       ],
-      "hash": "f17b05958d6105dc4ad013ed8ed7dcba3059e151d6d3f10ef81657558ebc215e",
+      "hash": "c3c18c9c9a1afca7cf1d63da4d1cd52e77501926d6a2ef416efce61ba0e25873",
       "movesLeft": 13,
-      "score": 19950
+      "score": 22600
     }
   ]
 }

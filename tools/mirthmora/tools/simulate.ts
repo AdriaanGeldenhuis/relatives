@@ -26,6 +26,8 @@ interface Run {
   resolutions: number
   longestCascade: number
   durationMs: number
+  /** The board before the last move, and that move. */
+  last?: { checkpoint: BoardSnapshot; plan: Plan }
 }
 
 const strategies: Strategy[] = ['random', 'greedy', 'lookahead']
@@ -201,17 +203,19 @@ function play(level: LevelDefinition, strategy: Strategy, salt: number, maximumT
   let snapshot = new BoardEngine(level).getSnapshot()
   let longestCascade = 0
   let resolutions = 0
+  let last: Run['last']
   while (resolutions < maximumTurns && snapshot.phase === 'WAITING_FOR_INPUT') {
     const legal = new BoardEngine(level, snapshot).legalSwaps()
     assertStable(level, snapshot, legal)
     const candidate = choose(level, snapshot, legal, strategy, rand)
+    last = { checkpoint: snapshot, plan: candidate.plan }
     snapshot = candidate.snapshot
     actions.push(...actionList(candidate.plan))
     resolutions++
     longestCascade = Math.max(longestCascade, candidate.longestCascade)
   }
   assertStable(level, snapshot, new BoardEngine(level, snapshot).legalSwaps())
-  return { snapshot, actions, resolutions, longestCascade, durationMs: performance.now() - started }
+  return { snapshot, actions, resolutions, longestCascade, durationMs: performance.now() - started, last }
 }
 
 function assertReplay(level: LevelDefinition, run: Run): string {
@@ -242,6 +246,8 @@ function options(args: string[]) {
     proofOnly: args.includes('--proof-only'),
     levelFilter: valueAfter('--level'),
     catalog: valueAfter('--catalog'),
+    finaleReport: valueAfter('--finale-report'),
+    salts: Number(valueAfter('--salts') ?? 8),
   }
 }
 
@@ -282,6 +288,105 @@ function verifyContent(levels: readonly LevelDefinition[], savePath?: string) {
     writeFileSync(savePath, JSON.stringify({ contentVersion, rulesVersion: RULES_VERSION, replays }, null, 2) + '\n')
     console.log(`Wrote ${replays.length} campaign replays to ${savePath}.`)
   }
+}
+
+const stars = (level: LevelDefinition, score: number) => (
+  score >= level.starThresholds[2] ? 3 : score >= level.starThresholds[1] ? 2 : 1
+)
+
+function percentile(values: readonly number[], share: number): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)] ?? 0
+}
+
+/** The winning move again without the finale: the same win, moves left and objectives, and the score before it. */
+function withoutFinale(level: LevelDefinition, run: Run): BoardSnapshot {
+  const { checkpoint, plan } = run.last!
+  const engine = new BoardEngine(level, checkpoint, { finale: false })
+  for (const action of actionList(plan)) engine.dispatch(action)
+  const plain = engine.getSnapshot()
+  const same = (snapshot: BoardSnapshot) => JSON.stringify([snapshot.phase, snapshot.movesRemaining, snapshot.turn, snapshot.objectives])
+  if (same(plain) !== same(run.snapshot)) throw new Error(`The finale changed the outcome of ${level.id}.`)
+  return plain
+}
+
+/**
+ * Score the Phase 3 finale adds to winning bot runs: every strategy with salts 0..n-1 on each board. A board's
+ * star outcome changes when its median winning score before and after the finale earns different stars under
+ * its current starThresholds; `runsWithStarChange` counts single runs. Campaign score-mastery goals are checked too.
+ */
+function finaleReport(catalog: Record<string, readonly LevelDefinition[]>, salts: number, savePath: string): void {
+  const started = performance.now()
+  const boards: Record<string, unknown>[] = []
+  const summary: Record<string, unknown>[] = []
+  for (const [name, levels] of Object.entries(catalog)) {
+    const pooled: number[] = []
+    const strategyExtras = Object.fromEntries(strategies.map(strategy => [strategy, [] as number[]])) as Record<Strategy, number[]>
+    let changedBoards = 0
+    let boardsWithChangedRun = 0
+    let masteryChanged = 0
+    for (const level of levels) {
+      const extras: number[] = []
+      const before: number[] = []
+      const after: number[] = []
+      const movesLeft: number[] = []
+      const spread = { before: [0, 0, 0], after: [0, 0, 0] }
+      let runs = 0
+      let runsWithStarChange = 0
+      for (const strategy of strategies) {
+        for (let salt = 0; salt < salts; salt++) {
+          const run = play(level, strategy, salt)
+          runs++
+          if (run.snapshot.phase !== 'VICTORY') continue
+          const plain = withoutFinale(level, run)
+          const extra = run.snapshot.score - plain.score
+          extras.push(extra)
+          strategyExtras[strategy].push(extra)
+          before.push(plain.score)
+          after.push(run.snapshot.score)
+          movesLeft.push(run.snapshot.movesRemaining)
+          spread.before[stars(level, plain.score) - 1]!++
+          spread.after[stars(level, run.snapshot.score) - 1]!++
+          if (stars(level, plain.score) !== stars(level, run.snapshot.score)) runsWithStarChange++
+        }
+      }
+      pooled.push(...extras)
+      const medianBefore = percentile(before, 0.5)
+      const medianAfter = percentile(after, 0.5)
+      const starsBefore = extras.length ? stars(level, medianBefore) : 0
+      const starsAfter = extras.length ? stars(level, medianAfter) : 0
+      if (starsBefore !== starsAfter) changedBoards++
+      if (runsWithStarChange) boardsWithChangedRun++
+      const mastery = 'mastery' in level ? level.mastery as { kind: string; target: number } : undefined
+      const scoreMastery = mastery?.kind === 'score' ? {
+        target: mastery.target,
+        winsBefore: before.filter(score => score >= mastery.target).length,
+        winsAfter: after.filter(score => score >= mastery.target).length,
+      } : undefined
+      if (scoreMastery && scoreMastery.winsBefore !== scoreMastery.winsAfter) masteryChanged++
+      boards.push({
+        catalog: name, levelId: level.id, starThresholds: level.starThresholds, runs, wins: extras.length,
+        extra: { median: percentile(extras, 0.5), p90: percentile(extras, 0.9), min: percentile(extras, 0), max: percentile(extras, 1) },
+        medianMovesLeft: percentile(movesLeft, 0.5),
+        score: { medianBefore, medianAfter, p90Before: percentile(before, 0.9), p90After: percentile(after, 0.9) },
+        stars: { atMedianBefore: starsBefore, atMedianAfter: starsAfter, runsWithStarChange, oneTwoThreeBefore: spread.before, oneTwoThreeAfter: spread.after },
+        ...scoreMastery ? { scoreMastery } : {},
+      })
+    }
+    const perBoard = boards.filter(board => board.catalog === name) as { extra: { median: number; p90: number } }[]
+    summary.push({
+      catalog: name, boards: levels.length, winningRuns: pooled.length,
+      extraMedian: percentile(pooled, 0.5), extraP90: percentile(pooled, 0.9),
+      boardMedianOfMedians: percentile(perBoard.map(board => board.extra.median), 0.5),
+      boardMedianOfP90: percentile(perBoard.map(board => board.extra.p90), 0.5),
+      starOutcomeChangedBoards: changedBoards, boardsWithAnyRunStarChange: boardsWithChangedRun,
+      ...name === 'campaign' ? { scoreMasteryChangedBoards: masteryChanged } : {},
+      ...Object.fromEntries(strategies.map(strategy => [`${strategy}ExtraMedian`, percentile(strategyExtras[strategy], 0.5)])),
+    })
+  }
+  console.table(summary)
+  writeFileSync(savePath, JSON.stringify({ rulesVersion: RULES_VERSION, contentVersion, strategies, salts, summary, boards }, null, 2) + '\n')
+  console.log(`Wrote the finale score report for ${boards.length} boards to ${savePath} in ${Math.round(performance.now() - started)} ms.`)
 }
 
 function stress(levels: readonly LevelDefinition[], limit: number): void {
@@ -327,7 +432,11 @@ const filter = (levels: readonly LevelDefinition[]): readonly LevelDefinition[] 
 )
 const stressLevels = filter(fullCatalog)
 if (!stressLevels.length) throw new Error(`Unknown level: ${args.levelFilter}`)
-if (args.verifyContent || args.proofOnly || args.replays) {
+if (args.finaleReport) {
+  if (!Number.isSafeInteger(args.salts) || args.salts < 1) throw new Error('--salts requires a positive integer.')
+  const selected = args.catalog ? { [args.catalog]: catalogs[args.catalog as keyof typeof catalogs] } : catalogs
+  finaleReport(Object.fromEntries(Object.entries(selected).map(([name, levels]) => [name, filter(levels)])), args.salts, args.finaleReport)
+} else if (args.verifyContent || args.proofOnly || args.replays) {
   verifyContent(args.verifyContent || args.levelFilter || args.catalog ? stressLevels : campaignLevels, args.replays)
 }
-if (!args.proofOnly) stress(stressLevels, args.runs)
+if (!args.proofOnly && !args.finaleReport) stress(stressLevels, args.runs)
