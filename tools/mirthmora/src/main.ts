@@ -6,6 +6,7 @@ import type { BoardView } from './board';
 import { BoardEngine } from './core/BoardEngine';
 import { adjacent } from './core/rules';
 import type { BoardEvent, BoardSnapshot, Direction, GameAction, LevelDefinition, Position } from './core/types';
+import { finaleLanding } from './board/feel';
 import { campaignLevels, dailyForDate, expeditions, FOREST_FINALE, getCampaignLevel, getWorld, landmarks, utcDateString } from './levels';
 import type { WorldId } from './levels';
 import { TRAIL_MILESTONES } from './levels/trail';
@@ -46,12 +47,12 @@ const TIP_MS = 5000;
 /** The combo meter stays this long after its move ends, then fades out over COMBO_FADE_MS (style.css .combo-meter--out). */
 const COMBO_HOLD_MS = 1000;
 const COMBO_FADE_MS = 260;
-/** The finale launches an Arrow about every 70 ms; the HUD's moves count down to 0 over the same stagger. */
-const FINALE_LAUNCH_MS = 70;
 /** A level start's drop-in never holds the board longer than this, even if the board never reports that the gems landed. */
 const DROP_IN_LIMIT_MS = 4000;
 /** A retry this soon after the last drop-in starts without one. */
 const DROP_IN_REPEAT_MS = 1000;
+/** Where the level intro card's fade starts in its animation (style.css @keyframes level-intro, level-intro-fade). */
+const INTRO_FADE_AT = 0.78;
 
 /** Sorted-key JSON, so two objective definitions compare equal whatever order their keys were written in. */
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
@@ -135,7 +136,7 @@ class GameApp {
   private cascadeUntil = 0;
   private comboTimer?: ReturnType<typeof setTimeout>;
   /** The HUD's moves countdown while a finale launches its Arrows, and the turn display it counts on. */
-  private finaleTimer?: ReturnType<typeof setInterval>;
+  private finaleTimers: ReturnType<typeof setTimeout>[] = [];
   private finaleDisplay?: BoardSnapshot;
   /** The last winning move's finale, for its victory summary. */
   private finale?: FinaleResult;
@@ -143,6 +144,8 @@ class GameApp {
   private dropPending = false;
   /** True while the gems drop in: the board stays locked and the controls wait. */
   private dropping = false;
+  /** The running drop-in, so Pause can end it and then pause. */
+  private dropDone?: Promise<void>;
   private lastDropIn = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly store: PlayerStore, profile: PlayerProfile) {
@@ -318,6 +321,18 @@ class GameApp {
     // The intro banner waits for the board's first frame (ui/style.css), so it never plays over an empty board, then leaves.
     const banner = intro ? main.querySelector('.level-intro') : null;
     banner?.addEventListener('animationend', event => { if (event.target === banner) banner.remove(); });
+    if (banner) {
+      // The card never sits over play: the first touch or key on the board sends it straight into its fade.
+      const leave = () => {
+        for (const animation of banner.getAnimations()) {
+          const fade = Number(animation.effect?.getComputedTiming().duration ?? 0) * INTRO_FADE_AT;
+          if (Number(animation.currentTime ?? 0) < fade) animation.currentTime = fade;
+        }
+      };
+      const host = main.querySelector('#board-host');
+      host?.addEventListener('pointerdown', leave, { once: true });
+      host?.addEventListener('keydown', leave, { once: true });
+    }
     this.mountGameBoard(challenge, snapshot, intro, drop);
     if (snapshot.phase === 'PAUSED') this.showPause();
     else if (snapshot.phase === 'DEFEAT') this.showDefeat();
@@ -337,7 +352,7 @@ class GameApp {
         const current = this.active?.engine.getSnapshot() ?? snapshot;
         // The intro card and the goals in it start with the board's first frame (style.css), so they are announced now.
         if (intro) this.announceGoals(current);
-        if (drop) void this.dropIn(challenge.level).catch(error => this.report(error));
+        if (drop) this.dropDone = this.dropIn(challenge.level).catch(error => this.report(error));
         else this.boardSettled(current);
       },
     });
@@ -372,10 +387,10 @@ class GameApp {
       // Gems fall in from the side gravity comes from; the soft landing sound follows the same lanes (board/feel.ts).
       const gravity = level.normalGravity ?? 'down';
       const vertical = gravity === 'down' || gravity === 'up';
-      if (!this.profile.settings.reducedMotion) this.audio.levelStart(vertical ? level.cols : level.rows, vertical ? level.rows : level.cols);
+      const sound = () => this.audio.levelStart(vertical ? level.cols : level.rows, vertical ? level.rows : level.cols);
       let limit: ReturnType<typeof setTimeout> | undefined;
       try {
-        const landed = await Promise.race([board.dropIn(gravity).then(() => true), new Promise<false>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS, false); })]);
+        const landed = await Promise.race([board.dropIn(gravity, sound).then(() => true), new Promise<false>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS, false); })]);
         // A drop that never reports landing is ended, so the board itself plays again, not only the controls.
         if (!landed) board.skipPlayback();
       } catch (error) {
@@ -945,17 +960,20 @@ class GameApp {
     display.movesRemaining = this.profile.settings.reducedMotion ? 0 : moves;
     this.updateGame(display, false);
     if (!display.movesRemaining) return;
-    const step = Math.max(1, event.launches.length) * FINALE_LAUNCH_MS / moves;
-    this.finaleTimer = setInterval(() => {
-      display.movesRemaining = Math.max(0, display.movesRemaining - 1);
-      this.updateGame(display, false);
-      if (!display.movesRemaining) this.stopFinaleCountdown();
-    }, step);
+    // One move ticks off as each comet lands (board/feel.ts); moves beyond the launches share the same span.
+    const first = finaleLanding(0);
+    const span = finaleLanding(Math.max(0, event.launches.length - 1)) - first;
+    for (let step = 0; step < moves; step++) {
+      this.finaleTimers.push(setTimeout(() => {
+        display.movesRemaining = Math.max(0, display.movesRemaining - 1);
+        this.updateGame(display, false);
+      }, first + (moves > 1 ? step * span / (moves - 1) : 0)));
+    }
   }
 
   private stopFinaleCountdown(): void {
-    clearInterval(this.finaleTimer);
-    this.finaleTimer = undefined;
+    for (const timer of this.finaleTimers) clearTimeout(timer);
+    this.finaleTimers = [];
   }
 
   /** The skip pill: the board shows the finale's final board at once and its playback resolves as usual. */
@@ -970,6 +988,7 @@ class GameApp {
     }
     this.board.skipPlayback();
     this.audio.hush();
+    this.audio.play('tap');
   }
 
   /** After a move has played: the finale pill goes, the moves counter speaks again, and the combo meter starts to fade. */
@@ -978,8 +997,11 @@ class GameApp {
     this.finaleDisplay = undefined;
     APP.querySelector('.finale-skip')?.remove();
     const counter = APP.querySelector<HTMLElement>('[data-move-count]');
-    counter?.setAttribute('aria-live', 'polite');
-    if (counter) delete counter.dataset.finale;
+    if (counter?.dataset.finale !== undefined) {
+      delete counter.dataset.finale;
+      // After a finale the won board's last update rewrites the counter; it speaks again only after that.
+      setTimeout(() => counter.setAttribute('aria-live', 'polite'));
+    } else counter?.setAttribute('aria-live', 'polite');
     this.settleCombo();
   }
 
@@ -1232,6 +1254,11 @@ class GameApp {
     if (action === 'skip-finale') {
       this.skipFinale();
       return;
+    }
+    if (this.dropping && action === 'pause') {
+      // Pause answers during the drop-in too: the gems land at once, then the game pauses.
+      this.board?.skipPlayback();
+      await this.dropDone;
     }
     if (this.busy || this.dropping) return;
     switch (action) {

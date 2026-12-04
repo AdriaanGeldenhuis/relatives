@@ -128,6 +128,7 @@ export class GameAudio {
     this.finaleShots = 0;
     this.batchAt = -Infinity;
     this.batchIndex = 0;
+    for (const cue of Object.keys(this.lastCue) as Cue[]) delete this.lastCue[cue];
   }
 
   onVisibility(hidden: boolean): void {

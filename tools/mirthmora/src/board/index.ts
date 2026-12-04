@@ -42,9 +42,10 @@ export interface BoardView {
    * Phase 3: the gems drop in as a level starts, lane by lane from the side `gravity` comes from
    * (the level's normal gravity; default 'down'), in about 600 to 700 ms. Resolves when they have
    * landed (at once with reduced motion); the board stays locked (aria-busy) meanwhile. Call it
-   * right after `mountBoard` (or in `onReady`), so the gems never show at rest first.
+   * right after `mountBoard` (or in `onReady`), so the gems never show at rest first. `onStart` runs
+   * as the first gem starts to fall (never with reduced motion), for sound that lands with the picture.
    */
-  dropIn(gravity?: Direction): Promise<void>;
+  dropIn(gravity?: Direction, onStart?: () => void): Promise<void>;
   /**
    * Phase 3: ends the running playback (the finale, or a drop-in) at once: effects, words, labels
    * and tweens stop, the board shows the playback's final snapshot, and the pending `play` (or
@@ -618,14 +619,14 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     clearHint() {
       scene.setHint([]);
     },
-    async dropIn(gravity = 'down') {
+    async dropIn(gravity = 'down', onStart) {
       if (destroyed) return;
       dropping++;
       clearGesture();
       pick(null);
       refreshControls();
       try {
-        await scene.dropIn(gravity);
+        await scene.dropIn(gravity, onStart);
       } finally {
         dropping--;
         if (!destroyed) refreshControls();

@@ -318,7 +318,7 @@ export class BoardScene extends Phaser.Scene {
   /** The wave being shown came from a combo, which earns a praise word. */
   private waveCombo = false;
   /** A drop-in asked for before the scene was ready; it runs on the first frame. */
-  private pendingDrop?: { direction: Direction; resolve: () => void };
+  private pendingDrop?: { direction: Direction; onStart?: () => void; resolve: () => void };
   /** The Hint's sliding preview of the gem to move, dressed like it (a special shows as that special). */
   private hintGhost!: Visual;
   private ready = false;
@@ -394,7 +394,7 @@ export class BoardScene extends Phaser.Scene {
     // A drop-in asked for before now parks the gems before the first frame shows them at rest.
     const drop = this.pendingDrop;
     this.pendingDrop = undefined;
-    if (drop) void this.startDropIn(drop.direction).then(drop.resolve);
+    if (drop) void this.startDropIn(drop.direction, drop.onStart).then(drop.resolve);
     this.options.onReady();
   }
 
@@ -1887,13 +1887,13 @@ export class BoardScene extends Phaser.Scene {
    * `dropInTiming`). Resolves once all have landed; at once with reduced motion. Asked for before
    * the scene is ready, it runs on the first frame, so the gems never show at rest first.
    */
-  dropIn(direction: Direction = 'down'): Promise<void> {
-    if (this.ready) return this.startDropIn(direction);
+  dropIn(direction: Direction = 'down', onStart?: () => void): Promise<void> {
+    if (this.ready) return this.startDropIn(direction, onStart);
     this.pendingDrop?.resolve();
-    return new Promise((resolve) => { this.pendingDrop = { direction, resolve }; });
+    return new Promise((resolve) => { this.pendingDrop = { direction, onStart, resolve }; });
   }
 
-  private async startDropIn(direction: Direction): Promise<void> {
+  private async startDropIn(direction: Direction, onStart?: () => void): Promise<void> {
     if (!this.ready || this.reducedMotion) return;
     this.wake();
     const revision = this.playbackRevision;
@@ -1947,6 +1947,7 @@ export class BoardScene extends Phaser.Scene {
       if (!await this.wait(1) || !this.current(revision)) return;
     }
     this.lateness = 0;
+    onStart?.();
     await Promise.all(drops.map((drop) => this.drop(drop, gravity, revision)));
   }
 
