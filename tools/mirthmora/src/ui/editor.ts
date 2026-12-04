@@ -20,8 +20,12 @@ type Option = readonly [string, string];
 const difficulties = ['tutorial', 'easy', 'medium', 'hard', 'expert'] as const;
 const objectiveKinds: Option[] = [
   ['collect', 'Collect gems'], ['destroy', 'Destroy obstacles'], ['score', 'Target score'],
-  ['rescue', 'Rescue creatures'], ['deliver', 'Deliver creatures'], ['activate', 'Activate specials'],
+  ['rescue', 'Rescue creatures'], ['deliver', 'Deliver creatures'], ['activate', 'Fire specials'],
 ];
+const specialLabels: Record<Special, string> = {
+  'lightning-row': 'Row Arrow', 'lightning-column': 'Column Arrow', butterfly: 'Butterfly', bomb: 'Bomb', rainbow: 'Rainbow Orb',
+};
+const specialOptions: Option[] = SPECIALS.map((special) => [special, specialLabels[special]] as const);
 const obstacleMarks: Record<ObstacleKind, string> = {
   ice: 'I', crate: 'C', stone: 'S', vines: 'V', chain: 'L', treasure: 'T', barrier: 'B',
 };
@@ -218,7 +222,7 @@ export function mountEditor(host: HTMLElement, onPlay: (level: LevelDefinition) 
       ${playable ? `<div class="level-editor__fields">
         <label>Obstacle <select data-editor-field="obstacle">${options([['', 'None'], ...OBSTACLES], obstacle?.kind ?? '')}</select></label>
         <label>Starting tile <select data-editor-field="tile"${solid ? ' disabled' : ''}>${options(cellTypes, delivery ? 'delivery' : tint ?? '')}</select></label>
-        ${tint && !solid ? `<label>Special gem <select data-editor-field="special">${options([['', 'None'], ...SPECIALS], gem?.special ?? '')}</select></label>` : ''}
+        ${tint && !solid ? `<label>Special gem <select data-editor-field="special">${options([['', 'None'], ...specialOptions], gem?.special ?? '')}</select></label>` : ''}
         ${delivery ? `<label>Creature ID <input value="${escape(delivery.objectId)}" data-editor-field="delivery-id"></label>` : ''}
         ${obstacle ? `<label>Obstacle layers <input type="number" min="1" max="12" data-editor-field="hp" value="${obstacle.hp ?? OBSTACLE_RULES[obstacle.kind].hp}"></label>
         <label>Rescue creature ID <input placeholder="Optional" value="${escape(obstacle.rescueId ?? '')}" data-editor-field="rescue-id"></label>` : ''}
@@ -256,7 +260,7 @@ export function mountEditor(host: HTMLElement, onPlay: (level: LevelDefinition) 
       switch (goal.kind) {
         case 'collect': filter = selectFilter(GEM_COLORS, goal.color, 'Gem'); break;
         case 'destroy': filter = selectFilter([['', 'Any'], ...OBSTACLES], goal.obstacle ?? '', 'Obstacle'); break;
-        case 'activate': filter = selectFilter([['', 'Any'], 'lightning', ...SPECIALS], goal.special ?? '', 'Special'); break;
+        case 'activate': filter = selectFilter([['', 'Any'], ['lightning', 'Any Arrow'], ...specialOptions], goal.special ?? '', 'Special'); break;
         case 'rescue':
         case 'deliver': filter = `<label>Creature ID <input data-goal-field="filter" placeholder="Any" value="${escape(goal.objectId ?? '')}"></label>`; break;
       }

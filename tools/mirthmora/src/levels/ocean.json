@@ -146,7 +146,7 @@
         {"row": 2, "col": 1}
       ],
       "normalGravity": "left",
-      "tutorial": {"title": "Clear the lane", "text": "The current runs left. Match the gems beside the kelp or send a special into it to make room."}
+      "tutorial": {"title": "Clear the lane", "text": "The current runs left. Match the gems beside the kelp, or fire a special near it, to make room."}
     },
     {
       "id": "ocean-63",
@@ -232,7 +232,7 @@
       "normalGravity": "down",
       "realmShift": ["right"],
       "initialEnergy": 100,
-      "tutorial": {"title": "Arm Right", "text": "Arm Right, then swap the two Lightning gems to clear the goby’s lane toward the exit.", "highlight": [{"row": 5, "col": 4}, {"row": 4, "col": 4}]}
+      "tutorial": {"title": "Arm Right", "text": "Arm Right, then swipe the two Arrows together to clear the goby’s lane toward the exit.", "highlight": [{"row": 5, "col": 4}, {"row": 4, "col": 4}]}
     },
     {
       "id": "ocean-65",
@@ -1669,7 +1669,7 @@
       "number": 90,
       "chapter": 6,
       "gold": 50,
-      "mastery": {"kind": "combo", "target": 3, "text": "Unleash three special combinations and open the Observatory."},
+      "mastery": {"kind": "combo", "target": 3, "text": "Make three combos and open the Observatory."},
       "mask": [
         [true, true, true, true, true, true, true, true],
         [true, false, true, true, true, true, false, true],
