@@ -90,4 +90,25 @@ describe('hints for combos and Rainbow Orbs', () => {
     }
     expect(engine.getSnapshot().phase).toBe('VICTORY');
   });
+
+  it('takes a move that wins the level over a Bomb that only cracks thick obstacles', () => {
+    const board = Array.from({ length: 8 }, (_, row) => Array.from({ length: 8 }, (_, col): StartingCell =>
+      GEM_COLORS[(row + 2 * col) % GEM_COLORS.length]!));
+    // Swapping (6,2) with (7,2) lines up three Ruby Hearts on row 7 next to the last 1-layer vine.
+    board[7]![0] = 'ruby'; board[7]![1] = 'ruby'; board[6]![2] = 'ruby'; board[7]![2] = 'gold';
+    // A Bomb with three 2-layer vines in its reach: cracking them is worth less than finishing the goal.
+    board[1]![6] = { color: 'gold', special: 'bomb' };
+    const definition: LevelDefinition = {
+      id: 'hint-credit', worldId: 'test', name: 'Hint credit', rows: 8, cols: 8, seed: 7, moves: 20,
+      colors: [...GEM_COLORS], starThresholds: [200, 600, 1000], startingBoard: board,
+      objectives: [{ kind: 'destroy', obstacle: 'vines', target: 1 }],
+      obstacles: [
+        { row: 7, col: 0, kind: 'vines', hp: 1 },
+        { row: 0, col: 6, kind: 'vines' }, { row: 0, col: 7, kind: 'vines' }, { row: 2, col: 7, kind: 'vines' },
+      ],
+    };
+    const engine = new BoardEngine(definition);
+    const hint = bestHint(engine, definition)!;
+    expect(engine.dispatch({ type: 'swap', from: hint.from, to: hint.to }).snapshot.phase).toBe('VICTORY');
+  });
 });

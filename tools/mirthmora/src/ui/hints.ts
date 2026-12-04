@@ -48,22 +48,27 @@ function firstWave(events: BoardEvent[]): BoardEvent[] {
 
 /**
  * Layers knocked off obstacles that an unfinished destroy or rescue goal still needs, as a share of that goal.
- * Obstacles the move breaks completely already count in the goal's progress.
+ * Obstacles the move breaks completely already count in the goal's progress (`gains`). Each goal's credit is
+ * capped below what it still needs after those gains, so cracks never outrank a move that finishes the goal.
  */
-function goalDamage(before: BoardSnapshot, events: BoardEvent[]): number {
-  let credit = 0;
+function goalDamage(before: BoardSnapshot, events: BoardEvent[], gains: readonly number[]): number {
+  const partial = before.objectives.map(() => 0);
   for (const event of events) {
     if (event.type !== 'obstacle' || !event.obstacle) continue;
     const old = before.obstacles.find(obstacle => samePosition(obstacle, event.at));
     if (!old || event.obstacle.hp >= old.hp) continue;
-    for (const { definition, progress } of before.objectives) {
-      if (progress >= definition.target) continue;
+    before.objectives.forEach(({ definition, progress }, index) => {
+      if (progress >= definition.target) return;
       const needed = definition.kind === 'destroy' ? !definition.obstacle || definition.obstacle === old.kind
         : definition.kind === 'rescue' && Boolean(old.rescueId) && (!definition.objectId || definition.objectId === old.rescueId);
-      if (needed) credit += (old.hp - event.obstacle.hp) / old.hp / definition.target;
-    }
+      if (needed) partial[index]! += (old.hp - event.obstacle!.hp) / old.hp;
+    });
   }
-  return credit;
+  return partial.reduce((credit, layers, index) => {
+    const { definition, progress } = before.objectives[index]!;
+    const remaining = Math.max(0, definition.target - progress - gains[index]!);
+    return credit + Math.min(layers, 0.9 * remaining) / definition.target;
+  }, 0);
 }
 
 function inspect(level: LevelDefinition, before: BoardSnapshot, swap: Swap) {
@@ -87,8 +92,9 @@ function inspect(level: LevelDefinition, before: BoardSnapshot, swap: Swap) {
   return {
     swap, events, gains, created, matches, source, target, combo,
     swiped: swiped?.kind === 'gem' ? swiped.special : undefined,
-    // Goal progress first, with partial credit for cracking a goal's obstacles; then a combo over a lone special.
-    rank: [progress + goalDamage(before, events), Number(Boolean(combo)), created.length, tiles.length,
+    // A move that wins the level outright first; then goal progress, with capped partial credit for cracking a
+    // goal's obstacles; then a combo over a lone special.
+    rank: [Number(result.snapshot.phase === 'VICTORY'), progress + goalDamage(before, events, gains), Number(Boolean(combo)), created.length, tiles.length,
       Number(movesIntoMatch), Number(source?.kind === 'gem' && Boolean(source.special))],
   };
 }

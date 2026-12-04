@@ -336,11 +336,11 @@ const miniCards: readonly MiniCard[] = [
   },
   {
     id: 'butterfly', title: 'Butterfly', graphic: 'butterfly', caption: 'A square of 4 makes a Butterfly. Swipe it and it flies to your goal.',
-    rows: ['gsre.', 'rogsa', 'earag', 'saaor', 'orsge'],
+    rows: ['gsreo', 'rog.a', 'earag', 'saaor', 'orsge'],
     make: [2, 3], merge: [[2, 1], [3, 1], [3, 2]], refill: 'goe',
     special: { kind: 'butterfly', at: [2, 2], color: 'amethyst' }, fire: [1, 0],
     effect: ([row, col]) => {
-      const goal: Cell = [0, 4];
+      const goal: Cell = [1, 3];
       const [dy, dx] = [goal[0] - row, goal[1] - col];
       return `<i class="mm-fx mm-beam mm-beam--path" style="${cellVars([row, col])};--len:${Math.hypot(dx, dy).toFixed(3)};--a:${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}deg"></i>`
         + `<i class="mm-goal" style="${cellVars(goal)}"></i><i class="mm-fx mm-sparkle" style="${cellVars(goal)}"></i>`;
@@ -396,7 +396,7 @@ function miniBoard(card: MiniCard): string {
     piece(at, gemCodes[card.refill?.[index] ?? 'g']!, shifted ? 'refill-shift' : 'refill', shifted ? swipe : '', shifted ? special.at : at);
   });
   const role = card.partner ? 'special-pre' : special.kind === 'butterfly' ? 'fly' : 'special';
-  const fly = special.kind === 'butterfly' ? ';--tr:-3;--tc:2' : '';
+  const fly = special.kind === 'butterfly' ? ';--tr:-2;--tc:1' : '';
   pieces.push(`<i class="mg mg-special mg-special--${special.kind} mg--${role}" data-gem="${special.color}" style="${cellVars(special.at)};${swipe}${fly}">${miniSpecialArt(special.kind)}</i>`);
   if (card.partner) pieces.push(`<i class="mg mg-special mg-special--${card.partner.kind} mg--partner" data-gem="${card.partner.color}" style="${cellVars(target)};${swipe}">${miniSpecialArt(card.partner.kind)}</i>`);
   if (make) pieces.push(`<i class="mm-fx mm-flash" style="${cellVars(special.at)}"></i>`);

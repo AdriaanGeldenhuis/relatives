@@ -1525,8 +1525,9 @@ export class BoardScene extends Phaser.Scene {
     const width = this.snapshot.board[0].length * CELL;
     const height = this.snapshot.board.length * CELL;
     label.setText(text).setColor(color).setScale(1).setAlpha(1).setVisible(false);
-    // Kept inside the board even at the pop-in's largest scale.
-    const half = label.width * 0.6;
+    // Kept inside the board even at the pop-in's largest scale (1.2); shrunk to fit a narrow board.
+    const fit = Math.min(1, (width - 8) / (label.width * 1.2));
+    const half = label.width * 0.6 * fit;
     const { x, y } = center(at);
     const left = Math.min(Math.max(x, half + 4), width - half - 4);
     let top = Math.max(y - CELL * 0.45, label.height / 2 + 2);
@@ -1538,14 +1539,14 @@ export class BoardScene extends Phaser.Scene {
     });
     const still = this.reducedMotion;
     // Placed now: the first progress step only runs on the next frame.
-    label.setPosition(left, top).setScale(still ? 1 : 0.55).setVisible(true);
+    label.setPosition(left, top).setScale((still ? 1 : 0.55) * fit).setVisible(true);
     this.labelsUntil = Math.max(this.labelsUntil, performance.now() + CREATION.label);
     const current = () => this.labelTokens[index] === token;
     void this.progress(CREATION.label, (t) => {
       if (!current() || !label.visible) return;
       const pop = still ? 1 : t < 0.15 ? 0.55 + 0.65 * (t / 0.15) : t < 0.3 ? 1.2 - 0.2 * ((t - 0.15) / 0.15) : 1;
       const rise = still ? 0 : (1 - (1 - t) * (1 - t)) * CELL * 0.35;
-      label.setScale(pop).setPosition(left, Math.max(label.height / 2, top - rise)).setAlpha(t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5);
+      label.setScale(pop * fit).setPosition(left, Math.max(label.height / 2, top - rise)).setAlpha(t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5);
       if (t >= 1) label.setVisible(false);
     }).then((finished) => {
       if (!finished && current()) label.setVisible(false);

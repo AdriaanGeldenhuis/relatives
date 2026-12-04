@@ -2,12 +2,13 @@
  * Opt-in frame-rate overlay for checking smoothness on a real phone: add `fps=1` to the page query.
  * Shows the rendered board frames per second, the 95th-percentile frame time over the last two
  * seconds, and the last move time (swipe or second tap until the board accepts input again).
- * An idle board stops rendering, so it reads 0 fps until something moves.
+ * An idle board with no specials stops rendering and reads 0 fps until something moves; idle specials
+ * tick their ambient animation at about 30 fps, and those frames are counted.
  */
 export interface FpsOverlay {
   /** Call after every rendered board frame. */
   frame(): void;
-  /** Call when the board's loop wakes from sleep: the time it slept is not a frame time. */
+  /** Call when the board's loop wakes from a real sleep: the time it slept is not a frame time. */
   resumed(): void;
   moveStarted(): void;
   boardUnlocked(): void;
