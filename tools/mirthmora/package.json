@@ -15,6 +15,7 @@
     "build": "vite build && node tools/make-offline.mjs",
     "validate:levels": "tsx tools/level-validate.ts",
     "simulate": "tsx tools/simulate.ts",
+    "difficulty": "tsx tools/difficulty.ts",
     "verify:build": "node tools/verify-build.mjs",
     "native:sync": "npm run build && cap sync"
   },

@@ -20,18 +20,29 @@
         {
           "type": "swap",
           "from": {
-            "row": 3,
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
             "col": 2
           },
           "to": {
-            "row": 3,
+            "row": 4,
             "col": 3
           }
         }
       ],
-      "hash": "a9ddec2027008f3fb2cf905452612a55c259b985ed8efb194403bb230bc4e601",
-      "movesLeft": 12,
-      "score": 6350
+      "hash": "c468f005289dffc1ea874119c999705d5cd152b1262bad8dda8591dea0a219b0",
+      "movesLeft": 7,
+      "score": 8050
     },
     {
       "levelId": "forest-02",
@@ -51,18 +62,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 5,
-            "col": 0
+            "row": 2,
+            "col": 4
           },
           "to": {
-            "row": 6,
-            "col": 0
+            "row": 3,
+            "col": 4
           }
         }
       ],
-      "hash": "7d429c207b1bb7a8caa36183fa4772e3e5ccb6d9245863b29f580494541087de",
+      "hash": "bc0b613c645a66aff5b3b1f4d707120b7c42d2fadd93aa0f6cb39af5c1c5e338",
       "movesLeft": 16,
-      "score": 4900
+      "score": 6950
     },
     {
       "levelId": "forest-03",
@@ -96,39 +107,39 @@
           "type": "swap",
           "from": {
             "row": 4,
-            "col": 3
-          },
-          "to": {
-            "row": 3,
-            "col": 3
-          }
-        },
-        {
-          "type": "swap",
-          "from": {
-            "row": 3,
             "col": 2
           },
           "to": {
-            "row": 3,
+            "row": 4,
             "col": 3
           }
         },
         {
           "type": "swap",
           "from": {
-            "row": 0,
+            "row": 6,
+            "col": 5
+          },
+          "to": {
+            "row": 6,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
             "col": 6
           },
           "to": {
-            "row": 1,
-            "col": 6
+            "row": 3,
+            "col": 7
           }
         }
       ],
-      "hash": "e9b23b5239daa31f9fe3eb06e9e88cba0037df28ab5c438f9793bae277f9b70d",
+      "hash": "36d3ce1614a7096ece64afae5a59736ed2356097d68dd1714eea44e8988f77a2",
       "movesLeft": 14,
-      "score": 5000
+      "score": 10350
     },
     {
       "levelId": "forest-05",
@@ -157,8 +168,8 @@
           }
         }
       ],
-      "hash": "715a003d164c9f11d8015658551ae5289cf3267413ac7269b06809c62912c1e9",
-      "movesLeft": 18,
+      "hash": "7b8eeacba72d04460410abfea53db932366bc080f42121e6e34efaab633fcfa3",
+      "movesLeft": 16,
       "score": 11900
     },
     {
@@ -188,8 +199,8 @@
           }
         }
       ],
-      "hash": "b9b0d17a984b0a9f43e1c6db07ba508c8268c662e48ea4d561b8320cdda48c3a",
-      "movesLeft": 18,
+      "hash": "099faefe9768e22033c172172e8cc96aaf2ff4b7a762b7606dd7f7cc1be8bf1b",
+      "movesLeft": 15,
       "score": 5550
     },
     {
@@ -263,8 +274,8 @@
           }
         }
       ],
-      "hash": "12c7bc66619c5642ccd4ef9cc7132e3237413a92ca170026b1c9729bdd9b3743",
-      "movesLeft": 14,
+      "hash": "6fbedb180faab82fb750b2afecd52bc9e9f1a8eac550e473b44057d2fa5d0462",
+      "movesLeft": 12,
       "score": 12300
     },
     {
@@ -371,18 +382,29 @@
         {
           "type": "swap",
           "from": {
-            "row": 2,
+            "row": 3,
             "col": 3
           },
           "to": {
-            "row": 2,
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
             "col": 4
           }
         }
       ],
-      "hash": "8c03f175ca0e2fe98cd710686254c0da17f48e6d3009072c686bdcdaf9663e94",
-      "movesLeft": 21,
-      "score": 9200
+      "hash": "bc6fc72ab494a9fd04a88f4fc01a433950d92eae0fdbc5fea8ed1764b562155e",
+      "movesLeft": 20,
+      "score": 8000
     },
     {
       "levelId": "forest-10",
@@ -413,18 +435,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 7,
-            "col": 2
+            "row": 1,
+            "col": 6
           },
           "to": {
-            "row": 7,
-            "col": 3
+            "row": 2,
+            "col": 6
           }
         }
       ],
-      "hash": "ecea8911058e85160912ee188197f4ea15fc0c9a5d336e0d2faab446e6fe3a66",
-      "movesLeft": 20,
-      "score": 12200
+      "hash": "d4df54f6dccebe27a4fcaa90a7fa4b6b58b147a097befbcd912aab7b3d563ade",
+      "movesLeft": 18,
+      "score": 8550
     },
     {
       "levelId": "forest-11",
@@ -484,8 +506,8 @@
           }
         }
       ],
-      "hash": "3a771e31641e7a152c5c60dbc4d3808b0178ef8057b82ca5471ae9f6a1346ab1",
-      "movesLeft": 17,
+      "hash": "3d8e68b7bd319243283fe3292652551e39d904c629b888c69d5b4f9746974b2c",
+      "movesLeft": 12,
       "score": 8300
     },
     {
@@ -504,8 +526,8 @@
           }
         }
       ],
-      "hash": "5f6849c9c4fa7a09d28f4e6545b3b68c76091b5e3ed4eceb9431cbecc3935510",
-      "movesLeft": 19,
+      "hash": "523188082db0b4a465f31e6282060781fd6c9cbbb33c1e878e67b08d2b17fa59",
+      "movesLeft": 15,
       "score": 10600
     },
     {
@@ -621,8 +643,8 @@
           }
         }
       ],
-      "hash": "ab5d9914a336a6e671e363edaa3ccecc34b1d3779da386a4ba83e6ef08e07683",
-      "movesLeft": 14,
+      "hash": "ed776c7fcefe740fc3ffaf3e2ec5dcc3f0a1b6965e699647a831153f61592c63",
+      "movesLeft": 12,
       "score": 13800
     },
     {
@@ -656,9 +678,9 @@
           }
         }
       ],
-      "hash": "a8e68113abbdd149f176890269a527082ce373409356a657f93733c4f9e979e4",
-      "movesLeft": 15,
-      "score": 5650
+      "hash": "d1cc149b7d47d36320beb62a8a24e770371fabb9ae6d3cf3b5bfd2098cbe3116",
+      "movesLeft": 10,
+      "score": 5250
     },
     {
       "levelId": "forest-17",
@@ -770,8 +792,8 @@
           }
         }
       ],
-      "hash": "e7a6695eca724c805f55c6dab43217c52dfd00d27d66a326a5a3f7cfa15b4381",
-      "movesLeft": 15,
+      "hash": "30510e23ee347ae9971961245a5266115606f4d8dbba69092602f7a5c7f7824f",
+      "movesLeft": 14,
       "score": 15750
     },
     {
@@ -823,8 +845,8 @@
           }
         }
       ],
-      "hash": "00a41e4f5db014d6fc48990fecd2758816805c90ea59758c00c741fd99e72d6d",
-      "movesLeft": 17,
+      "hash": "02e3d455e4e5aa3c8738d523d7b0afc17b453d98f8d6c43aa9dc90c0405487ed",
+      "movesLeft": 16,
       "score": 24450
     },
     {
@@ -1158,9 +1180,9 @@
           }
         }
       ],
-      "hash": "5099e8f623a9447d37ba44cb6ae5a7e07e2d84a2172cdaa94e25e478028f1cbb",
-      "movesLeft": 15,
-      "score": 12850
+      "hash": "92a8ef953d6388b3c3bd891ac3f68454780734dc6ae4e9032756dcc6b351f7ba",
+      "movesLeft": 10,
+      "score": 11900
     },
     {
       "levelId": "forest-25",
@@ -1305,9 +1327,9 @@
           }
         }
       ],
-      "hash": "3001c7e86dfa77c3fe5bd8e228b74cbde62546c7fda54dd3d270ddf7c3b7b078",
-      "movesLeft": 12,
-      "score": 14550
+      "hash": "dfc4c2df669c1e327272b3f61712efbe2a63346559a90f6c602992c75b440c9c",
+      "movesLeft": 8,
+      "score": 13850
     },
     {
       "levelId": "forest-27",
@@ -1336,8 +1358,8 @@
           }
         }
       ],
-      "hash": "8ff5066419b883a7b06d94018559d4dfd7a92497ad40a52f5b7391bb3875c502",
-      "movesLeft": 18,
+      "hash": "43ffdbf79a9bf74a8d0bc4a6eadd3850a62cb1346ff098cc5f95fbe5288ce38c",
+      "movesLeft": 13,
       "score": 10500
     },
     {
@@ -1488,18 +1510,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 2,
+            "row": 3,
             "col": 2
           },
           "to": {
-            "row": 2,
+            "row": 3,
             "col": 3
           }
         }
       ],
-      "hash": "0759016d3332eeba649ecbc398d2af7ee5bd01c8e555bc02f17cc6d33038bb1c",
-      "movesLeft": 13,
-      "score": 15900
+      "hash": "7f16e28454316678973659d2c340e61b9bf89413faa2d6a0a4abef83c8a8f396",
+      "movesLeft": 10,
+      "score": 17900
     },
     {
       "levelId": "forest-30",
@@ -1618,9 +1640,9 @@
           }
         }
       ],
-      "hash": "3549625e4b0e8432cc1cbda617e6e3f00cb06ea756b31f986fb6782e63996df6",
-      "movesLeft": 12,
-      "score": 2450
+      "hash": "4b430e8e18329a351da2fdedc8af3d4ba05c07c74204b2a54a2513eec15555a9",
+      "movesLeft": 10,
+      "score": 2850
     },
     {
       "levelId": "frozen-32",
@@ -1671,9 +1693,9 @@
           }
         }
       ],
-      "hash": "f2822140cfeed63b45bc8a425f2dffd4a283101733afd69f92ac32ab3b0204f2",
-      "movesLeft": 12,
-      "score": 4950
+      "hash": "9d1c6989afff7e9632a5ec68ea294e9278f91da40c429d1b29dca2dcf0643a92",
+      "movesLeft": 11,
+      "score": 4650
     },
     {
       "levelId": "frozen-33",
@@ -1733,11 +1755,33 @@
             "row": 1,
             "col": 2
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 4
+          },
+          "to": {
+            "row": 1,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 0,
+            "col": 4
+          },
+          "to": {
+            "row": 1,
+            "col": 4
+          }
         }
       ],
-      "hash": "ef21476b928dc7d8328b9edc29b64bec5e3e1a82855e616ec8276bed1bc3c7db",
-      "movesLeft": 11,
-      "score": 10550
+      "hash": "af979532c1724dfce732979d2fdbe9081c8481a6379952473d528a6ba975d39e",
+      "movesLeft": 7,
+      "score": 10800
     },
     {
       "levelId": "frozen-34",
@@ -1918,18 +1962,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 7,
-            "col": 3
+            "row": 3,
+            "col": 5
           },
           "to": {
-            "row": 7,
-            "col": 4
+            "row": 4,
+            "col": 5
           }
         }
       ],
-      "hash": "fc5b69c398045597c5cb427a836562cc32bdd57c41d9af528b58e1386bcfd981",
-      "movesLeft": 10,
-      "score": 19150
+      "hash": "92b83cd2cda833264f380034d7dafb4d5c4184baee57a5a4ac3d89181e0ca3e1",
+      "movesLeft": 6,
+      "score": 16500
     },
     {
       "levelId": "frozen-37",
@@ -1949,29 +1993,40 @@
         {
           "type": "swap",
           "from": {
-            "row": 1,
-            "col": 1
+            "row": 3,
+            "col": 4
           },
           "to": {
-            "row": 1,
-            "col": 2
+            "row": 4,
+            "col": 4
           }
         },
         {
           "type": "swap",
           "from": {
-            "row": 2,
-            "col": 0
+            "row": 4,
+            "col": 5
           },
           "to": {
-            "row": 2,
-            "col": 1
+            "row": 4,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 6
+          },
+          "to": {
+            "row": 6,
+            "col": 6
           }
         }
       ],
-      "hash": "c977c0e14800500f539c396e9585ff46520d1dc5b1b33b1b6fde74354ddfc0a9",
-      "movesLeft": 17,
-      "score": 9900
+      "hash": "3c0984d4d98eb28b2ab93b8e81ccc39fd4b76dbcd1dc56e0def1431e5ee99aaf",
+      "movesLeft": 10,
+      "score": 8900
     },
     {
       "levelId": "frozen-38",
@@ -2152,14 +2207,25 @@
           }
         }
       ],
-      "hash": "ae53210cdd53de8414e7e9c3f4dd910b313c495c61ce8a351ccc3380b9b095c7",
-      "movesLeft": 6,
-      "score": 15300
+      "hash": "3fd6ee814b7bdcbc9c603c8f0d018f21d6adcc4b8cc9712e65c0428b8fbbe1c5",
+      "movesLeft": 3,
+      "score": 13050
     },
     {
       "levelId": "frozen-40",
       "seed": 50014,
       "actions": [
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
         {
           "type": "swap",
           "from": {
@@ -2175,17 +2241,94 @@
           "type": "swap",
           "from": {
             "row": 6,
+            "col": 6
+          },
+          "to": {
+            "row": 7,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
             "col": 5
           },
           "to": {
-            "row": 6,
+            "row": 7,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
             "col": 6
+          },
+          "to": {
+            "row": 4,
+            "col": 7
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 4,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 5
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 0
+          },
+          "to": {
+            "row": 4,
+            "col": 0
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 5
+          },
+          "to": {
+            "row": 5,
+            "col": 5
           }
         }
       ],
-      "hash": "ae7d81a283d6025b36c1537f7b7fe8d54417d196a34ac83a78e1322e715c5810",
-      "movesLeft": 15,
-      "score": 10850
+      "hash": "f7a14fd69e76399788fa3321a9bd631ce0c51519d24ff96454e50fa3de7018f1",
+      "movesLeft": 5,
+      "score": 10400
     },
     {
       "levelId": "frozen-41",
@@ -2305,17 +2448,17 @@
           "type": "swap",
           "from": {
             "row": 3,
-            "col": 2
+            "col": 0
           },
           "to": {
             "row": 4,
-            "col": 2
+            "col": 0
           }
         }
       ],
-      "hash": "164f40de37d26fc6772d93e2b15cab9cb911c07fd94c721b7904c0a0a62a4031",
-      "movesLeft": 6,
-      "score": 10650
+      "hash": "2e6ec3e8ca468d8ccfa4d5868c6a300b76a351357c615aa3b4efb6955938a150",
+      "movesLeft": 3,
+      "score": 10300
     },
     {
       "levelId": "frozen-42",
@@ -2432,9 +2575,9 @@
           }
         }
       ],
-      "hash": "7079b957c1d1d2624f2d1af37da6302e68460a1786673bdfa2cd5d3f855acfb4",
-      "movesLeft": 6,
-      "score": 7550
+      "hash": "0b6bd213c1457d683c8753feef4d6c542e0235c46dd8711b9c43f42cc5b6bc54",
+      "movesLeft": 4,
+      "score": 6850
     },
     {
       "levelId": "frozen-43",
@@ -2454,18 +2597,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 1,
+            "row": 0,
             "col": 2
           },
           "to": {
             "row": 1,
-            "col": 3
+            "col": 2
           }
         }
       ],
-      "hash": "cab00678a491bd5f33a78173fa362292567d5cc88c93a84603872921e636e8fe",
-      "movesLeft": 16,
-      "score": 9850
+      "hash": "08894508d0bc0512c8d633d968da5f1601a3b59f7b86881a899c65ff702ae899",
+      "movesLeft": 9,
+      "score": 8500
     },
     {
       "levelId": "frozen-44",
@@ -2481,11 +2624,22 @@
             "row": 3,
             "col": 3
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 3
+          }
         }
       ],
-      "hash": "8644f246899defd85ae77cc8ed50663341988e5a842fa9fb651ac1a9c63f5464",
-      "movesLeft": 17,
-      "score": 10000
+      "hash": "0c8f8dd636d8002e680d2efdbbdb28cc26e68c915aa15a86f97ffaea8fd16540",
+      "movesLeft": 16,
+      "score": 13500
     },
     {
       "levelId": "frozen-45",
@@ -2547,8 +2701,8 @@
           }
         }
       ],
-      "hash": "0e4d9fae460bf32febbee10d4a1f1ae3ac7c8bcd94498411ec90dd9e3b26688d",
-      "movesLeft": 14,
+      "hash": "154450d9d8f1ffe00aa4e2ddc95ea7360dfe0b60d496af78a62a9821de0578eb",
+      "movesLeft": 12,
       "score": 16050
     },
     {
@@ -2559,17 +2713,72 @@
           "type": "swap",
           "from": {
             "row": 5,
+            "col": 5
+          },
+          "to": {
+            "row": 6,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 4
+          },
+          "to": {
+            "row": 6,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
             "col": 2
           },
           "to": {
-            "row": 5,
+            "row": 6,
             "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 0
+          },
+          "to": {
+            "row": 4,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 4
+          },
+          "to": {
+            "row": 3,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 5
+          },
+          "to": {
+            "row": 4,
+            "col": 5
           }
         }
       ],
-      "hash": "5e9639771644c3a7c323f48d3cfaa4301b534aaf940818d22480c2d8bf30a38b",
+      "hash": "236c002d393b39ff62c916448485e54b6e13f08c8d0a46a850403373d7f3a68a",
       "movesLeft": 15,
-      "score": 6450
+      "score": 11050
     },
     {
       "levelId": "frozen-47",
@@ -2631,9 +2840,9 @@
           }
         }
       ],
-      "hash": "86dbbc43ff0f6c7da3663c9cfcd765ac5d1191e42c09df43592ef37f95617bed",
-      "movesLeft": 13,
-      "score": 22250
+      "hash": "3ea0480d8b2b5d2219a7376d8a349b8fdc9bc3ea9d2a5d1cf9681517e1481d41",
+      "movesLeft": 11,
+      "score": 22850
     },
     {
       "levelId": "frozen-48",
@@ -2704,8 +2913,8 @@
           }
         }
       ],
-      "hash": "7bc574b7ad276b85d2c77949eac4605514571d761f4d5a5583f0bc26e42c41c9",
-      "movesLeft": 14,
+      "hash": "03e08395d71d4a09743767d3d49dc7b8c61b95d424cad8320f38929bbe5ec762",
+      "movesLeft": 12,
       "score": 11300
     },
     {
@@ -2735,8 +2944,8 @@
           }
         }
       ],
-      "hash": "f39ec4ab3a68c714f3a5ce9a48d88865e952d1dc370369dfd20f3d130af9f62f",
-      "movesLeft": 16,
+      "hash": "65f63b40c77f8179775c7bc0d8d4d7f7aa99775a76f938a64f370407ad2c656f",
+      "movesLeft": 14,
       "score": 10450
     },
     {
@@ -2753,11 +2962,22 @@
             "row": 7,
             "col": 1
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 0
+          },
+          "to": {
+            "row": 6,
+            "col": 0
+          }
         }
       ],
-      "hash": "bd8ea12bb115e7eb87615eace94728d1efa9c31783e8ab261d2cca720c55479a",
-      "movesLeft": 18,
-      "score": 10800
+      "hash": "36cfb0955b77b3c64733f2fb04a5b2e2a93d7466b7a8a9ff62abe3cf4e3cdb05",
+      "movesLeft": 14,
+      "score": 14650
     },
     {
       "levelId": "frozen-52",
@@ -2876,18 +3096,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 4,
-            "col": 2
+            "row": 3,
+            "col": 6
           },
           "to": {
-            "row": 5,
-            "col": 2
+            "row": 3,
+            "col": 7
           }
         }
       ],
-      "hash": "b28b14a32ba53531fa50ce0dd682cd3c27e529483dcb6f00cf7a159e5397c1ff",
-      "movesLeft": 8,
-      "score": 10050
+      "hash": "a1ebc45d3650a1473e598e8153aedfc07f03f72f8350e322340d70ae99735f06",
+      "movesLeft": 4,
+      "score": 8700
     },
     {
       "levelId": "frozen-53",
@@ -2977,18 +3197,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 2,
-            "col": 1
+            "row": 4,
+            "col": 3
           },
           "to": {
-            "row": 2,
-            "col": 2
+            "row": 5,
+            "col": 3
           }
         }
       ],
-      "hash": "4d2cd883816a0e1a97478393c89f68cbac7a89ea586d9840e6ba2d4077b19ed5",
-      "movesLeft": 10,
-      "score": 13450
+      "hash": "41f9936150ee12c737c22d23ccace64f23e08c446b3223f581d75d3e4db45cd1",
+      "movesLeft": 8,
+      "score": 12800
     },
     {
       "levelId": "frozen-54",
@@ -3017,9 +3237,9 @@
           }
         }
       ],
-      "hash": "f2168a9efdbeabe624861c03479da09101e7aa6d48904212b945c744a38e02b8",
-      "movesLeft": 17,
-      "score": 15950
+      "hash": "cdfee8a7afe93e1adcc9910be5e8b469090c530ab1ef84fe1f67ce6a19b76d2d",
+      "movesLeft": 11,
+      "score": 15900
     },
     {
       "levelId": "frozen-55",
@@ -3134,8 +3354,8 @@
           }
         }
       ],
-      "hash": "45935bb5fbe22fe3c6fc036edf1347e62fda2e52cbb344087623bf315cf99c4c",
-      "movesLeft": 14,
+      "hash": "bbd09ecf38aa973c83bf61ba25ae1b90d3ad3c024debaf9bb653ff20bcd1281c",
+      "movesLeft": 12,
       "score": 21250
     },
     {
@@ -3187,8 +3407,8 @@
           }
         }
       ],
-      "hash": "6a519907d5fe5ab9ae3e499c569af9bc951450d5d2987f3fcf6ab8ff87101cb7",
-      "movesLeft": 16,
+      "hash": "953d041beaa26a4533949c9b083b1996072686cbd85dd4dc8c3af9d50c171e9f",
+      "movesLeft": 13,
       "score": 19100
     },
     {
@@ -3251,8 +3471,8 @@
           }
         }
       ],
-      "hash": "80f37449fb0aeedd46f5384b2c25e8eea33cebde81b206d594389da110cf699b",
-      "movesLeft": 13,
+      "hash": "4b945edf3c7d55b2cb10d228e65d0f94244de3ec5f5f892d89d42d2b4d4b7297",
+      "movesLeft": 12,
       "score": 9500
     },
     {
@@ -3315,9 +3535,9 @@
           }
         }
       ],
-      "hash": "ce79c2e43513eddc77f97362cbb73696c624cb1377e80309867fae6e7638df27",
-      "movesLeft": 15,
-      "score": 12650
+      "hash": "a1825990eeee877838692c5a19ee82fcaed81b17ba5ff73215bf3c1b83e10bfe",
+      "movesLeft": 11,
+      "score": 12150
     },
     {
       "levelId": "frozen-60",
@@ -3368,8 +3588,8 @@
           }
         }
       ],
-      "hash": "1026282272764bb9256e0f438acf75ce9967de161ec78a87283e6082731c2f43",
-      "movesLeft": 17,
+      "hash": "f8b4080dfa7a439846bf7d2ccbbda0252a58826783c7130c8c245a7afc51f133",
+      "movesLeft": 15,
       "score": 18600
     },
     {
@@ -3410,9 +3630,9 @@
           }
         }
       ],
-      "hash": "bf53fc6635c5293120418fc5d16faa069e8e82c349ff6fc624b0c346dbb42ce1",
-      "movesLeft": 12,
-      "score": 11900
+      "hash": "7dd7f3133c68622b478c8bd29852ad8ded393f62ca630327914ee7da56990a5b",
+      "movesLeft": 9,
+      "score": 13950
     },
     {
       "levelId": "ocean-62",
@@ -3538,11 +3758,55 @@
             "row": 2,
             "col": 3
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 1
+          },
+          "to": {
+            "row": 2,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 4
+          },
+          "to": {
+            "row": 2,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 6
+          },
+          "to": {
+            "row": 3,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 5
+          },
+          "to": {
+            "row": 4,
+            "col": 5
+          }
         }
       ],
-      "hash": "6ec4a1b341a91fa994fbbd629175d1fdbfcd7514d2d113790ea8fb1dbfed307b",
-      "movesLeft": 5,
-      "score": 10500
+      "hash": "8a86904707cae18b21c5d26bc6463244bea156424da9420aa3a1d848d78abcf3",
+      "movesLeft": 2,
+      "score": 11900
     },
     {
       "levelId": "ocean-63",
@@ -3615,9 +3879,9 @@
           }
         }
       ],
-      "hash": "28a451ca41915f912aed6b06f36d6e42a028dd43816536000addb23f1b402c69",
-      "movesLeft": 10,
-      "score": 12800
+      "hash": "047392cec9d711bcf3904b38c236d840deda58a55030d6bf304bfbaa74b287ec",
+      "movesLeft": 9,
+      "score": 12150
     },
     {
       "levelId": "ocean-64",
@@ -3672,9 +3936,9 @@
           }
         }
       ],
-      "hash": "d42eb741ea826f9d230b2834542d3afeee1c2118dd5e6ad897c012f57112b3f3",
-      "movesLeft": 12,
-      "score": 10950
+      "hash": "04c4b12fc52c91516f6bb8ddcaf4b384efb5fd79f1053d9c59a88018ee7e949e",
+      "movesLeft": 10,
+      "score": 9400
     },
     {
       "levelId": "ocean-65",
@@ -3855,9 +4119,9 @@
           }
         }
       ],
-      "hash": "0f5cb2c46906cd296d9f18e806f72852729dda0b8d9b64f9419e5319b7daf38f",
-      "movesLeft": 11,
-      "score": 17050
+      "hash": "bea69a6f1821cf52577a1f4ea5bfa04a0bd9cf702b5c88f41da104a85fee1d91",
+      "movesLeft": 6,
+      "score": 15000
     },
     {
       "levelId": "ocean-67",
@@ -3961,11 +4225,22 @@
             "row": 4,
             "col": 2
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
         }
       ],
-      "hash": "809cfa8e1530ff54d66b7bcfb8c9deb4b01bfc41eb9d0322b9b91261e6cc1da7",
-      "movesLeft": 9,
-      "score": 16050
+      "hash": "0151ec3a251826c7b67029c8ec3d3ff86454710db0ba4482baba4b1d61eff7b3",
+      "movesLeft": 7,
+      "score": 17950
     },
     {
       "levelId": "ocean-68",
@@ -3994,9 +4269,9 @@
           }
         }
       ],
-      "hash": "5f51ce350a725dec4ada88659f6f138cbaaa82f97663346a4f55d7403de0cb61",
-      "movesLeft": 15,
-      "score": 9750
+      "hash": "f1b79de8807dc7226ca731f7c0d277ae4e08572df3078dd69514827e74d450e4",
+      "movesLeft": 11,
+      "score": 12800
     },
     {
       "levelId": "ocean-69",
@@ -4005,40 +4280,95 @@
         {
           "type": "swap",
           "from": {
-            "row": 4,
+            "row": 2,
             "col": 3
           },
           "to": {
-            "row": 4,
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 3
+          },
+          "to": {
+            "row": 6,
             "col": 4
           }
         },
         {
           "type": "swap",
           "from": {
-            "row": 5,
-            "col": 6
+            "row": 3,
+            "col": 3
           },
           "to": {
-            "row": 5,
-            "col": 7
+            "row": 3,
+            "col": 4
           }
         },
         {
           "type": "swap",
           "from": {
             "row": 2,
-            "col": 0
+            "col": 6
           },
           "to": {
             "row": 3,
-            "col": 0
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 6
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 4
+          },
+          "to": {
+            "row": 6,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 7,
+            "col": 1
+          },
+          "to": {
+            "row": 7,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 1
+          },
+          "to": {
+            "row": 7,
+            "col": 1
           }
         }
       ],
-      "hash": "82694f8c34a7c7226980371e2209bd9da99bdd9ccfea50e4626d7c123df2824f",
-      "movesLeft": 15,
-      "score": 13500
+      "hash": "6502675b153b3fabae123d650c0a82446e072cdf763ad91a28ea24ea6409b7b0",
+      "movesLeft": 10,
+      "score": 13400
     },
     {
       "levelId": "ocean-70",
@@ -4124,9 +4454,9 @@
           }
         }
       ],
-      "hash": "286b455c62df8495ad902e724cc8d68acb085ad7bbe02788141dc9b5119a415b",
-      "movesLeft": 13,
-      "score": 8350
+      "hash": "ff8b7f42fa0298e09b94200ca5a014b615eee021ec7bb064e23ec3d7053c3592",
+      "movesLeft": 10,
+      "score": 8550
     },
     {
       "levelId": "ocean-72",
@@ -4155,8 +4485,8 @@
           }
         }
       ],
-      "hash": "64d2dc163b2b6914895cdbfdaaac738bd2f3389e1e5df9ae305787699e0ffa14",
-      "movesLeft": 16,
+      "hash": "480bf18d19966382ea008b9e2171f419e0545b24e2520bef5073328aedf0d5bc",
+      "movesLeft": 12,
       "score": 10750
     },
     {
@@ -4197,8 +4527,8 @@
           }
         }
       ],
-      "hash": "007b7f51a3b33c26bac6926eca636627e91096c1cf222afe1f5a8e7b295efb91",
-      "movesLeft": 15,
+      "hash": "301ca985b39d5ead0080e2edad1e229300171bca94c858472ad39a716df9371b",
+      "movesLeft": 12,
       "score": 9150
     },
     {
@@ -4395,11 +4725,22 @@
             "row": 4,
             "col": 6
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 6
+          }
         }
       ],
-      "hash": "6ef51be0575aa342caff4820641a8b9cafde620dd56360e8ab7a88af400d6753",
-      "movesLeft": 15,
-      "score": 11100
+      "hash": "6ac222a1faee493446e2623b17a16cac48cdaab4db2e447d723e44e5b68e187e",
+      "movesLeft": 10,
+      "score": 10850
     },
     {
       "levelId": "ocean-77",
@@ -4461,9 +4802,9 @@
           }
         }
       ],
-      "hash": "9a2fcc998d46eae311273997e3c703e7a5baf814762349156d578ca1f9a90138",
-      "movesLeft": 13,
-      "score": 23500
+      "hash": "9ff101ac62c88e58f651a2afeabf1bfb5d5d2a6e5dc74cc96334213813ab9189",
+      "movesLeft": 10,
+      "score": 24500
     },
     {
       "levelId": "ocean-78",
@@ -4498,18 +4839,29 @@
         {
           "type": "swap",
           "from": {
-            "row": 4,
+            "row": 0,
+            "col": 3
+          },
+          "to": {
+            "row": 1,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
             "col": 6
           },
           "to": {
-            "row": 5,
+            "row": 6,
             "col": 6
           }
         }
       ],
-      "hash": "d6249f346a7d4ead1c1764447cc10ab6be111b29cfd452212dc48f6fe255ecba",
-      "movesLeft": 16,
-      "score": 9750
+      "hash": "c508e35118794d640fd9df122851a87a2d34996b1db326d0242908ffbba060f2",
+      "movesLeft": 10,
+      "score": 14000
     },
     {
       "levelId": "ocean-79",
@@ -4595,8 +4947,8 @@
           }
         }
       ],
-      "hash": "0a589ce8130ccf5caad963a0456a5f62600253cb456cdfc4f5222a37c32b1779",
-      "movesLeft": 17,
+      "hash": "40881089fb8c3591673ec63bc9f9ef85676daa75df9e8400fdbec342a2ba7c7b",
+      "movesLeft": 14,
       "score": 25250
     },
     {
@@ -4652,9 +5004,9 @@
           }
         }
       ],
-      "hash": "451d67c470ca3029d4476267ae168e6d72def2b73d2cc43dd20ef0472a3b77dc",
-      "movesLeft": 14,
-      "score": 11750
+      "hash": "36c1a8c814ceab2e9449512caac2a3b817cc8bb99f62ce62ba29252c4c51aefe",
+      "movesLeft": 10,
+      "score": 11900
     },
     {
       "levelId": "ocean-82",
@@ -4714,11 +5066,22 @@
             "row": 7,
             "col": 5
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 6,
+            "col": 0
+          },
+          "to": {
+            "row": 6,
+            "col": 1
+          }
         }
       ],
-      "hash": "c072931e411b3debca1791c96ee826afbb4b649c29884c56cc40de9ce351ee1f",
-      "movesLeft": 14,
-      "score": 15050
+      "hash": "a0e92b249654a234f8e3727a018b43472d12f78a38d20508355a77f229fa1ab2",
+      "movesLeft": 11,
+      "score": 14800
     },
     {
       "levelId": "ocean-83",
@@ -4813,9 +5176,9 @@
           }
         }
       ],
-      "hash": "bb0fa7685862ba84100e884ddfbf54658fb69985c325bd4eda6e72959fda8be8",
-      "movesLeft": 12,
-      "score": 13800
+      "hash": "6f8e2f53c52ad0124bdcb02c949b024667942fc9022d180e28ba872ba3242079",
+      "movesLeft": 11,
+      "score": 15150
     },
     {
       "levelId": "ocean-84",
@@ -4857,11 +5220,33 @@
             "row": 4,
             "col": 2
           }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 6
+          },
+          "to": {
+            "row": 5,
+            "col": 6
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 6
+          },
+          "to": {
+            "row": 5,
+            "col": 7
+          }
         }
       ],
-      "hash": "87578665cfa88100d1b4bbe5f80f0a6ee549f8eb6d920334afdd60b372ff6b92",
-      "movesLeft": 17,
-      "score": 8500
+      "hash": "fcee0a52e1fcd86271405f3ef4a77f35e55053ce9a8a1fd013b532972da872fe",
+      "movesLeft": 9,
+      "score": 12600
     },
     {
       "levelId": "ocean-85",
@@ -5015,9 +5400,9 @@
           }
         }
       ],
-      "hash": "d95cf0c12bda8b73672daec4cddb92d72cf8edfc97383169e979660b84c5b58e",
-      "movesLeft": 8,
-      "score": 14600
+      "hash": "7a1c6f761de00b4586b8821f15d1961f8baf435141068b5284bcf7269e7c8a51",
+      "movesLeft": 7,
+      "score": 13850
     },
     {
       "levelId": "ocean-86",
@@ -5046,8 +5431,8 @@
           }
         }
       ],
-      "hash": "23d382d5f9dc051086bfc7bef98a75e20597fc82c0a297658101063d8e988765",
-      "movesLeft": 17,
+      "hash": "c7b35e90648865a9bc76bf0777bf23254902ac175e88fd2ddb93db602bea55b1",
+      "movesLeft": 16,
       "score": 13200
     },
     {
@@ -5061,18 +5446,205 @@
         {
           "type": "swap",
           "from": {
+            "row": 4,
+            "col": 4
+          },
+          "to": {
+            "row": 5,
+            "col": 4
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 0
+          },
+          "to": {
+            "row": 5,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 1
+          },
+          "to": {
             "row": 2,
-            "col": 6
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 5
+          },
+          "to": {
+            "row": 2,
+            "col": 5
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 2
           },
           "to": {
             "row": 3,
-            "col": 6
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 1
+          },
+          "to": {
+            "row": 3,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 2
+          },
+          "to": {
+            "row": 4,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 5,
+            "col": 1
+          },
+          "to": {
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 1,
+            "col": 1
+          },
+          "to": {
+            "row": 2,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 0
+          },
+          "to": {
+            "row": 2,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 1
+          },
+          "to": {
+            "row": 4,
+            "col": 1
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 3,
+            "col": 1
+          },
+          "to": {
+            "row": 3,
+            "col": 2
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 3
+          },
+          "to": {
+            "row": 3,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 4,
+            "col": 3
+          },
+          "to": {
+            "row": 5,
+            "col": 3
+          }
+        },
+        {
+          "type": "swap",
+          "from": {
+            "row": 2,
+            "col": 1
+          },
+          "to": {
+            "row": 2,
+            "col": 2
           }
         }
       ],
-      "hash": "b46de2185bc763811aeee339785248d5dd45e60ea9d10f1c1976f56493b66fab",
-      "movesLeft": 19,
-      "score": 7950
+      "hash": "b172b2e084d3d5baf29ee008025b47ca86d6a6f29f13bbce2fd7ca1bf4460912",
+      "movesLeft": 2,
+      "score": 10500
     },
     {
       "levelId": "ocean-88",
@@ -5104,17 +5676,17 @@
           "type": "swap",
           "from": {
             "row": 0,
-            "col": 3
+            "col": 4
           },
           "to": {
-            "row": 0,
+            "row": 1,
             "col": 4
           }
         }
       ],
-      "hash": "3e992ebc268d4023605507c03e69e6b461f400778a5f0758ac9694c13af1ccf6",
-      "movesLeft": 17,
-      "score": 21400
+      "hash": "e9ed32a1a53c9a00de7e25589b72814da7155f47b56030b9bd0267e1ce23c816",
+      "movesLeft": 9,
+      "score": 21050
     },
     {
       "levelId": "ocean-89",
@@ -5147,8 +5719,8 @@
           }
         }
       ],
-      "hash": "798af45abb419bf8ddd9e69ace0aef112b3e1857b3d156030cf29e3b7f8768be",
-      "movesLeft": 18,
+      "hash": "fbc9ee0b28b26e3a08fd4e88c70ae2c3745340853d855d6a65a8996e36f65d41",
+      "movesLeft": 17,
       "score": 12650
     },
     {
@@ -5259,9 +5831,9 @@
           }
         }
       ],
-      "hash": "c3c18c9c9a1afca7cf1d63da4d1cd52e77501926d6a2ef416efce61ba0e25873",
-      "movesLeft": 13,
-      "score": 22600
+      "hash": "b9fabb223c7c2a6167983c421e7d7815164b21a8a84b1421736790921071b793",
+      "movesLeft": 8,
+      "score": 22550
     }
   ]
 }

@@ -82,12 +82,12 @@
       "rows": 5,
       "cols": 5,
       "seed": 46027,
-      "moves": 14,
+      "moves": 12,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
       "objectives": [
         {"kind": "destroy", "target": 2, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 1950, 3250],
+      "starThresholds": [0, 3150, 3650],
       "difficulty": "tutorial",
       "number": 31,
       "chapter": 1,
@@ -113,7 +113,7 @@
       "rows": 6,
       "cols": 6,
       "seed": 46470,
-      "moves": 16,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 5, "obstacle": "ice"},
@@ -156,11 +156,11 @@
       "rows": 6,
       "cols": 7,
       "seed": 46913,
-      "moves": 16,
+      "moves": 14,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 6, "obstacle": "ice"},
-        {"kind": "collect", "color": "gold", "target": 15}
+        {"kind": "collect", "color": "gold", "target": 17}
       ],
       "starThresholds": [0, 1950, 3250],
       "difficulty": "medium",
@@ -198,7 +198,7 @@
         {"kind": "destroy", "target": 7, "obstacle": "ice"},
         {"kind": "activate", "target": 2, "special": "lightning"}
       ],
-      "starThresholds": [0, 1950, 3250],
+      "starThresholds": [0, 1950, 7750],
       "difficulty": "medium",
       "number": 34,
       "chapter": 1,
@@ -298,7 +298,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 48242,
-      "moves": 15,
+      "moves": 11,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "activate", "target": 3, "special": "lightning"},
@@ -350,7 +350,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 48685,
-      "moves": 20,
+      "moves": 14,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 3, "obstacle": "stone"},
@@ -387,10 +387,10 @@
       "startingBoard": [
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
-        [null, null, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "gold", "special": "lightning-column"}, null, null, null],
+        [null, null, null, null, {"color": "gold", "special": "lightning-column"}, null, null, null],
         [null, null, null, null, {"color": "gold", "special": "bomb"}, null, null, null],
         [null, null, null, null, null, null, null, null],
-        [null, null, {"color": "amethyst", "special": "lightning-column"}, {"color": "emerald", "special": "lightning-row"}, null, null, null, null],
+        [null, null, null, {"color": "emerald", "special": "lightning-row"}, null, null, null, null],
         [null, null, null, null, null, {"color": "ruby", "special": "bomb"}, null, null],
         [null, null, null, null, null, null, null, null]
       ]
@@ -456,7 +456,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 49571,
-      "moves": 18,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 10, "obstacle": "ice"},
@@ -511,7 +511,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 50014,
-      "moves": 17,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 4, "obstacle": "stone"},
@@ -523,7 +523,7 @@
       "number": 40,
       "chapter": 2,
       "gold": 40,
-      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mastery": {"kind": "moves", "target": 7, "text": "Finish with 7 moves left."},
       "mask": [
         [true, true, true, true, true, true, true, true],
         [true, true, true, false, false, true, true, true],
@@ -555,10 +555,10 @@
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
-        [null, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "sapphire", "special": "lightning-column"}, null, null, {"color": "amber", "special": "bomb"}, {"color": "gold", "special": "bomb"}],
+        [null, null, {"color": "sapphire", "special": "lightning-row"}, null, null, null, {"color": "amber", "special": "bomb"}, null],
         [null, null, null, null, null, null, null, null],
-        [null, {"color": "ruby", "special": "lightning-column"}, {"color": "gold", "special": "lightning-column"}, null, null, null, null, null],
-        [null, null, null, null, null, {"color": "sapphire", "special": "lightning-row"}, {"color": "amethyst", "special": "bomb"}, null],
+        [null, {"color": "ruby", "special": "lightning-column"}, null, null, null, null, null, null],
+        [null, null, null, null, null, {"color": "sapphire", "special": "lightning-row"}, null, null],
         [null, null, null, null, null, null, null, null]
       ]
     },
@@ -569,7 +569,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 50457,
-      "moves": 17,
+      "moves": 14,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 2},
@@ -621,7 +621,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 50900,
-      "moves": 16,
+      "moves": 14,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 1},
@@ -672,7 +672,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 51343,
-      "moves": 18,
+      "moves": 11,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 1},
@@ -732,7 +732,7 @@
       "objectives": [
         {"kind": "rescue", "target": 2},
         {"kind": "destroy", "target": 5, "obstacle": "vines"},
-        {"kind": "score", "target": 6200}
+        {"kind": "score", "target": 8000}
       ],
       "starThresholds": [0, 2850, 4550],
       "difficulty": "hard",
@@ -781,7 +781,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 52229,
-      "moves": 19,
+      "moves": 17,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 2},
@@ -794,7 +794,7 @@
       "number": 45,
       "chapter": 3,
       "gold": 43,
-      "mastery": {"kind": "moves", "target": 6, "text": "Finish with 6 moves left."},
+      "mastery": {"kind": "moves", "target": 10, "text": "Finish with 10 moves left."},
       "mask": [
         [false, false, true, true, true, true, true, true],
         [false, true, true, true, true, true, true, true],
@@ -842,13 +842,13 @@
       "rows": 8,
       "cols": 8,
       "seed": 52672,
-      "moves": 16,
+      "moves": 21,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "activate", "target": 4, "special": "bomb"},
         {"kind": "destroy", "target": 10, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 3300, 5200],
+      "starThresholds": [0, 3300, 10150],
       "difficulty": "hard",
       "number": 46,
       "chapter": 4,
@@ -882,10 +882,10 @@
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
-        [null, null, null, null, {"color": "amber", "special": "bomb"}, {"color": "gold", "special": "bomb"}, null, null],
+        [null, null, null, null, {"color": "amber", "special": "bomb"}, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, {"color": "emerald", "special": "bomb"}, null, null, null, null],
-        [null, null, null, {"color": "ruby", "special": "lightning-column"}, {"color": "gold", "special": "lightning-row"}, {"color": "amethyst", "special": "bomb"}, null, null],
+        [null, null, null, null, null, {"color": "amethyst", "special": "bomb"}, null, null],
         [null, null, null, null, null, null, null, null]
       ]
     },
@@ -896,7 +896,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 53115,
-      "moves": 18,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "activate", "target": 4, "special": "butterfly"},
@@ -1002,7 +1002,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 54001,
-      "moves": 17,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 10, "obstacle": "ice"},
@@ -1061,7 +1061,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 54444,
-      "moves": 18,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "activate", "target": 8},
@@ -1123,13 +1123,13 @@
       "rows": 8,
       "cols": 8,
       "seed": 54887,
-      "moves": 19,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 3, "obstacle": "barrier"},
-        {"kind": "destroy", "target": 7, "obstacle": "ice"}
+        {"kind": "destroy", "target": 10, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 3750, 5850],
+      "starThresholds": [0, 3750, 7850],
       "difficulty": "expert",
       "number": 51,
       "chapter": 5,
@@ -1181,7 +1181,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 55330,
-      "moves": 19,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 2},
@@ -1234,7 +1234,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 55773,
-      "moves": 18,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "deliver", "target": 1},
@@ -1293,14 +1293,14 @@
       "rows": 8,
       "cols": 8,
       "seed": 56216,
-      "moves": 19,
+      "moves": 13,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 2},
         {"kind": "destroy", "target": 11, "obstacle": "ice"},
         {"kind": "activate", "target": 3, "special": "bomb"}
       ],
-      "starThresholds": [0, 3750, 5850],
+      "starThresholds": [0, 3750, 8200],
       "difficulty": "expert",
       "number": 54,
       "chapter": 5,
@@ -1419,7 +1419,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 57102,
-      "moves": 19,
+      "moves": 17,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 12, "obstacle": "ice"},
@@ -1479,7 +1479,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 57545,
-      "moves": 20,
+      "moves": 17,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "rescue", "target": 3},
@@ -1539,14 +1539,14 @@
       "rows": 8,
       "cols": 8,
       "seed": 57988,
-      "moves": 18,
+      "moves": 17,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "activate", "target": 3, "special": "lightning"},
         {"kind": "destroy", "target": 4, "obstacle": "stone"},
         {"kind": "collect", "color": "sapphire", "target": 24}
       ],
-      "starThresholds": [0, 4200, 6500],
+      "starThresholds": [0, 4200, 11050],
       "difficulty": "expert",
       "number": 58,
       "chapter": 6,
@@ -1593,7 +1593,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 58431,
-      "moves": 20,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 15, "obstacle": "ice"},
@@ -1657,7 +1657,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 58874,
-      "moves": 21,
+      "moves": 19,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {"kind": "destroy", "target": 15, "obstacle": "ice"},

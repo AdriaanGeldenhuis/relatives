@@ -9,31 +9,31 @@
       "rows": 8,
       "cols": 8,
       "seed": 21319,
-      "moves": 14,
+      "moves": 10,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
           "kind": "collect",
           "color": "ruby",
-          "target": 9
+          "target": 11
         }
       ],
-      "starThresholds": [0, 1450, 2350],
+      "starThresholds": [0, 1450, 4250],
       "difficulty": "tutorial",
       "boosters": [],
       "startingBoard": [
         ["emerald", "sapphire", "sapphire", "amethyst", "emerald", "amber", "emerald", "amethyst"],
         ["amethyst", "gold", "sapphire", "ruby", "ruby", "emerald", "sapphire", "sapphire"],
-        ["ruby", "amber", "amber", "ruby", "emerald", "emerald", "gold", "sapphire"],
-        ["gold", "amethyst", "ruby", "sapphire", "ruby", "amber", "gold", "emerald"],
+        ["ruby", "amber", "amber", "amethyst", "emerald", "emerald", "gold", "sapphire"],
+        ["gold", "ruby", "ruby", "sapphire", "ruby", "amber", "gold", "emerald"],
         ["gold", "emerald", "emerald", "ruby", "sapphire", "amethyst", "emerald", "ruby"],
         ["sapphire", "amber", "emerald", "gold", "ruby", "amethyst", "emerald", "sapphire"],
         ["sapphire", "gold", "ruby", "ruby", "emerald", "amber", "sapphire", "emerald"],
         ["gold", "amethyst", "ruby", "emerald", "amethyst", "sapphire", "ruby", "ruby"]
       ],
       "tutorial": {
-        "title": "A spark in the dark",
-        "text": "Swipe this Ruby Heart up, or tap these two gems. Match three hearts to collect them.",
+        "title": "Make an Arrow",
+        "text": "Swipe this Ruby Heart up, or tap these two gems. Four in a row make an Arrow! Then swipe the Arrow to fire it.",
         "highlight": [
           {
             "row": 4,
@@ -67,45 +67,30 @@
         {
           "kind": "collect",
           "color": "gold",
-          "target": 8
+          "target": 12
         },
         {
           "kind": "activate",
-          "special": "lightning",
+          "special": "bomb",
           "target": 1
         }
       ],
-      "starThresholds": [0, 1400, 2450],
+      "starThresholds": [0, 5050, 7000],
       "difficulty": "tutorial",
       "boosters": [],
       "startingBoard": [
-        [null, null, null, null, null, null, null, null],
-        [null, null, null, null, null, null, null, null],
-        [null, null, "gold", "gold", "sapphire", "gold", null, null],
+        [null, null, null, null, "gold", null, null, null],
+        [null, null, null, null, "gold", null, null, null],
+        [null, null, "gold", "gold", "sapphire", null, null, null],
         [null, null, null, null, "gold", null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
-        [
-          {
-            "color": "ruby",
-            "special": "lightning-row"
-          },
-          {
-            "color": "emerald",
-            "special": "lightning-column"
-          },
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
+        [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null]
       ],
       "tutorial": {
-        "title": "Make an Arrow",
-        "text": "Swipe this Golden Star up. Four stars in a line make an Arrow! Swipe an Arrow to break its whole line.",
+        "title": "Make a Bomb",
+        "text": "Swipe this Golden Star up. Stars in an L or T shape make a Bomb! Then swipe the Bomb to blast everything around it.",
         "highlight": [
           {
             "row": 3,
@@ -122,8 +107,8 @@
       "gold": 20,
       "mastery": {
         "kind": "moves",
-        "target": 5,
-        "text": "Finish with 5 moves left."
+        "target": 7,
+        "text": "Finish with 7 moves left."
       }
     },
     {
@@ -220,49 +205,37 @@
         {
           "kind": "collect",
           "color": "sapphire",
-          "target": 8
+          "target": 14
         }
       ],
-      "starThresholds": [0, 1700, 2800],
+      "starThresholds": [0, 10400, 10450],
       "difficulty": "tutorial",
       "boosters": [],
       "startingBoard": [
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
-        [null, "sapphire", "sapphire", "gold", null, null, null, null],
-        [null, null, null, "sapphire", null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, {"color": "amber", "special": "bomb"}, {"color": "ruby", "special": "lightning-row"}, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null]
       ],
       "obstacles": [
-        {
-          "row": 3,
-          "col": 1,
-          "kind": "ice"
-        },
-        {
-          "row": 3,
-          "col": 2,
-          "kind": "ice"
-        },
-        {
-          "row": 3,
-          "col": 3,
-          "kind": "ice"
-        }
+        {"row": 3, "col": 1, "kind": "ice"},
+        {"row": 3, "col": 2, "kind": "ice"},
+        {"row": 3, "col": 3, "kind": "ice"}
       ],
       "tutorial": {
-        "title": "Break the frost",
-        "text": "Swipe this Sapphire Crystal up to match directly on ice. Every icy square in the match cracks.",
+        "title": "A giant combo",
+        "text": "Swipe the Bomb into the Arrow. Two specials swiped together make a giant combo! It breaks the ice in its path.",
         "highlight": [
           {
             "row": 4,
-            "col": 3
+            "col": 2
           },
           {
-            "row": 3,
+            "row": 4,
             "col": 3
           }
         ]
@@ -283,7 +256,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 95273,
-      "moves": 20,
+      "moves": 18,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -297,7 +270,7 @@
           "objectId": "fern-moth"
         }
       ],
-      "starThresholds": [0, 1100, 1900],
+      "starThresholds": [0, 11950, 12000],
       "difficulty": "tutorial",
       "boosters": ["hammer"],
       "startingBoard": [
@@ -336,7 +309,7 @@
       ],
       "tutorial": {
         "title": "Find your wings",
-        "text": "Swipe this Emerald Leaf up to make a square of four. That makes a Butterfly! Swipe a Butterfly and it flies off to free the moth.",
+        "text": "Swipe this Emerald Leaf up. A square of four makes a Butterfly! Swipe a Butterfly and it flies off to free the moth.",
         "highlight": [
           {
             "row": 5,
@@ -353,8 +326,8 @@
       "gold": 24,
       "mastery": {
         "kind": "score",
-        "target": 1700,
-        "text": "Reach 1,700 points on this board."
+        "target": 11950,
+        "text": "Reach 11,950 points on this board."
       }
     },
     {
@@ -364,7 +337,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 51991,
-      "moves": 20,
+      "moves": 17,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -373,7 +346,7 @@
           "target": 5
         }
       ],
-      "starThresholds": [0, 1800, 3400],
+      "starThresholds": [0, 1800, 5950],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "obstacles": [
@@ -419,7 +392,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 62147,
-      "moves": 20,
+      "moves": 18,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
       "objectives": [
         {
@@ -433,7 +406,7 @@
           "target": 12
         }
       ],
-      "starThresholds": [0, 3000, 4800],
+      "starThresholds": [0, 3000, 6700],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "obstacles": [
@@ -468,8 +441,8 @@
       "gold": 26,
       "mastery": {
         "kind": "score",
-        "target": 5200,
-        "text": "Reach 5,200 points."
+        "target": 9700,
+        "text": "Reach 9,700 points."
       }
     },
     {
@@ -568,13 +541,14 @@
           "target": 2400
         }
       ],
-      "starThresholds": [0, 3200, 5400],
+      "starThresholds": [0, 6600, 9250],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
-        [null, null, null, null, null, null, null, null],
-        [null, null, null, null, null, null, null, null],
         [
+          null,
+          null,
+          null,
           null,
           null,
           null,
@@ -582,11 +556,10 @@
           {
             "color": "amber",
             "special": "bomb"
-          },
-          null,
-          null,
-          null
+          }
         ],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
         [null, null, null, null, null, null, null, null],
@@ -612,8 +585,8 @@
       "gold": 28,
       "mastery": {
         "kind": "score",
-        "target": 5250,
-        "text": "Reach 5,250 points while opening both boxes."
+        "target": 9200,
+        "text": "Reach 9,200 points while opening both boxes."
       }
     },
     {
@@ -623,7 +596,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 90013,
-      "moves": 23,
+      "moves": 21,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -639,10 +612,10 @@
         {
           "kind": "collect",
           "color": "sapphire",
-          "target": 10
+          "target": 11
         }
       ],
-      "starThresholds": [0, 4650, 6650],
+      "starThresholds": [0, 9400, 11850],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -704,8 +677,8 @@
       "gold": 28,
       "mastery": {
         "kind": "moves",
-        "target": 6,
-        "text": "Save the owl with 6 moves left."
+        "target": 9,
+        "text": "Save the owl with 9 moves left."
       }
     },
     {
@@ -728,7 +701,7 @@
           "target": 1500
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 6250],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -786,7 +759,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 10753,
-      "moves": 20,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -800,7 +773,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 5300, 7800],
+      "starThresholds": [0, 5300, 11200],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -899,7 +872,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 11939,
-      "moves": 20,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -912,7 +885,7 @@
           "target": 1
         }
       ],
-      "starThresholds": [0, 4100, 6850],
+      "starThresholds": [0, 8150, 9350],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1017,7 +990,7 @@
           "target": 15
         }
       ],
-      "starThresholds": [0, 4300, 7400],
+      "starThresholds": [0, 8250, 12100],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1061,8 +1034,8 @@
       "gold": 32,
       "mastery": {
         "kind": "score",
-        "target": 8100,
-        "text": "Reach 8,100 points."
+        "target": 12100,
+        "text": "Reach 12,100 points."
       }
     },
     {
@@ -1072,7 +1045,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 38609,
-      "moves": 21,
+      "moves": 19,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -1091,7 +1064,7 @@
           "target": 18
         }
       ],
-      "starThresholds": [0, 5500, 8200],
+      "starThresholds": [0, 5500, 14300],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -1178,7 +1151,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 45751,
-      "moves": 17,
+      "moves": 12,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -1192,7 +1165,7 @@
           "target": 7
         }
       ],
-      "starThresholds": [0, 2050, 3650],
+      "starThresholds": [0, 2050, 5600],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1268,7 +1241,7 @@
           "target": 8
         }
       ],
-      "starThresholds": [0, 2300, 4200],
+      "starThresholds": [0, 2300, 7900],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1316,7 +1289,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 54217,
-      "moves": 20,
+      "moves": 19,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -1330,7 +1303,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 3650, 6300],
+      "starThresholds": [0, 3650, 15750],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1414,20 +1387,20 @@
       "rows": 8,
       "cols": 8,
       "seed": 69029,
-      "moves": 21,
+      "moves": 20,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amber"],
       "objectives": [
         {
           "kind": "score",
-          "target": 5900
+          "target": 6500
         },
         {
           "kind": "collect",
           "color": "amber",
-          "target": 19
+          "target": 21
         }
       ],
-      "starThresholds": [0, 5900, 8250],
+      "starThresholds": [0, 5900, 15800],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "obstacles": [
@@ -1458,8 +1431,8 @@
       "gold": 38,
       "mastery": {
         "kind": "shift",
-        "target": 1,
-        "text": "Charge and use Realm Shift."
+        "target": 2,
+        "text": "Charge and use Realm Shift twice."
       }
     },
     {
@@ -1482,7 +1455,7 @@
           "target": 3
         }
       ],
-      "starThresholds": [0, 4700, 7800],
+      "starThresholds": [0, 4700, 10200],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1579,7 +1552,7 @@
           "target": 13
         }
       ],
-      "starThresholds": [0, 4900, 7600],
+      "starThresholds": [0, 11450, 13250],
       "difficulty": "hard",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -1619,8 +1592,8 @@
       "gold": 40,
       "mastery": {
         "kind": "moves",
-        "target": 5,
-        "text": "Clear the arch with 5 moves left."
+        "target": 6,
+        "text": "Clear the arch with 6 moves left."
       }
     },
     {
@@ -1752,7 +1725,7 @@
           "target": 7
         }
       ],
-      "starThresholds": [0, 8500, 12500],
+      "starThresholds": [0, 10350, 11150],
       "difficulty": "hard",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -1845,7 +1818,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 71563,
-      "moves": 23,
+      "moves": 18,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -1946,8 +1919,8 @@
       "gold": 42,
       "mastery": {
         "kind": "score",
-        "target": 8200,
-        "text": "Reach 8,200 points."
+        "target": 8400,
+        "text": "Reach 8,400 points."
       }
     },
     {
@@ -1971,7 +1944,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 7400, 11500],
+      "starThresholds": [0, 7450, 11500],
       "difficulty": "hard",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2070,7 +2043,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 42719,
-      "moves": 20,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -2080,10 +2053,10 @@
         {
           "kind": "collect",
           "color": "sapphire",
-          "target": 11
+          "target": 13
         }
       ],
-      "starThresholds": [0, 8100, 12600],
+      "starThresholds": [0, 8500, 12600],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2152,7 +2125,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 96157,
-      "moves": 20,
+      "moves": 15,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -2170,7 +2143,7 @@
           "target": 14
         }
       ],
-      "starThresholds": [0, 6900, 10300],
+      "starThresholds": [0, 8750, 11900],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -2282,7 +2255,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 8100, 12400],
+      "starThresholds": [0, 12800, 12850],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2383,7 +2356,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 68437,
-      "moves": 20,
+      "moves": 17,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -2402,7 +2375,7 @@
           "target": 22
         }
       ],
-      "starThresholds": [0, 7200, 11200],
+      "starThresholds": [0, 17950, 18000],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2472,8 +2445,8 @@
       "gold": 48,
       "mastery": {
         "kind": "score",
-        "target": 12000,
-        "text": "Reach 12,000 points."
+        "target": 17950,
+        "text": "Reach 17,950 points."
       }
     },
     {
@@ -2505,7 +2478,7 @@
           "target": 9900
         }
       ],
-      "starThresholds": [0, 9300, 15200],
+      "starThresholds": [0, 9300, 19200],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
