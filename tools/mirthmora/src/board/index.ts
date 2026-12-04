@@ -45,10 +45,10 @@ const GEM_NAMES: Record<GemColor, string> = {
   amber: 'Amber Stone',
 };
 const SPECIAL_NAMES: Record<Special, string> = {
-  'lightning-row': 'Lightning Crystal, row',
-  'lightning-column': 'Lightning Crystal, column',
-  butterfly: 'Mystic Butterfly',
-  bomb: 'Nova Bomb',
+  'lightning-row': 'Arrow, clears its row',
+  'lightning-column': 'Arrow, clears its column',
+  butterfly: 'Butterfly',
+  bomb: 'Bomb',
   rainbow: 'Rainbow Orb',
 };
 const OBSTACLE_NAMES: Record<ObstacleKind, string> = {
