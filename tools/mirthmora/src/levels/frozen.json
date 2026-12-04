@@ -87,7 +87,7 @@
       "objectives": [
         {"kind": "destroy", "target": 2, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 1950, 3250],
+      "starThresholds": [0, 3150, 3650],
       "difficulty": "tutorial",
       "number": 31,
       "chapter": 1,
@@ -198,7 +198,7 @@
         {"kind": "destroy", "target": 7, "obstacle": "ice"},
         {"kind": "activate", "target": 2, "special": "lightning"}
       ],
-      "starThresholds": [0, 1950, 3250],
+      "starThresholds": [0, 1950, 7750],
       "difficulty": "medium",
       "number": 34,
       "chapter": 1,
@@ -848,7 +848,7 @@
         {"kind": "activate", "target": 4, "special": "bomb"},
         {"kind": "destroy", "target": 10, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 3300, 5200],
+      "starThresholds": [0, 3300, 10150],
       "difficulty": "hard",
       "number": 46,
       "chapter": 4,
@@ -1129,7 +1129,7 @@
         {"kind": "destroy", "target": 3, "obstacle": "barrier"},
         {"kind": "destroy", "target": 10, "obstacle": "ice"}
       ],
-      "starThresholds": [0, 3750, 5850],
+      "starThresholds": [0, 3750, 7850],
       "difficulty": "expert",
       "number": 51,
       "chapter": 5,
@@ -1300,7 +1300,7 @@
         {"kind": "destroy", "target": 11, "obstacle": "ice"},
         {"kind": "activate", "target": 3, "special": "bomb"}
       ],
-      "starThresholds": [0, 3750, 5850],
+      "starThresholds": [0, 3750, 8200],
       "difficulty": "expert",
       "number": 54,
       "chapter": 5,
@@ -1546,7 +1546,7 @@
         {"kind": "destroy", "target": 4, "obstacle": "stone"},
         {"kind": "collect", "color": "sapphire", "target": 24}
       ],
-      "starThresholds": [0, 4200, 8300],
+      "starThresholds": [0, 4200, 11050],
       "difficulty": "expert",
       "number": 58,
       "chapter": 6,

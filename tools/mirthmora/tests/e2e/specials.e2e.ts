@@ -222,7 +222,8 @@ test('swiping a Bomb into a gem that makes no match fires it from its new cell f
   await expect(page.locator('.mm-board button[data-special="bomb"]')).toHaveCount(0);
   expect(await shownBoard(page)).toEqual(engineBoard(fired!.snapshot));
   const gold = fired!.snapshot.objectives.find(objective => objective.definition.kind === 'collect')!;
-  await expect(page.locator('[data-objectives] .objective-card')).toContainText(`Collect Golden Stars, ${gold.progress} of ${gold.definition.target}`);
+  await expect(page.locator('[data-objectives] .objective-card').filter({ hasText: 'Collect Golden Stars' }))
+    .toContainText(`Collect Golden Stars, ${gold.progress} of ${gold.definition.target}`);
   expect(errors).toEqual([]);
 });
 

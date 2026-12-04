@@ -18,7 +18,7 @@
           "target": 11
         }
       ],
-      "starThresholds": [0, 1450, 2550],
+      "starThresholds": [0, 1450, 4250],
       "difficulty": "tutorial",
       "boosters": [],
       "startingBoard": [
@@ -75,7 +75,7 @@
           "target": 1
         }
       ],
-      "starThresholds": [0, 1700, 3200],
+      "starThresholds": [0, 5050, 7000],
       "difficulty": "tutorial",
       "boosters": [],
       "startingBoard": [
@@ -208,7 +208,7 @@
           "target": 14
         }
       ],
-      "starThresholds": [0, 7400, 7450],
+      "starThresholds": [0, 10400, 10450],
       "difficulty": "tutorial",
       "boosters": [],
       "startingBoard": [
@@ -270,7 +270,7 @@
           "objectId": "fern-moth"
         }
       ],
-      "starThresholds": [0, 1100, 1900],
+      "starThresholds": [0, 11950, 12000],
       "difficulty": "tutorial",
       "boosters": ["hammer"],
       "startingBoard": [
@@ -326,8 +326,8 @@
       "gold": 24,
       "mastery": {
         "kind": "score",
-        "target": 1700,
-        "text": "Reach 1,700 points on this board."
+        "target": 11950,
+        "text": "Reach 11,950 points on this board."
       }
     },
     {
@@ -346,7 +346,7 @@
           "target": 5
         }
       ],
-      "starThresholds": [0, 1800, 3400],
+      "starThresholds": [0, 1800, 5950],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "obstacles": [
@@ -406,7 +406,7 @@
           "target": 12
         }
       ],
-      "starThresholds": [0, 3000, 4800],
+      "starThresholds": [0, 3000, 6700],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "obstacles": [
@@ -441,8 +441,8 @@
       "gold": 26,
       "mastery": {
         "kind": "score",
-        "target": 6800,
-        "text": "Reach 6,800 points."
+        "target": 9700,
+        "text": "Reach 9,700 points."
       }
     },
     {
@@ -541,7 +541,7 @@
           "target": 2400
         }
       ],
-      "starThresholds": [0, 3400, 5700],
+      "starThresholds": [0, 6600, 9250],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -585,8 +585,8 @@
       "gold": 28,
       "mastery": {
         "kind": "score",
-        "target": 5250,
-        "text": "Reach 5,250 points while opening both boxes."
+        "target": 9200,
+        "text": "Reach 9,200 points while opening both boxes."
       }
     },
     {
@@ -615,7 +615,7 @@
           "target": 11
         }
       ],
-      "starThresholds": [0, 4750, 7200],
+      "starThresholds": [0, 9400, 11850],
       "difficulty": "easy",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -701,7 +701,7 @@
           "target": 1500
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 6250],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -773,7 +773,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 5300, 7800],
+      "starThresholds": [0, 5300, 11200],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -885,7 +885,7 @@
           "target": 1
         }
       ],
-      "starThresholds": [0, 5050, 6850],
+      "starThresholds": [0, 8150, 9350],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -990,7 +990,7 @@
           "target": 15
         }
       ],
-      "starThresholds": [0, 4300, 7400],
+      "starThresholds": [0, 8250, 12100],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1034,8 +1034,8 @@
       "gold": 32,
       "mastery": {
         "kind": "score",
-        "target": 8100,
-        "text": "Reach 8,100 points."
+        "target": 12100,
+        "text": "Reach 12,100 points."
       }
     },
     {
@@ -1064,7 +1064,7 @@
           "target": 18
         }
       ],
-      "starThresholds": [0, 5500, 11400],
+      "starThresholds": [0, 5500, 14300],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -1165,7 +1165,7 @@
           "target": 7
         }
       ],
-      "starThresholds": [0, 2050, 3650],
+      "starThresholds": [0, 2050, 5600],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1241,7 +1241,7 @@
           "target": 8
         }
       ],
-      "starThresholds": [0, 2300, 4200],
+      "starThresholds": [0, 2300, 7900],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1303,7 +1303,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 3650, 6300],
+      "starThresholds": [0, 3650, 15750],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1400,7 +1400,7 @@
           "target": 21
         }
       ],
-      "starThresholds": [0, 5900, 9100],
+      "starThresholds": [0, 5900, 15800],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "obstacles": [
@@ -1455,7 +1455,7 @@
           "target": 3
         }
       ],
-      "starThresholds": [0, 4700, 7800],
+      "starThresholds": [0, 4700, 10200],
       "difficulty": "medium",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -1552,7 +1552,7 @@
           "target": 13
         }
       ],
-      "starThresholds": [0, 6050, 8800],
+      "starThresholds": [0, 11450, 13250],
       "difficulty": "hard",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -1725,7 +1725,7 @@
           "target": 7
         }
       ],
-      "starThresholds": [0, 8500, 12500],
+      "starThresholds": [0, 10350, 11150],
       "difficulty": "hard",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -1919,8 +1919,8 @@
       "gold": 42,
       "mastery": {
         "kind": "score",
-        "target": 8200,
-        "text": "Reach 8,200 points."
+        "target": 8400,
+        "text": "Reach 8,400 points."
       }
     },
     {
@@ -1944,7 +1944,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 7400, 11500],
+      "starThresholds": [0, 7450, 11500],
       "difficulty": "hard",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2056,7 +2056,7 @@
           "target": 13
         }
       ],
-      "starThresholds": [0, 8100, 12600],
+      "starThresholds": [0, 8500, 12600],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2143,7 +2143,7 @@
           "target": 14
         }
       ],
-      "starThresholds": [0, 6900, 10300],
+      "starThresholds": [0, 8750, 11900],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "startingBoard": [
@@ -2255,7 +2255,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 8100, 12400],
+      "starThresholds": [0, 12800, 12850],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2375,7 +2375,7 @@
           "target": 22
         }
       ],
-      "starThresholds": [0, 12350, 12400],
+      "starThresholds": [0, 17950, 18000],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [
@@ -2445,8 +2445,8 @@
       "gold": 48,
       "mastery": {
         "kind": "score",
-        "target": 12350,
-        "text": "Reach 12,350 points."
+        "target": 17950,
+        "text": "Reach 17,950 points."
       }
     },
     {
@@ -2478,7 +2478,7 @@
           "target": 9900
         }
       ],
-      "starThresholds": [0, 9300, 15200],
+      "starThresholds": [0, 9300, 19200],
       "difficulty": "expert",
       "boosters": ["hammer", "cross", "swap", "shuffle", "rainbow"],
       "mask": [

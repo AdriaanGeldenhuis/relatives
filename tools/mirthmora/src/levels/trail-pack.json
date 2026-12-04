@@ -14,7 +14,7 @@
         "moves": 12,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "collect", "color": "emerald", "target": 10}],
-        "starThresholds": [0, 1200, 4850],
+        "starThresholds": [0, 1200, 6750],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -40,7 +40,7 @@
         "moves": 11,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "score", "target": 500}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 4250, 4300],
         "difficulty": "easy",
         "boosters": []
       }
@@ -58,7 +58,7 @@
         "moves": 13,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "crate", "target": 3}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 4100],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -116,7 +116,7 @@
         "moves": 13,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "collect", "color": "sapphire", "target": 6}, {"kind": "collect", "color": "ruby", "target": 6}],
-        "starThresholds": [0, 1200, 2850],
+        "starThresholds": [0, 1200, 4850],
         "difficulty": "easy",
         "boosters": []
       }
@@ -134,7 +134,7 @@
         "moves": 13,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "rescue", "target": 2}],
-        "starThresholds": [0, 1400, 2800],
+        "starThresholds": [0, 2700, 3800],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -164,7 +164,7 @@
         "moves": 12,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "vines", "target": 3}],
-        "starThresholds": [0, 1250, 2800],
+        "starThresholds": [0, 3150, 4950],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -223,7 +223,7 @@
         "moves": 12,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "collect", "color": "amethyst", "target": 9}, {"kind": "score", "target": 2000}],
-        "starThresholds": [0, 1200, 5050],
+        "starThresholds": [0, 1200, 6150],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -249,7 +249,7 @@
         "moves": 10,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 2}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 5300],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -277,7 +277,7 @@
         "moves": 13,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "collect", "color": "ruby", "target": 12}],
-        "starThresholds": [0, 1200, 4150],
+        "starThresholds": [0, 1200, 6000],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -304,7 +304,7 @@
         "moves": 14,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "collect", "color": "amber", "target": 7}, {"kind": "collect", "color": "emerald", "target": 7}],
-        "starThresholds": [0, 1950, 4800],
+        "starThresholds": [0, 4000, 6700],
         "difficulty": "easy",
         "boosters": [],
         "mask": [
@@ -331,7 +331,7 @@
         "moves": 15,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 4}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 4250],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -392,7 +392,7 @@
         "moves": 14,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "rescue", "target": 2}, {"kind": "collect", "color": "emerald", "target": 9}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 3100],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -423,7 +423,7 @@
         "moves": 14,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "vines", "target": 4}, {"kind": "score", "target": 900}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 4550],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -456,7 +456,7 @@
         "moves": 10,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "activate", "target": 2}, {"kind": "collect", "color": "amber", "target": 10}],
-        "starThresholds": [0, 1200, 3400],
+        "starThresholds": [0, 1200, 5200],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -495,7 +495,7 @@
           {"kind": "destroy", "obstacle": "treasure", "target": 3},
           {"kind": "collect", "color": "amethyst", "target": 7}
         ],
-        "starThresholds": [0, 1200, 3200],
+        "starThresholds": [0, 1200, 5500],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -527,7 +527,7 @@
         "moves": 10,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "score", "target": 850}, {"kind": "deliver", "objectId": "trail-wisp", "target": 1}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 3050, 5600],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -601,7 +601,7 @@
           {"kind": "collect", "color": "sapphire", "target": 9},
           {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
         ],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 3650],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -671,7 +671,7 @@
         "moves": 14,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "activate", "target": 2}, {"kind": "score", "target": 1150}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 5350],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -710,7 +710,7 @@
           {"kind": "collect", "color": "gold", "target": 8},
           {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
         ],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 3200, 3250],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -876,7 +876,7 @@
         "moves": 11,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "activate", "target": 3}, {"kind": "collect", "color": "gold", "target": 12}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 4200],
         "difficulty": "hard",
         "boosters": [],
         "mask": [
@@ -1002,7 +1002,7 @@
         "moves": 13,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 4}, {"kind": "activate", "target": 2}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 4300],
         "difficulty": "hard",
         "boosters": [],
         "mask": [
@@ -1254,7 +1254,7 @@
         "moves": 8,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "activate", "target": 2}, {"kind": "rescue", "target": 2}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 2300, 4350],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -1297,7 +1297,7 @@
           {"kind": "collect", "color": "sapphire", "target": 8},
           {"kind": "deliver", "objectId": "trail-wisp", "target": 1}
         ],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 2900, 4450],
         "difficulty": "medium",
         "boosters": [],
         "mask": [
@@ -1336,7 +1336,7 @@
         "moves": 11,
         "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
         "objectives": [{"kind": "destroy", "obstacle": "ice", "target": 5}, {"kind": "activate", "target": 2}],
-        "starThresholds": [0, 1200, 2800],
+        "starThresholds": [0, 1200, 4650],
         "difficulty": "hard",
         "boosters": [],
         "mask": [

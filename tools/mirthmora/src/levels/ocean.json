@@ -88,7 +88,7 @@
         {"kind": "deliver", "target": 1},
         {"kind": "collect", "color": "sapphire", "target": 10}
       ],
-      "starThresholds": [0, 2200, 3700],
+      "starThresholds": [0, 3750, 7500],
       "difficulty": "tutorial",
       "number": 61,
       "chapter": 1,
@@ -634,7 +634,7 @@
         {"kind": "destroy", "target": 2, "obstacle": "treasure"},
         {"kind": "collect", "color": "amber", "target": 26}
       ],
-      "starThresholds": [0, 2850, 5050],
+      "starThresholds": [0, 2850, 6050],
       "difficulty": "hard",
       "number": 72,
       "chapter": 3,
@@ -686,7 +686,7 @@
         {"kind": "deliver", "target": 2},
         {"kind": "destroy", "target": 4, "obstacle": "vines"}
       ],
-      "starThresholds": [0, 2850, 4550],
+      "starThresholds": [0, 2850, 5550],
       "difficulty": "hard",
       "number": 73,
       "chapter": 3,
@@ -743,7 +743,7 @@
         {"kind": "activate", "target": 5},
         {"kind": "collect", "color": "gold", "target": 18}
       ],
-      "starThresholds": [0, 2850, 4550],
+      "starThresholds": [0, 2850, 7650],
       "difficulty": "hard",
       "number": 74,
       "chapter": 3,
@@ -1018,7 +1018,7 @@
         {"kind": "rescue", "target": 1},
         {"kind": "destroy", "target": 2, "obstacle": "stone"}
       ],
-      "starThresholds": [0, 3300, 5200],
+      "starThresholds": [0, 5850, 7950],
       "difficulty": "hard",
       "number": 79,
       "chapter": 4,
@@ -1303,7 +1303,7 @@
         {"kind": "activate", "target": 6},
         {"kind": "collect", "color": "amethyst", "target": 24}
       ],
-      "starThresholds": [0, 3750, 9500],
+      "starThresholds": [0, 3750, 12650],
       "difficulty": "expert",
       "number": 84,
       "chapter": 5,
@@ -1485,7 +1485,7 @@
         {"kind": "destroy", "target": 3, "obstacle": "stone"},
         {"kind": "activate", "target": 4}
       ],
-      "starThresholds": [0, 4200, 6500],
+      "starThresholds": [0, 4200, 8850],
       "difficulty": "expert",
       "number": 87,
       "chapter": 6,
@@ -1606,7 +1606,7 @@
         {"kind": "activate", "target": 8},
         {"kind": "collect", "color": "gold", "target": 18}
       ],
-      "starThresholds": [0, 4200, 6500],
+      "starThresholds": [0, 4200, 8000],
       "difficulty": "expert",
       "number": 89,
       "chapter": 6,

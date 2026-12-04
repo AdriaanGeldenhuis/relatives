@@ -22,7 +22,7 @@
           "target": 8
         }
       ],
-      "starThresholds": [0, 2200, 4300],
+      "starThresholds": [0, 2200, 7500],
       "difficulty": "easy",
       "boosters": []
     },
@@ -47,7 +47,7 @@
           "target": 8
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 12200],
       "difficulty": "easy",
       "boosters": [],
       "obstacles": [
@@ -94,7 +94,7 @@
           "target": 5
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 7100, 8400],
       "difficulty": "easy",
       "boosters": [],
       "obstacles": [
@@ -145,7 +145,7 @@
           "target": 3200
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 8300],
       "difficulty": "easy",
       "boosters": [],
       "startingBoard": [
@@ -194,7 +194,7 @@
           "target": 550
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 4700, 9100],
       "difficulty": "medium",
       "boosters": [],
       "startingBoard": [
@@ -258,7 +258,7 @@
           "target": 13
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 7250, 7750],
       "difficulty": "medium",
       "boosters": [],
       "startingBoard": [
@@ -312,7 +312,7 @@
           "target": 8
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 5350, 10800],
       "difficulty": "medium",
       "boosters": [],
       "startingBoard": [
@@ -372,7 +372,7 @@
           "target": 9
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 5300, 9750],
       "difficulty": "medium",
       "boosters": [],
       "startingBoard": [
@@ -438,7 +438,7 @@
           "target": 4
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 8550],
       "difficulty": "hard",
       "boosters": [],
       "mask": [
@@ -529,7 +529,7 @@
           "target": 850
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 7200],
       "difficulty": "hard",
       "boosters": [],
       "startingBoard": [
@@ -694,7 +694,7 @@
           "target": 850
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 6400],
       "difficulty": "hard",
       "boosters": [],
       "startingBoard": [
