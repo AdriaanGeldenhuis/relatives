@@ -112,124 +112,142 @@ test('Lumi names each new special once, without moving the board, and remembers 
   const frame = page.locator('.board-frame');
   const levelOne = await frame.boundingBox();
 
-  // Level 1's lesson move makes a Bomb. Lumi's lesson has the floor, so she names the Bomb there and no tip appears.
+  // Level 1's lesson move makes an Arrow, which the lesson names. Lumi's lesson has the floor, so no tip appears.
+  const lines: [number, number][][] = [[[4, 3], [3, 3]]];
   await swipe(page, [4, 3], [3, 3]);
-  await expect(page.locator('[data-lumi-message]')).toContainText('you made a Bomb! Swipe it to blast everything around it.');
+  await expect(cell(page, 3, 3)).toHaveAttribute('data-special', 'lightning-row');
+  await expect(page.locator('[data-lumi-message]')).toContainText('Those Ruby Hearts counted');
   await expect(page.locator(tip)).toHaveCount(0);
   // The empty tip layer stays rendered, so its live region is in the accessibility tree before a tip arrives.
   await expect(page.locator('[data-special-tip]')).toHaveCSS('display', 'block');
-  expect(await seenTips(page)).toContain('bomb');
+  expect(await seenTips(page)).toContain('lightning-row');
   expect(await frame.boundingBox()).toEqual(levelOne);
 
-  // Swiping the gem beside it pulls the Bomb over, fires it and wins level 1.
-  await cell(page, 3, 2).tap();
-  await cell(page, 3, 3).tap();
-  await page.locator('[data-action="next-level"][data-value="2"]').click();
-  await idle(page);
-  const before = await frame.boundingBox();
-
-  // Level 2's lesson teaches the Arrow. Its lesson move leaves two Arrows side by side, so Lumi's first tip is the combo.
-  await swipe(page, [3, 4], [2, 4]);
-  await expect(page.locator(tipText)).toHaveText('Swipe two specials together for a giant combo!');
+  // The next swipe makes a Butterfly, which no lesson has named yet, so Lumi's first tip is the Butterfly.
+  lines.push([[2, 4], [3, 4]]);
+  await swipe(page, [2, 4], [3, 4]);
+  await expect(page.locator(tipText)).toHaveText('A Butterfly! Swipe it and it flies to your goal.');
   const layer = page.locator('[data-special-tip]');
   await expect(layer).toHaveAttribute('aria-live', 'polite');
   await expect(layer).toHaveCSS('pointer-events', 'none');
   await expect(layer).toHaveCSS('position', 'absolute');
-  expect(await frame.boundingBox()).toEqual(before);
-  expect(await seenTips(page)).toEqual(expect.arrayContaining(['bomb', 'lightning-row', 'lightning-column', 'combo']));
+  expect(await frame.boundingBox()).toEqual(levelOne);
+  expect(await seenTips(page)).toEqual(expect.arrayContaining(['lightning-row', 'lightning-column', 'butterfly']));
 
-  // The tip never blocks the board: the cell under its bubble still takes the next swipe, which hides it.
+  // The tip never blocks the board: a cell under its bubble still takes the next swipe, which hides it.
   const bubble = (await page.locator('.special-tip__bubble').boundingBox())!;
-  const under = (await cell(page, 5, 3).boundingBox())!;
-  expect(under.y + under.height / 2).toBeGreaterThan(bubble.y);
-  expect(under.y + under.height / 2).toBeLessThan(bubble.y + bubble.height);
-  await swipe(page, [5, 3], [5, 4]);
+  const engine = new BoardEngine(levels.find(level => level.id === 'forest-01')!);
+  for (const [from, to] of lines) engine.dispatch({ type: 'swap', from: at(from!), to: at(to!) });
+  let under: [number, number][] | undefined;
+  for (const { from, to } of engine.legalSwaps()) {
+    const box = (await cell(page, from.row, from.col).boundingBox())!;
+    if (box.y + box.height / 2 > bubble.y && box.y + box.height / 2 < bubble.y + bubble.height) {
+      under = [[from.row, from.col], [to.row, to.col]];
+      break;
+    }
+  }
+  expect(under).toBeDefined();
+  lines.push(under!);
+  await swipe(page, under![0]!, under![1]!);
   await expect(page.locator(tip)).toHaveCount(0);
-  await expect(page.getByTestId('moves')).toHaveText('16');
+  const played = replay('forest-01', lines);
+  await expect(page.getByTestId('moves')).toHaveText(String(played.at(-1)!.snapshot.movesRemaining));
 
-  // After a reload the two Arrows still sit side by side, and a fresh start makes another Arrow: no tip either time.
+  // After a reload the board comes back as it was, and a fresh start makes the Arrow again: no tip either time.
   await page.reload();
   await play(page);
-  await expect(page.locator('.mm-board button[data-special^="lightning"]')).toHaveCount(3);
+  expect(await shownBoard(page)).toEqual(engineBoard(played.at(-1)!.snapshot));
   await page.waitForTimeout(1200);
   await expect(page.locator(tip)).toHaveCount(0);
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Restart level' }).click();
   await idle(page);
   await page.getByRole('button', { name: 'Skip demonstration' }).click();
-  await swipe(page, [3, 4], [2, 4]);
-  await expect(page.locator('.mm-board button[data-special="lightning-row"]')).toHaveCount(2);
+  await swipe(page, [4, 3], [3, 3]);
+  await expect(page.locator('.mm-board button[data-special="lightning-row"]')).toHaveCount(1);
   await expect(page.locator('[data-lumi-message]')).toHaveCount(0);
   await page.waitForTimeout(1200);
   await expect(page.locator(tip)).toHaveCount(0);
 });
 
-test('level two teaches the Arrow and its goal chip shows the special', async ({ page }) => {
+const proofs = JSON.parse(readFileSync(new URL('../../tools/level-winning-replays.json', import.meta.url), 'utf8')) as
+  { replays: { levelId: string; actions: { type: string; from?: Position; to?: Position }[] }[] };
+
+/** Wins level 1 with its published winning replay, then opens level 2. */
+async function playLevelTwo(page: Page): Promise<void> {
+  const { actions } = proofs.replays.find(({ levelId }) => levelId === 'forest-01')!;
+  for (const [index, { from, to }] of actions.entries()) {
+    await cell(page, from!.row, from!.col).tap();
+    await cell(page, to!.row, to!.col).tap();
+    if (index < actions.length - 1) await idle(page);
+  }
+  await page.locator('[data-action="next-level"][data-value="2"]').click();
+  await idle(page);
+}
+
+const bombGoal = (page: Page) => page.locator('[data-objectives] .objective-card').filter({ has: page.locator('.objective-orb[data-special="bomb"]') });
+
+test('level two teaches the Bomb and its goal chip shows the special', async ({ page }) => {
   test.setTimeout(75_000);
   await page.goto('./');
   await play(page);
-  const lesson: [number, number][][] = [[[4, 3], [3, 3]], [[5, 4], [6, 4]], [[4, 1], [4, 2]]];
-  for (const [from, to] of lesson) await swipe(page, from!, to!);
-  await cell(page, 4, 3).tap();
-  await cell(page, 5, 3).tap();
-  await page.locator('[data-action="next-level"][data-value="2"]').click();
-  await idle(page);
-  await expect(page.locator('[data-lumi-message]')).toContainText('Four stars in a line make an Arrow! Swipe an Arrow to break its whole line.');
-  const chip = page.locator('[data-objectives] .objective-card').filter({ has: page.locator('.objective-orb[data-special="lightning"]') });
+  await playLevelTwo(page);
+  await expect(page.locator('[data-lumi-message]')).toContainText('Stars in an L or T shape make a Bomb!');
+  const chip = bombGoal(page);
   await expect(chip).toHaveCount(1);
-  await expect(chip).toContainText('Fire Arrows, 0 of 1');
+  await expect(chip).toContainText('Set off Bombs, 0 of 1');
   await expect(chip.locator('.objective-orb svg')).toHaveCount(1);
 });
 
 test('swiping a Bomb into a gem that makes no match fires it from its new cell for one move', async ({ page }) => {
   test.setTimeout(75_000);
   const errors = watchErrors(page);
-  // Level 1's lesson move makes a Bomb at row 4, column 4; swiping it up into an Amethyst makes no match.
-  const [, fired] = replay('forest-01', [[[4, 3], [3, 3]], [[3, 3], [2, 3]]]);
+  // Level 2's lesson move makes a Bomb at row 3, column 5; swiping it right into an Amethyst makes no match.
+  const [made, fired] = replay('forest-02', [[[3, 4], [2, 4]], [[2, 4], [2, 5]]]);
   expect(fired!.events.find(event => event.type === 'swap')).toMatchObject({ valid: true });
-  expect(fired!.events.find(event => event.type === 'effect')).toMatchObject({ special: 'bomb', at: { row: 2, col: 3 } });
-  expect(cleared(fired!.events)).toEqual(area(span(0, 4), span(1, 5)));
+  expect(fired!.events.find(event => event.type === 'effect')).toMatchObject({ special: 'bomb', at: { row: 2, col: 5 } });
+  expect(cleared(fired!.events)).toEqual(area(span(0, 4), span(3, 7)));
 
   await page.goto('./');
   await play(page);
-  await swipe(page, [4, 3], [3, 3]);
-  await expect(cell(page, 3, 3)).toHaveAttribute('data-special', 'bomb');
-  await expect(page.getByTestId('moves')).toHaveText('13');
-  await swipe(page, [3, 3], [2, 3]);
-  await expect(page.getByTestId('moves')).toHaveText('12');
+  await playLevelTwo(page);
+  await swipe(page, [3, 4], [2, 4]);
+  await expect(cell(page, 2, 4)).toHaveAttribute('data-special', 'bomb');
+  await expect(page.getByTestId('moves')).toHaveText(String(made!.snapshot.movesRemaining));
+  await expect(bombGoal(page)).toContainText('Set off Bombs, 0 of 1');
+  await swipe(page, [2, 4], [2, 5]);
+  await expect(page.getByTestId('moves')).toHaveText(String(fired!.snapshot.movesRemaining));
+  await expect(bombGoal(page)).toContainText('Set off Bombs, 1 of 1');
   await expect(page.locator('[data-input-note]')).toHaveText('');
   await expect(page.locator('.mm-board button[data-special="bomb"]')).toHaveCount(0);
   expect(await shownBoard(page)).toEqual(engineBoard(fired!.snapshot));
-  await expect(page.locator('[data-objectives] .objective-card')).toContainText('Collect Ruby Hearts, 8 of 9');
+  const gold = fired!.snapshot.objectives.find(objective => objective.definition.kind === 'collect')!;
+  await expect(page.locator('[data-objectives] .objective-card')).toContainText(`Collect Golden Stars, ${gold.progress} of ${gold.definition.target}`);
   expect(errors).toEqual([]);
 });
 
 test('swiping an Arrow down clears its new row, spends one move and counts toward its goal', async ({ page }) => {
   test.setTimeout(75_000);
   const errors = watchErrors(page);
-  // Level 2's lesson move makes a row Arrow at row 3, column 5; swiping it down into a Sapphire makes no match.
-  const [, fired] = replay('forest-02', [[[3, 4], [2, 4]], [[2, 4], [3, 4]]]);
+  // Level 1's lesson move makes a row Arrow at row 4, column 4; swiping it down into a Sapphire makes no match.
+  const [made, fired] = replay('forest-01', [[[4, 3], [3, 3]], [[3, 3], [4, 3]]]);
   expect(fired!.events.find(event => event.type === 'swap')).toMatchObject({ valid: true });
-  expect(fired!.events.find(event => event.type === 'effect')).toMatchObject({ special: 'lightning-row', at: { row: 3, col: 4 } });
-  expect(cleared(fired!.events)).toEqual(area([3], span(0, 7)));
+  expect(fired!.events.find(event => event.type === 'effect')).toMatchObject({ special: 'lightning-row', at: { row: 4, col: 3 } });
+  expect(cleared(fired!.events)).toEqual(area([4], span(0, 7)));
+  const hearts = (result: ActionResult) => result.snapshot.objectives[0]!;
 
   await page.goto('./');
   await play(page);
   await swipe(page, [4, 3], [3, 3]);
-  // Swiping the gem beside the Bomb pulls the Bomb over and fires it, which wins level 1.
-  await cell(page, 3, 2).tap();
-  await cell(page, 3, 3).tap();
-  await page.locator('[data-action="next-level"][data-value="2"]').click();
-  await idle(page);
-  await swipe(page, [3, 4], [2, 4]);
-  await expect(cell(page, 2, 4)).toHaveAttribute('data-special', 'lightning-row');
-  await expect(page.getByTestId('moves')).toHaveText('17');
-  const goal = page.locator('[data-objectives] .objective-card').filter({ has: page.locator('.objective-orb[data-special="lightning"]') });
-  await expect(goal).toContainText('Fire Arrows, 0 of 1');
+  await expect(cell(page, 3, 3)).toHaveAttribute('data-special', 'lightning-row');
+  await expect(page.getByTestId('moves')).toHaveText(String(made!.snapshot.movesRemaining));
+  const goal = page.locator('[data-objectives] .objective-card');
+  await expect(goal).toContainText(`Collect Ruby Hearts, ${hearts(made!).progress} of ${hearts(made!).definition.target}`);
 
-  await swipe(page, [2, 4], [3, 4]);
-  await expect(page.getByTestId('moves')).toHaveText('16');
-  await expect(goal).toContainText('Fire Arrows, 1 of 1');
+  await swipe(page, [3, 3], [4, 3]);
+  await expect(page.getByTestId('moves')).toHaveText(String(fired!.snapshot.movesRemaining));
+  expect(hearts(fired!).progress).toBeGreaterThan(hearts(made!).progress);
+  await expect(goal).toContainText(`Collect Ruby Hearts, ${hearts(fired!).progress} of ${hearts(fired!).definition.target}`);
   await expect(page.locator('[data-input-note]')).toHaveText('');
   expect(await shownBoard(page)).toEqual(engineBoard(fired!.snapshot));
   expect(errors).toEqual([]);

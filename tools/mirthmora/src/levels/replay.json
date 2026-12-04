@@ -8,7 +8,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 1091,
-      "moves": 15,
+      "moves": 13,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
       "objectives": [
         {
@@ -22,7 +22,7 @@
           "target": 8
         }
       ],
-      "starThresholds": [0, 2200, 4100],
+      "starThresholds": [0, 2200, 4300],
       "difficulty": "easy",
       "boosters": []
     },
@@ -33,7 +33,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 1997,
-      "moves": 17,
+      "moves": 12,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst"],
       "objectives": [
         {
@@ -85,7 +85,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 2081,
-      "moves": 17,
+      "moves": 12,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -137,7 +137,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 2647,
-      "moves": 17,
+      "moves": 11,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -181,7 +181,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 1907,
-      "moves": 18,
+      "moves": 8,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -244,7 +244,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 1999,
-      "moves": 18,
+      "moves": 13,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -255,7 +255,7 @@
         {
           "kind": "collect",
           "color": "sapphire",
-          "target": 10
+          "target": 13
         }
       ],
       "starThresholds": [0, 2200, 4100],
@@ -298,7 +298,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 2987,
-      "moves": 21,
+      "moves": 12,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -359,7 +359,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 3329,
-      "moves": 19,
+      "moves": 11,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -424,7 +424,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 3761,
-      "moves": 21,
+      "moves": 16,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -511,7 +511,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 4079,
-      "moves": 20,
+      "moves": 13,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -585,7 +585,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 4327,
-      "moves": 22,
+      "moves": 12,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {
@@ -676,7 +676,7 @@
       "rows": 8,
       "cols": 8,
       "seed": 4783,
-      "moves": 21,
+      "moves": 18,
       "colors": ["ruby", "sapphire", "gold", "emerald", "amethyst", "amber"],
       "objectives": [
         {

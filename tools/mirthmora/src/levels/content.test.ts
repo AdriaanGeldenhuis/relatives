@@ -63,6 +63,50 @@ describe('published level packs', () => {
     expect(delivered.snapshot.objectives[0]!.progress).toBe(1)
   })
 
+  it('teaches the Arrow, the Bomb, the first combo and the Butterfly with legal lesson moves', () => {
+    const lesson = (number: number) => {
+      const level = getCampaignLevel(number)!
+      const engine = new BoardEngine(level)
+      const [from, to] = level.tutorial!.highlight!
+      const result = engine.dispatch({ type: 'swap', from: from!, to: to! })
+      expect(result.accepted, level.id).toBe(true)
+      const made = result.events.flatMap(event => event.type === 'create' && event.tile.special ? [{ special: event.tile.special, at: event.at }] : [])
+      const effects = result.events.flatMap(event => event.type === 'effect' ? [event] : [])
+      return { level, engine, result, made, effects }
+    }
+    const specialsBefore = (number: number) => new BoardEngine(getCampaignLevel(number)!).getSnapshot().board
+      .flat().filter(tile => tile?.kind === 'gem' && tile.special).length
+
+    // Level 1: four Ruby Hearts in a row make an Arrow, and swiping that Arrow fires it.
+    const arrow = lesson(1)
+    expect(arrow.level.tutorial!.text).toMatch(/Arrow/)
+    expect(specialsBefore(1)).toBe(0)
+    expect(arrow.made).toEqual([{ special: 'lightning-row', at: { row: 3, col: 3 } }])
+    expect(arrow.result.snapshot.objectives[0]!.progress).toBeGreaterThan(0)
+    const fired = arrow.engine.dispatch({ type: 'swap', from: { row: 3, col: 3 }, to: { row: 4, col: 3 } })
+    expect(fired.accepted).toBe(true)
+    expect(fired.events).toContainEqual(expect.objectContaining({ type: 'effect', special: 'lightning-row', at: { row: 4, col: 3 } }))
+
+    // Level 2: Golden Stars in an L or T shape make a Bomb, which its goal asks the player to set off.
+    const bomb = lesson(2)
+    expect(bomb.level.tutorial!.text).toMatch(/Bomb/)
+    expect(specialsBefore(2)).toBe(0)
+    expect(bomb.made.map(item => item.special)).toEqual(['bomb'])
+    expect(bomb.level.objectives).toContainEqual(expect.objectContaining({ kind: 'activate', special: 'bomb' }))
+
+    // Level 4 holds the first combo: its lesson swipes the Bomb into the Arrow and breaks the ice in their path.
+    for (const number of [1, 2, 3]) expect(lesson(number).effects.filter(effect => effect.combo), `level ${number}`).toEqual([])
+    const combo = lesson(4)
+    expect(combo.level.tutorial!.text).toMatch(/combo/)
+    expect(combo.effects[0]!.combo).toBeDefined()
+    expect(combo.result.snapshot.obstacles.filter(obstacle => obstacle.kind === 'ice')).toEqual([])
+
+    // Level 5: a square of four Emerald Leaves makes a Butterfly.
+    const butterfly = lesson(5)
+    expect(butterfly.level.tutorial!.text).toMatch(/Butterfly/)
+    expect(butterfly.made.map(item => item.special)).toEqual(['butterfly'])
+  })
+
   it('assigns one repeatable board per UTC daily date and rotates 60 variants', () => {
     const variants = Array.from({ length: 60 }, (_, days) => dailyForDate(
       new Date(Date.UTC(2026, 0, days + 1)),

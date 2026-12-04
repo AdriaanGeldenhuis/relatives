@@ -17,6 +17,9 @@ const firstProof = proofs.replays.find(({ levelId }) => levelId === 'forest-01')
 const firstDefinition = campaign.levels.find(({ id }) => id === firstProof.levelId)!
 const firstStars = firstProof.score >= firstDefinition.starThresholds[2]! ? 3
   : firstProof.score >= firstDefinition.starThresholds[1]! ? 2 : 1
+// Level 1's move count, before and after its lesson swipe.
+const fullMoves = String(firstDefinition.moves)
+const afterLesson = String(firstDefinition.moves - 1)
 
 function tile(page: Page, row: number, col: number): Locator {
   return page.locator(`.mm-board button[data-row="${row}"][data-col="${col}"]`)
@@ -52,19 +55,19 @@ async function winFirstBoard(page: Page) {
 async function tapFirstMatch(page: Page) {
   await tile(page, 4, 3).tap()
   await tile(page, 3, 3).tap()
-  await expect(page.getByTestId('moves')).toContainText('13')
+  await expect(page.getByTestId('moves')).toContainText(afterLesson)
   await waitForIdleBoard(page)
 }
 
 test('tap reverses an invalid swap and a legal swipe spends one move', async ({ page, context }) => {
   await page.goto('./')
   await openFirstBoard(page)
-  await expect(page.getByTestId('moves')).toContainText('14')
+  await expect(page.getByTestId('moves')).toContainText(fullMoves)
   const original = await tile(page, 0, 0).getAttribute('aria-label')
   await tile(page, 0, 0).tap()
   await tile(page, 0, 1).tap()
   await waitForIdleBoard(page)
-  await expect(page.getByTestId('moves')).toContainText('14')
+  await expect(page.getByTestId('moves')).toContainText(fullMoves)
   if (original !== null) await expect(tile(page, 0, 0)).toHaveAttribute('aria-label', original)
 
   const source = await tile(page, 4, 3).boundingBox()
@@ -75,7 +78,7 @@ test('tap reverses an invalid swap and a legal swipe spends one move', async ({ 
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [center(source)] })
   await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [center(destination)] })
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect(page.getByTestId('moves')).toContainText('13')
+  await expect(page.getByTestId('moves')).toContainText(afterLesson)
   await waitForIdleBoard(page)
   await expect(page.getByTestId('score')).toHaveText(/[1-9]/)
 })
@@ -88,14 +91,14 @@ test('keyboard can swap a pair and resume gameplay after a pause', async ({ page
   await page.keyboard.press('ArrowUp')
   await expect(tile(page, 3, 3)).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('moves')).toContainText('13')
+  await expect(page.getByTestId('moves')).toContainText(afterLesson)
   await waitForIdleBoard(page)
 
   await page.locator('[data-action="pause"]').click()
   await expect(page.locator('[data-action="resume"]')).toBeVisible()
   await page.locator('[data-action="resume"]').click()
   await waitForIdleBoard(page)
-  await expect(page.getByTestId('moves')).toContainText('13')
+  await expect(page.getByTestId('moves')).toContainText(afterLesson)
 })
 
 test('an offline reload resumes the committed board and HUD', async ({ page, context }) => {
@@ -108,7 +111,7 @@ test('an offline reload resumes the committed board and HUD', async ({ page, con
   await context.setOffline(true)
   await page.reload()
   await openFirstBoard(page)
-  await expect(page.getByTestId('moves')).toContainText('13')
+  await expect(page.getByTestId('moves')).toContainText(afterLesson)
   await expect(page.getByTestId('score')).toHaveText(score)
 })
 
@@ -178,6 +181,6 @@ test.describe('animated gameplay', () => {
     await tile(page, 5, 4).dispatchEvent('click')
     await tile(page, 6, 4).dispatchEvent('click')
     await waitForIdleBoard(page)
-    await expect(page.getByTestId('moves')).toHaveText('13')
+    await expect(page.getByTestId('moves')).toHaveText(afterLesson)
   })
 })

@@ -40,6 +40,7 @@ interface Kit {
   recordAction(before: BoardSnapshot, result: ActionResult, action: GameAction, stats?: Stats): Stats
   mastered(level: LevelDefinition, snapshot: BoardSnapshot, run: { statistics: Stats }): boolean
   levelRating(level: LevelDefinition, score: number): number
+  validate(level: unknown): string[]
 }
 
 /** One bot game. `turns` is the moves it used; the game is a win when `won`. */
@@ -92,6 +93,7 @@ function loadKit(root: string): Promise<Kit> {
       return {
         Engine: engine.BoardEngine, boards, bestHint: hints.bestHint,
         recordAction: runs.recordAction, mastered: runs.mastered, levelRating: runs.levelRating,
+        validate: levels.validateLevel,
       }
     })()
     kits.set(root, kit)
@@ -308,6 +310,9 @@ async function runTask(task: Task): Promise<SideResult> {
   const board = kit.boards.get(task.id)
   if (!board) throw new Error(`${task.id} is missing from ${task.root}.`)
   const own = { ...board.level, ...task.override }
+  // An experiment must still be a board the game would load.
+  const invalid = task.override ? kit.validate(own) : []
+  if (invalid.length) throw new Error(`The override for ${task.id} is not a valid level: ${invalid.join('; ')}`)
   const level = task.moves ? { ...own, moves: task.moves } : own
   const runs: RunRecord[] = []
   for (const strategy of strategies) {
@@ -549,8 +554,10 @@ async function main(): Promise<void> {
   let cache: Cache | undefined
   if (args.baseCache && existsSync(args.baseCache)) {
     cache = JSON.parse(readFileSync(args.baseCache, 'utf8')) as Cache
-    if (JSON.stringify(cache.config) !== JSON.stringify(config) || cache.base !== args.base) cache = undefined
+    // A cache serves the base it was made from; with no --base given, it stands in for that base.
+    if (JSON.stringify(cache.config) !== JSON.stringify(config) || (args.base && cache.base !== args.base)) cache = undefined
   }
+  if (!args.base && !cache) throw new Error('Give --base <checkout> or a matching --base-cache: there is nothing to compare against.')
   const tasks: Task[] = []
   for (const id of ids) {
     if (args.base && !cache?.results[id]) tasks.push({ side: 'base', root: args.base, id, counts: args.counts, exhaustive: args.exhaustive })
