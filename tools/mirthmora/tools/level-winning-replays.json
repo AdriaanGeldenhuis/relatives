@@ -243,17 +243,6 @@
         {
           "type": "swap",
           "from": {
-            "row": 3,
-            "col": 3
-          },
-          "to": {
-            "row": 4,
-            "col": 3
-          }
-        },
-        {
-          "type": "swap",
-          "from": {
             "row": 2,
             "col": 6
           },
@@ -265,29 +254,18 @@
         {
           "type": "swap",
           "from": {
-            "row": 1,
-            "col": 3
-          },
-          "to": {
-            "row": 2,
-            "col": 3
-          }
-        },
-        {
-          "type": "swap",
-          "from": {
-            "row": 3,
-            "col": 3
-          },
-          "to": {
             "row": 3,
             "col": 4
+          },
+          "to": {
+            "row": 3,
+            "col": 5
           }
         }
       ],
-      "hash": "a6b4e0ae420f9cdb0cfa841cb0ef0a68600f67ca570c48cd9f19c3776376cb11",
-      "movesLeft": 12,
-      "score": 8350
+      "hash": "165e3e4aca59a6d344f4dc053f9369201c36548e8df5966e3b012f6db0ddb4cb",
+      "movesLeft": 14,
+      "score": 7300
     },
     {
       "levelId": "forest-08",
@@ -2726,9 +2704,9 @@
           }
         }
       ],
-      "hash": "3fd0d09e5de528ed5ee51b9de75cd225337dbc8df17b5a5a6d8db783786ace97",
+      "hash": "4a90f28878933a5d74f7e0c6eb6874ff10856d5ddea7f5eefe3019c8f810ee5f",
       "movesLeft": 14,
-      "score": 7700
+      "score": 7850
     },
     {
       "levelId": "frozen-50",

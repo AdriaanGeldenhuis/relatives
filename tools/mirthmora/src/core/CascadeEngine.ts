@@ -158,6 +158,12 @@ export class CascadeEngine {
     this.damage(matchCells, true, updated);
     for (const at of matchCells) mark(at);
     // A swiped special fires like a matched one, but its cell is not a match: no adjacent obstacle damage.
+    // An Arrow's or Bomb's blast covers its own cell; a Butterfly flies off, so its cell takes the hit here.
+    const flown = fire.filter((at) => {
+      const tile = model.tile(at);
+      return tile?.kind === 'gem' && tile.special === 'butterfly' && !keys.has(positionKey(at));
+    });
+    this.damage(flown, false, updated);
     for (const at of fire) mark(at);
 
     for (let index = 0; index < queue.length; index++) {

@@ -486,6 +486,24 @@ describe('swiping an Arrow, Bomb or Butterfly fires it', () => {
     expect(result.snapshot.phase).toBe('VICTORY');
   });
 
+  it('takes one layer off the obstacle under the cell a swiped Butterfly, Arrow or Bomb moves into', () => {
+    for (const special of ['butterfly', 'lightning-column', 'bomb'] as const) {
+      const engine = new BoardEngine(level({
+        startingBoard: fireBoard([[2, 3, special, 'emerald']]),
+        obstacles: [{ row: 2, col: 4, kind: 'vines' }, { row: 7, col: 7, kind: 'vines' }],
+        objectives: [{ kind: 'destroy', obstacle: 'vines', target: 2 }],
+      }));
+      const from = { row: 2, col: 3 };
+      const to = { row: 2, col: 4 };
+      expect(matchesAfterSwap(engine, from, to)).toEqual([]);
+      const result = engine.dispatch({ type: 'swap', from, to });
+      expect(result.accepted).toBe(true);
+      const under = tagged(firstWave(result.events), 'obstacle').filter(({ at }) => positionKey(at) === positionKey(to));
+      expect(under, special).toHaveLength(1);
+      expect(under[0]!.obstacle, special).toMatchObject({ kind: 'vines', hp: 1 });
+    }
+  });
+
   it('counts a fired Arrow toward an activate objective', () => {
     const engine = new BoardEngine(level({
       startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']]),
