@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import type campaignFile from '../../src/levels/campaign.json';
 import type frozenFile from '../../src/levels/frozen.json';
 import type oceanFile from '../../src/levels/ocean.json';
+import type stormFile from '../../src/levels/stormspire.json';
 import type worldFile from '../../src/levels/world.json';
 import type replayFile from '../../tools/level-winning-replays.json';
 
@@ -12,8 +13,9 @@ const campaign = read<typeof campaignFile>('../../src/levels/campaign.json');
 const forest = read<typeof worldFile>('../../src/levels/world.json');
 const frozen = read<typeof frozenFile>('../../src/levels/frozen.json');
 const ocean = read<typeof oceanFile>('../../src/levels/ocean.json');
-const worlds = [forest, frozen, ocean];
-const levels = [...campaign.levels, ...frozen.levels, ...ocean.levels];
+const storm = read<typeof stormFile>('../../src/levels/stormspire.json');
+const worlds = [forest, frozen, ocean, storm];
+const levels = [...campaign.levels, ...frozen.levels, ...ocean.levels, ...storm.levels];
 const landmarks = worlds.flatMap(world => world.landmarks);
 const { replays } = read<typeof replayFile>('../../tools/level-winning-replays.json');
 

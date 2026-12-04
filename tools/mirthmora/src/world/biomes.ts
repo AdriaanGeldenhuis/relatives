@@ -6,21 +6,23 @@ import { createGlowTexture, forestLandmarks, getRandom, instanceStaticMeshes, un
 type BiomeId = Exclude<WorldId, 'enchanted-forest'>;
 
 export function buildBiomeScenery(world: BiomeId, quality: 'low' | 'high', cosmetic: string) {
-  const snow = world === 'frozen-kingdom';
+  const storm = world === 'stormspire-heights';
+  // The Stormspire reuses the pale cloud-stone look of the snowfields, with warm lightning light.
+  const snow = world !== 'ocean-of-secrets';
   const scene = new THREE.Scene();
   const island = new THREE.Group();
   const air = new THREE.Group();
   scene.add(island, air);
-  scene.fog = new THREE.FogExp2(snow ? 0x233b64 : 0x12374e, 0.032);
+  scene.fog = new THREE.FogExp2(storm ? 0x2a2a5c : snow ? 0x233b64 : 0x12374e, 0.032);
 
   const sky = new THREE.HemisphereLight(snow ? 0xe2f1ff : 0x91e1e8, snow ? 0x39496d : 0x48324d, 1.55);
-  const key = new THREE.DirectionalLight(snow ? 0xbdd6ff : 0x9de9ff, 2.75);
-  const rim = new THREE.DirectionalLight(snow ? 0xffb4e7 : 0xffbd98, 1.45);
+  const key = new THREE.DirectionalLight(storm ? 0xffe9a8 : snow ? 0xbdd6ff : 0x9de9ff, 2.75);
+  const rim = new THREE.DirectionalLight(storm ? 0x9fb4ff : snow ? 0xffb4e7 : 0xffbd98, 1.45);
   key.position.set(-5, 11, 8);
   rim.position.set(5, 6, -6);
   scene.add(sky, key, rim);
 
-  const random = getRandom(snow ? 11384 : 73195);
+  const random = getRandom(storm ? 52217 : snow ? 11384 : 73195);
   const glowMap = createGlowTexture();
   const material = (color: number, roughness = 0.85, emissive = 0, emissiveIntensity = 0) =>
     new THREE.MeshStandardMaterial({ color, roughness, emissive, emissiveIntensity });

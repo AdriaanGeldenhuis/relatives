@@ -10,7 +10,7 @@ import {
 } from './index'
 
 describe('published level packs', () => {
-  it('preserves all 90 campaign victories as seeded action replays', () => {
+  it('preserves all 120 campaign victories as seeded action replays', () => {
     expect(winningReplays.contentVersion).toBe(contentVersion)
     expect(winningReplays.rulesVersion).toBe(RULES_VERSION)
     expect(winningReplays.replays).toHaveLength(campaignLevels.length)
@@ -36,21 +36,23 @@ describe('published level packs', () => {
       expect(before.phase, level.id).toBe('VICTORY')
       expect([before.movesRemaining, before.turn, before.objectives], level.id)
         .toEqual([snapshot.movesRemaining, snapshot.turn, snapshot.objectives])
-      expect(snapshot.score, level.id).toBeGreaterThan(before.score)
+      if (replay!.movesLeft > 0) expect(snapshot.score, level.id).toBeGreaterThan(before.score)
+      else expect(snapshot.score, level.id).toBe(before.score)
     }
   })
 
-  it('retains the Forest save version and adds two complete versioned worlds', () => {
+  it('retains the Forest save version and adds three complete versioned worlds', () => {
     expect(worlds.map(world => [world.id, world.firstLevel, world.lastLevel, world.chapters.length])).toEqual([
-      ['enchanted-forest', 1, 30, 6], ['frozen-kingdom', 31, 60, 6], ['ocean-of-secrets', 61, 90, 6],
+      ['enchanted-forest', 1, 30, 6], ['frozen-kingdom', 31, 60, 6], ['ocean-of-secrets', 61, 90, 6], ['stormspire-heights', 91, 120, 6],
     ])
     expect(getLevelContentVersion(getCampaignLevel(30)!)).toBe(1)
     expect(getLevelContentVersion(dailyForDate('2026-01-01').level)).toBe(1)
     expect(getLevelContentVersion(expeditions[0]!.levels[0]!)).toBe(1)
     expect(getLevelContentVersion(getCampaignLevel(31)!)).toBe(2)
     expect(getLevelContentVersion(getCampaignLevel(90)!)).toBe(2)
+    expect(getLevelContentVersion(getCampaignLevel(120)!)).toBe(2)
     expect(landmarks.map(site => [site.level, site.cost])).toEqual([
-      [3, 3], [10, 7], [30, 15], [35, 3], [45, 7], [60, 15], [65, 3], [75, 7], [90, 15],
+      [3, 3], [10, 7], [30, 15], [35, 3], [45, 7], [60, 15], [65, 3], [75, 7], [90, 15], [95, 3], [105, 7], [120, 15],
     ])
   })
 

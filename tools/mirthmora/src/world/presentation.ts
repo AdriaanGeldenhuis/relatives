@@ -22,6 +22,12 @@ export const worldPresentation = {
     markers: [[72, 66], [27, 53], [54, 29]],
     glows: ['#ff8dcc94', '#affffca3', '#f5c68f91'],
   },
+  'stormspire-heights': {
+    file: 'stormspire', graphic: 'bolt', tint: '#ffd35e',
+    summary: 'Ride the wind in every direction, break the clouds, and bring lightning back to the Stormspire.',
+    markers: [[22, 62], [70, 56], [50, 36]],
+    glows: ['#ffd35e99', '#9fb4ff99', '#fff3b0a6'],
+  },
 } as const satisfies Record<WorldId, {
   file: string; graphic: string; tint: string; summary: string;
   markers: readonly (readonly [number, number])[]; glows: readonly string[];

@@ -30,6 +30,7 @@ const paths: Record<string, string> = {
   up: '<path d="M12 20V5m-5 5 5-5 5 5"/>',
   left: '<path d="M20 12H5m5-5-5 5 5 5"/>',
   right: '<path d="M4 12h15m-5-5 5 5-5 5"/>',
+  bolt: '<path d="M13 2 4.5 13.5H11L10 22l9-12h-6.5Z" fill="currentColor" stroke="none"/>',
   snow: '<path d="M12 2v20M3.4 7l17.2 10M3.4 17 20.6 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',
   rescue: '<path d="M12 18c-2-3-8-6-8-11a3 3 0 0 1 5-2l3 2 3-2a3 3 0 0 1 5 2c0 5-6 8-8 11Z"/><path d="M9 11h.1m5.9 0h.1"/>',
   deliver: '<path d="M3 20h18M5 20V6h14v14m-9 0v-8h4v8M12 2v4"/>',
