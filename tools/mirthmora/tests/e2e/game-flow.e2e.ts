@@ -7,6 +7,7 @@ import type { ActionResult, LevelDefinition, Position } from '../../src/core/typ
 const homePlay = '[data-screen="home"] .story-actions [data-action="play"]';
 const { levels } = JSON.parse(readFileSync(new URL('../../src/levels/campaign.json', import.meta.url), 'utf8')) as { levels: LevelDefinition[] };
 const levelOne = levels.find(level => level.id === 'forest-01')!;
+const hearts = levelOne.objectives[0]!.target;
 
 type Swap = [[number, number], [number, number]];
 const at = ([row, col]: [number, number]): Position => ({ row, col });
@@ -44,11 +45,11 @@ test('a level starts with its goals in plain words, announced politely, without 
   await expect(intro).toHaveAttribute('aria-hidden', 'true');
   await expect(intro.locator('.level-intro__name')).toHaveText('A Spark in the Dark');
   const goal = intro.locator('.level-intro__goal');
-  await expect(goal).toHaveText(['Collect 9 Ruby Hearts']);
+  await expect(goal).toHaveText([`Collect ${hearts} Ruby Hearts`]);
   await expect(goal.locator('.objective-orb[data-gem="ruby"] svg')).toHaveCount(1);
   const announce = page.locator('[data-goal-announce]');
   await expect(announce).toHaveAttribute('aria-live', 'polite');
-  await expect(announce).toHaveText('Goals: Collect 9 Ruby Hearts.');
+  await expect(announce).toHaveText(`Goals: Collect ${hearts} Ruby Hearts.`);
 
   // The card floats inside the board frame, its words fit a 320 px phone, and the board does not move when it leaves.
   const frame = page.locator('.board-frame');
@@ -69,7 +70,7 @@ test('a level starts with its goals in plain words, announced politely, without 
 test('a resumed level shows what is left of its goals', async ({ page }) => {
   const lesson: Swap[] = [[[4, 3], [3, 3]]];
   const [first] = replay(lesson);
-  const left = 9 - first!.snapshot.objectives[0]!.progress;
+  const left = hearts - first!.snapshot.objectives[0]!.progress;
   expect(left).toBeGreaterThan(1);
   await page.goto('./');
   await play(page);
@@ -117,12 +118,12 @@ test('a cascade shows the combo meter at the top of the board frame without movi
 
 /* Level 1 played into DEFEAT. Every swap makes a match (so it spends a move) without winning. Found with the engine and checked below. */
 const nearMiss: Swap[] = [
-  [[0, 4], [0, 5]], [[3, 6], [3, 7]], [[0, 6], [0, 7]], [[0, 6], [1, 6]], [[5, 6], [5, 7]], [[0, 4], [1, 4]], [[3, 6], [4, 6]],
-  [[6, 4], [6, 5]], [[7, 4], [7, 5]], [[2, 3], [2, 4]], [[3, 3], [3, 4]], [[2, 4], [3, 4]], [[0, 3], [0, 4]], [[1, 4], [1, 5]],
+  [[3, 6], [3, 7]], [[2, 0], [3, 0]], [[3, 5], [3, 6]], [[5, 6], [5, 7]], [[2, 0], [2, 1]], [[2, 3], [3, 3]],
+  [[0, 5], [1, 5]], [[4, 3], [4, 4]], [[4, 3], [4, 4]], [[1, 1], [1, 2]], [[2, 1], [3, 1]], [[0, 6], [1, 6]],
 ];
 const farOff: Swap[] = [
-  [[0, 4], [0, 5]], [[3, 6], [3, 7]], [[0, 6], [0, 7]], [[5, 6], [5, 7]], [[0, 6], [0, 7]], [[3, 5], [3, 6]], [[2, 3], [2, 4]],
-  [[6, 4], [6, 5]], [[1, 5], [1, 6]], [[3, 4], [4, 4]], [[3, 3], [4, 3]], [[0, 1], [0, 2]], [[1, 5], [1, 6]], [[2, 0], [2, 1]],
+  [[0, 4], [0, 5]], [[3, 3], [3, 4]], [[3, 6], [3, 7]], [[0, 3], [1, 3]], [[2, 0], [2, 1]], [[3, 0], [4, 0]],
+  [[2, 0], [3, 0]], [[1, 1], [1, 2]], [[5, 4], [6, 4]], [[3, 2], [4, 2]], [[6, 0], [6, 1]], [[6, 3], [7, 3]],
 ];
 
 function heartsLeft(swaps: readonly Swap[]): number {
@@ -130,7 +131,7 @@ function heartsLeft(swaps: readonly Swap[]): number {
   expect(results.every(result => result.accepted)).toBe(true);
   const end = results.at(-1)!.snapshot;
   expect(end.phase).toBe('DEFEAT');
-  return 9 - end.objectives[0]!.progress;
+  return hearts - end.objectives[0]!.progress;
 }
 
 test('a near miss names what is left and leads with the +5 moves offer at its usual price', async ({ page }) => {
@@ -159,13 +160,13 @@ test('a near miss names what is left and leads with the +5 moves offer at its us
 
 test('a defeat far from the goal names what is left calmly and leads with Retry', async ({ page }) => {
   test.setTimeout(90_000);
-  expect(heartsLeft(farOff)).toBe(6);
+  expect(heartsLeft(farOff)).toBe(5);
   await page.goto('./');
   await play(page);
   await playMoves(page, farOff);
   const dialog = page.getByRole('dialog', { name: 'Out of moves' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-defeat-message]')).toHaveText('Still to go: 6 Ruby Hearts. Give the puzzle another try with a different approach.');
+  await expect(dialog.locator('[data-defeat-message]')).toHaveText('Still to go: 5 Ruby Hearts. Give the puzzle another try with a different approach.');
   const actions = dialog.locator('.dialog-actions .btn');
   await expect(actions).toHaveText(['Retry', '+5 moves · 150 Gold', 'Exit']);
   await expect(actions.first()).toHaveClass(/btn--gold/);
