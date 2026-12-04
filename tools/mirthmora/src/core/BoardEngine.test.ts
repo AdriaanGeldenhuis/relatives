@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { BoardEngine } from './BoardEngine';
 import { applyGravity, gravityLanes, refill } from './GravityEngine';
@@ -5,7 +6,8 @@ import { detectMatches } from './MatchDetector';
 import { adjacent, positionKey } from './rules';
 import { GEM_COLORS } from './types';
 import type {
-  Board, BoardEvent, Combo, Direction, Gem, GemColor, LevelDefinition, Position, Special, StartingCell,
+  ActionResult, Board, BoardEvent, BoardSnapshot, Combo, Direction, GameAction, Gem, GemColor, LevelDefinition,
+  ObstaclePlacement, Position, Special, StartingCell,
 } from './types';
 
 const level = (overrides: Partial<LevelDefinition> = {}): LevelDefinition => ({
@@ -174,6 +176,7 @@ describe('board generation and swaps', () => {
     const win = winner.dispatch({ type: 'swap', ...winner.legalSwaps()[0]! });
     expect(win.snapshot.phase).toBe('VICTORY');
     expect(win.snapshot.movesRemaining).toBe(0);
+    expect(tagged(win.events, 'finale')).toEqual([]);
     const loser = new BoardEngine(level({ moves: 1 }));
     const loss = loser.dispatch({ type: 'swap', ...loser.legalSwaps()[0]! });
     expect(loss.snapshot.phase).toBe('DEFEAT');
@@ -645,5 +648,187 @@ describe('swiping an Arrow, Bomb or Butterfly fires it', () => {
     expect(first.some(({ events }) => tagged(events, 'effect').some(({ special, combo }) => special && !combo))).toBe(true);
     const restored = play(new BoardEngine(definition, first[3]!.snapshot), 4);
     expect(restored).toEqual(first.slice(4));
+  });
+});
+
+describe('Phase 3 finale', () => {
+  const quickWin = (overrides: Partial<LevelDefinition> = {}) => level({ objectives: [{ kind: 'score', target: 100 }], ...overrides });
+  const hash = (snapshot: BoardSnapshot) => createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+  const steps = (events: BoardEvent[]) => events.map((event) => event.type === 'phase' ? event.phase : event.type);
+  /** The same winning action with and without the finale, from the same board. */
+  const win = (definition: LevelDefinition, choose?: (engine: BoardEngine) => GameAction) => {
+    const engine = new BoardEngine(definition);
+    const action = choose?.(engine) ?? { type: 'swap', ...engine.legalSwaps()[0]! };
+    const plain = new BoardEngine(definition, engine.getSnapshot(), { finale: false }).dispatch(action);
+    const result = engine.dispatch(action);
+    expect(result.accepted).toBe(true);
+    expect(result.snapshot.phase).toBe('VICTORY');
+    return { result, plain };
+  };
+  const afterFinale = (events: BoardEvent[]) => events.slice(events.findIndex(({ type }) => type === 'finale') + 1);
+  /** The finale may change the board, the score, energy and the RNG; never the win, the moves, the turn or a goal. */
+  const expectAddsScoreOnly = ({ result, plain }: { result: ActionResult; plain: ActionResult }) => {
+    const kept = ({ phase, movesRemaining, turn, objectives, continuations, queuedShift }: BoardSnapshot) => (
+      { phase, movesRemaining, turn, objectives, continuations, queuedShift }
+    );
+    expect(kept(result.snapshot)).toEqual(kept(plain.snapshot));
+    expect(result.snapshot.obstacles.length).toBeLessThanOrEqual(plain.snapshot.obstacles.length);
+    expect(result.snapshot.objectives.every(({ definition, progress }) => progress === definition.target)).toBe(true);
+    // Every point the finale adds arrives in an event's progress, so the HUD can count the score up exactly.
+    const later = afterFinale(result.events);
+    const points = later.reduce((sum, event) => sum + ('progress' in event ? event.progress?.points ?? 0 : 0), 0);
+    expect(result.snapshot.score - plain.snapshot.score).toBe(points);
+    for (const event of later) {
+      if ('progress' in event && event.progress) expect(event.progress.objectives.every((gain) => gain === 0)).toBe(true);
+    }
+    expect(detectMatches(result.snapshot.board).cells).toEqual([]);
+    const ids = result.snapshot.board.flat().flatMap((tile) => tile ? [tile.id] : []);
+    expect(new Set(ids).size).toBe(ids.length);
+  };
+
+  it('turns up to 12 plain gems into Arrows with the same ids and fires them before VICTORY, for no move', () => {
+    const { result, plain } = win(quickWin());
+    expect(plain.snapshot.movesRemaining).toBe(19);
+    expect(tagged(plain.events, 'finale')).toEqual([]);
+    const finales = tagged(result.events, 'finale');
+    expect(finales).toHaveLength(1);
+    const { launches, movesLeft } = finales[0]!;
+    expect(movesLeft).toBe(19);
+    expect(result.snapshot.movesRemaining).toBe(19);
+    expect(launches).toHaveLength(12);
+    const cells = launches.map(({ at }) => at);
+    expect(cells).toEqual([...cells].sort((a, b) => a.row - b.row || a.col - b.col));
+    expect(new Set(cells.map(positionKey)).size).toBe(12);
+    for (const { at, tile } of launches) {
+      const gem = plain.snapshot.board[at.row]![at.col] as Gem;
+      expect(gem.special).toBeUndefined();
+      expect(tile).toEqual({ ...gem, special: tile.special });
+      expect(['lightning-row', 'lightning-column']).toContain(tile.special);
+    }
+    expect(new Set(launches.map(({ tile }) => tile.special)).size).toBe(2);
+
+    // The move plays out exactly as before; then the finale, one wave of Arrows, its cascades, and VICTORY last.
+    const at = result.events.findIndex(({ type }) => type === 'finale');
+    expect(plain.events.at(-1)).toEqual({ type: 'phase', phase: 'VICTORY' });
+    expect(result.events.slice(0, at)).toEqual(plain.events.slice(0, -1));
+    expect(steps(result.events.slice(at, at + 2))).toEqual(['finale', 'ACTIVATING_SPECIALS']);
+    const fired = result.events.slice(at + 2, at + 2 + launches.length);
+    expect(fired).toEqual(launches.map(({ at: cell, tile }) => expect.objectContaining({ type: 'effect', at: cell, special: tile.special })));
+    expect(steps(result.events).filter((step) => step === 'VICTORY')).toEqual(['VICTORY']);
+    expect(result.events.at(-1)).toEqual({ type: 'phase', phase: 'VICTORY' });
+    const cleared = tagged(afterFinale(result.events), 'clear').flatMap(({ tiles }) => tiles.map(({ tile }) => tile.id));
+    expect(cleared).toEqual(expect.arrayContaining(launches.map(({ tile }) => tile.id)));
+    expect(result.snapshot.score).toBeGreaterThan(plain.snapshot.score + 12 * 50);
+    expectAddsScoreOnly({ result, plain });
+  });
+
+  it('launches one Arrow per move left below 12 and none when no move is left', () => {
+    for (const moves of [2, 4, 13]) {
+      const { result } = win(quickWin({ moves }));
+      const [finale] = tagged(result.events, 'finale');
+      expect(finale?.movesLeft).toBe(moves - 1);
+      expect(finale?.launches).toHaveLength(Math.min(12, moves - 1));
+    }
+    const last = win(quickWin({ moves: 1 }));
+    expect(tagged(last.result.events, 'finale')).toEqual([]);
+    expect(last.result).toEqual(last.plain);
+  });
+
+  it('is deterministic from the seed and from a restored snapshot', () => {
+    const definition = level({ objectives: [{ kind: 'score', target: 1500 }] });
+    const play = (engine: BoardEngine) => {
+      const results: ActionResult[] = [];
+      while (engine.getSnapshot().phase === 'WAITING_FOR_INPUT') results.push(engine.dispatch({ type: 'swap', ...engine.legalSwaps()[0]! }));
+      return results;
+    };
+    const first = play(new BoardEngine(definition));
+    const second = play(new BoardEngine(definition));
+    expect(first.length).toBeGreaterThan(1);
+    expect(tagged(first.at(-1)!.events, 'finale')).toHaveLength(1);
+    expect(second).toEqual(first);
+    expect(hash(second.at(-1)!.snapshot)).toBe(hash(first.at(-1)!.snapshot));
+    expect(play(new BoardEngine(definition, first[0]!.snapshot))).toEqual(first.slice(1));
+  });
+
+  it('follows a booster win, never launches under an obstacle or from a special, and caps a destroy goal', () => {
+    const open = new Set(['0:0', '0:1', '0:2', '7:7']);
+    const obstacles: ObstaclePlacement[] = Array.from({ length: 64 }, (_, index) => ({ row: Math.floor(index / 8), col: index % 8 }))
+      .filter((cell) => !open.has(positionKey(cell))).map((cell) => ({ ...cell, kind: 'ice' }));
+    const startingBoard = Array.from({ length: 8 }, () => Array<StartingCell>(8).fill(null));
+    startingBoard[0]![2] = { color: 'gold', special: 'bomb' };
+    const definition = level({ obstacles, startingBoard, objectives: [{ kind: 'destroy', obstacle: 'ice', target: 1 }] });
+    const outcome = win(definition, () => ({ type: 'booster', booster: 'hammer', at: { row: 3, col: 3 } }));
+    const [finale] = tagged(outcome.result.events, 'finale');
+    expect(finale!.movesLeft).toBe(20);
+    expect(finale!.launches.map(({ at }) => positionKey(at))).toEqual(['0:0', '0:1', '3:3', '7:7']);
+    // The Arrows break more ice for points, but the goal stays at 1 of 1.
+    expect(outcome.result.snapshot.obstacles.length).toBeLessThan(outcome.plain.snapshot.obstacles.length);
+    expect(outcome.result.snapshot.objectives[0]!.progress).toBe(1);
+    expectAddsScoreOnly(outcome);
+  });
+
+  it('skips the launches on a board of specials and still wins', () => {
+    const startingBoard = makeSeededBoard().map((line) => line.map((color): StartingCell => ({ color: color as GemColor, special: 'bomb' })));
+    const definition = level({
+      startingBoard, obstacles: [{ row: 3, col: 3, kind: 'ice' }],
+      objectives: [{ kind: 'destroy', obstacle: 'ice', target: 1 }],
+    });
+    const { result, plain } = win(definition, () => ({ type: 'booster', booster: 'hammer', at: { row: 3, col: 3 } }));
+    expect(result.snapshot.movesRemaining).toBe(20);
+    expect(tagged(result.events, 'finale')).toEqual([]);
+    expect(result).toEqual(plain);
+  });
+
+  it('delivers objects with reverse gravity during the finale, but never counts them past the goal', () => {
+    // Gravity runs up to exits on row 0: the Hammer opens (0, 2), so the lantern below it is delivered and the
+    // level is won. The finale's Arrows open (0, 5) above the second lantern, which is delivered for points only.
+    const startingBoard = makeSeededBoard().map((line, row) => row < 5 ? line : line.map(() => null));
+    startingBoard[1]![2] = { objectId: 'lantern' };
+    startingBoard[1]![5] = { objectId: 'lantern' };
+    const definition = quickWin({
+      seed: 3, normalGravity: 'up', startingBoard, exits: [{ row: 0, col: 2 }, { row: 0, col: 5 }],
+      objectives: [{ kind: 'deliver', objectId: 'lantern', target: 1 }],
+    });
+    const outcome = win(definition, () => ({ type: 'booster', booster: 'hammer', at: { row: 0, col: 2 } }));
+    expect(tagged(outcome.plain.events, 'deliver')).toHaveLength(1);
+    const late = afterFinale(outcome.result.events);
+    expect(tagged(late, 'deliver')).toEqual([expect.objectContaining({ at: { row: 0, col: 5 }, progress: { objectives: [0], points: 250 } })]);
+    expect(tagged(late, 'refill').every(({ direction }) => direction === 'up')).toBe(true);
+    expect(outcome.result.snapshot.objectives[0]!.progress).toBe(1);
+    expectAddsScoreOnly(outcome);
+  });
+
+  it('plays the finale after a continuation wins with moves left', () => {
+    const definition = quickWin({ moves: 1, objectives: [{ kind: 'score', target: 500 }] });
+    const engine = new BoardEngine(definition);
+    expect(engine.dispatch({ type: 'swap', ...engine.legalSwaps()[0]! }).snapshot.phase).toBe('DEFEAT');
+    const resumed = engine.dispatch({ type: 'continue' });
+    expect(tagged(resumed.events, 'finale')).toEqual([]);
+    let result = resumed;
+    while (result.snapshot.phase === 'WAITING_FOR_INPUT') result = engine.dispatch({ type: 'swap', ...engine.legalSwaps()[0]! });
+    expect(result.snapshot.phase).toBe('VICTORY');
+    expect(result.snapshot.continuations).toBe(1);
+    expect(result.snapshot.movesRemaining).toBeGreaterThan(0);
+    expect(tagged(result.events, 'finale')[0]?.launches).toHaveLength(result.snapshot.movesRemaining);
+  });
+
+  it('drops a finale that cannot settle and keeps the win', () => {
+    // Outside the authored schema: one colour, refilled only down column 0. The Hammer's win settles, but the
+    // cells the Arrows clear in column 0 refill with endless matches.
+    const startingBoard = makeSeededBoard().map((line, row) => line.map((color, col) => row > 4 || row === 0 && col === 5 ? null : color));
+    const valid = level({ startingBoard, obstacles: [{ row: 0, col: 5, kind: 'crate' }] });
+    const pathological: LevelDefinition = {
+      ...valid, colors: ['ruby'], spawns: { down: [{ row: 0, col: 0 }] },
+      objectives: [{ kind: 'destroy', obstacle: 'crate', target: 1 }],
+    };
+    const checkpoint = { ...new BoardEngine(valid).getSnapshot(), objectives: [{ definition: pathological.objectives[0]!, progress: 0 }] };
+    const hammer = { type: 'booster', booster: 'hammer', at: { row: 0, col: 5 } } as const;
+    const plain = new BoardEngine(pathological, checkpoint, { finale: false }).dispatch(hammer);
+    const result = new BoardEngine(pathological, checkpoint).dispatch(hammer);
+    expect(plain.snapshot.phase).toBe('VICTORY');
+    // Moves are left and plain gems are open, so only the safety limit stops the finale here.
+    expect(plain.snapshot.movesRemaining).toBe(20);
+    expect(plain.snapshot.board.flat().some((tile) => tile?.kind === 'gem' && !tile.special)).toBe(true);
+    expect(result).toEqual(plain);
   });
 });
