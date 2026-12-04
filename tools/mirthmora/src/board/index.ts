@@ -33,6 +33,8 @@ export interface BoardView {
   sendGoalTrail(at: Position, target: HTMLElement, color?: GemColor): void;
   setHint(positions: readonly Position[]): void;
   clearHint(): void;
+  /** How long (ms) a creation label ("ARROW!" …) still floats over the board; 0 when none shows. */
+  labelTime(): number;
   destroy(): void;
 }
 
@@ -590,6 +592,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     },
     clearHint() {
       scene.setHint([]);
+    },
+    labelTime() {
+      return destroyed ? 0 : scene.labelTime();
     },
     destroy() {
       if (destroyed) return;

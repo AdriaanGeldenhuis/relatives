@@ -294,7 +294,12 @@ class GameApp {
     if (this.tutorialSkipped) return;
     if (snapshot.turn === 0 && level.id === 'forest-03') return 'Match the highlighted gems. The creature will slide right toward its lantern.';
     if (snapshot.turn === 0) return level.tutorial?.text;
-    if (snapshot.turn === 1 && level.id === 'forest-01') return 'Those Ruby Hearts counted toward your goal. Keep collecting hearts!';
+    if (snapshot.turn === 1 && level.id === 'forest-01') {
+      // The lesson move also makes a Bomb: Lumi names it here, since her lesson has the floor over the first-time tip.
+      const bomb = snapshot.board.some(line => line.some(tile => tile?.kind === 'gem' && tile.special === 'bomb'));
+      return bomb ? 'Those Ruby Hearts counted, and you made a Bomb! Swipe it to blast everything around it.'
+        : 'Those Ruby Hearts counted toward your goal. Keep collecting hearts!';
+    }
   }
 
   private updateTutorial(snapshot: BoardSnapshot, skipped = false): void {
@@ -364,6 +369,15 @@ class GameApp {
     }
     const tip = nextSpecialTip(snapshot.board, this.freshSpecials, kind => !this.seenTips.has(kind));
     if (!tip) return;
+    // A creation label ("ARROW!") still floating over the board has the moment; Lumi speaks once it has gone.
+    const label = this.board?.labelTime() ?? 0;
+    if (label > 0) {
+      clearTimeout(this.tipTimer);
+      this.tipTimer = setTimeout(() => {
+        if (this.active && !this.busy) this.offerSpecialTip(this.active.engine.getSnapshot());
+      }, label + 50);
+      return;
+    }
     this.seenTips.add(tip.kind);
     layer.innerHTML = specialTipMarkup(tip.kind, this.profile.selectedCosmetic);
     this.placeSpecialTip(layer, tip.cells);

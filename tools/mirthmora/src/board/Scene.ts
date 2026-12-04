@@ -263,6 +263,8 @@ export class BoardScene extends Phaser.Scene {
   private slideEnd = 0;
   /** "ARROW!", "BOMB!" … floating up from a newly made special. */
   private readonly labels: Phaser.GameObjects.Text[] = [];
+  /** When the latest label has floated away (performance.now() ms), so page overlays can wait for it. */
+  private labelsUntil = 0;
   private scoreText!: Phaser.GameObjects.Text;
   private hintGhost!: Phaser.GameObjects.Image;
   private ready = false;
@@ -609,6 +611,12 @@ export class BoardScene extends Phaser.Scene {
       },
     });
     this.spring = { visual: drag.visual, tween, x: drag.x, y: drag.y };
+  }
+
+  /** How long (ms) a creation label ("ARROW!" …) still floats over the board; 0 when none shows. */
+  labelTime(): number {
+    if (!this.labels.some((label) => label.visible)) return 0;
+    return Math.max(0, Math.ceil(this.labelsUntil - performance.now()));
   }
 
   async beginSwap(from: Position, to: Position): Promise<void> {
@@ -1501,6 +1509,7 @@ export class BoardScene extends Phaser.Scene {
     const still = this.reducedMotion;
     // Placed now: the first progress step only runs on the next frame.
     label.setPosition(left, top).setScale(still ? 1 : 0.55).setVisible(true);
+    this.labelsUntil = Math.max(this.labelsUntil, performance.now() + CREATION.label);
     void this.progress(CREATION.label, (t) => {
       if (!label.visible) return;
       const pop = still ? 1 : t < 0.12 ? 0.55 + 0.65 * (t / 0.12) : t < 0.22 ? 1.2 - 0.2 * ((t - 0.12) / 0.1) : 1;
