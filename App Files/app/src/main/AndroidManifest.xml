@@ -29,6 +29,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Vibration for web game haptics: navigator.vibrate in the WebView (MIRTHMORA) is silent without it -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Microphone for voice input -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
