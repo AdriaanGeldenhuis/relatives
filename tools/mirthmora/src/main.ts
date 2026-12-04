@@ -988,7 +988,7 @@ class GameApp {
         actions += button('victory-restore', canRestore ? `Restore ${site.name}` : `Visit ${site.name}`, { tone: canRestore || !next ? 'gold' : undefined, graphic: 'star', value: site.id });
       }
       if (next) {
-        nextUp ??= `Next · Level ${next.number} · ${next.name}`;
+        nextUp ??= `Level ${next.number} · ${next.name}`;
         actions += button('next-level', newWorld ? `Enter ${newWorld.name}` : `Play Level ${next.number}`, { tone: canRestore ? undefined : 'gold', value: next.number, graphic: 'play' });
       }
       actions += button('result-exit', 'World Map', { tone: !site && !next ? 'gold' : undefined, graphic: 'map' });

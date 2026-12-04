@@ -1,8 +1,7 @@
-// Unit tests for the goal words the game screen shows. They run under vitest (npm test), not Playwright: screens.ts reaches
-// the level packs through JSON imports, which Playwright's loader cannot import.
+// Unit tests for the goal words the game screen shows.
 import { describe, expect, it } from 'vitest';
-import type { ObjectiveDefinition, ObjectiveProgress } from '../../src/core/types';
-import { defeatSummary, goalLeft, goalSentence, startGoals } from '../../src/ui/screens';
+import type { ObjectiveDefinition, ObjectiveProgress } from '../core/types';
+import { defeatSummary, goalLeft, goalSentence, startGoals } from './screens';
 
 const progress = (definition: ObjectiveDefinition, done = 0): ObjectiveProgress => ({ definition, progress: done });
 
