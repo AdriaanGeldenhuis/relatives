@@ -35,6 +35,13 @@ export interface BoardView {
   clearHint(): void;
   /** How long (ms) a creation label ("ARROW!" …) still floats over the board; 0 when none shows. */
   labelTime(): number;
+  /**
+   * Phase 3: gems drop in from above as a level starts; resolves when they have landed (at once with
+   * reduced motion). The board stays locked meanwhile.
+   */
+  dropIn(): Promise<void>;
+  /** Phase 3: ends the running playback (the finale) at once and shows its final board. */
+  skipPlayback(): void;
   destroy(): void;
 }
 
@@ -594,6 +601,12 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     },
     clearHint() {
       scene.setHint([]);
+    },
+    async dropIn() {
+      // Phase 3 placeholder: the board track implements the drop-in.
+    },
+    skipPlayback() {
+      // Phase 3 placeholder: the board track implements skipping.
     },
     labelTime() {
       return destroyed ? 0 : scene.labelTime();
