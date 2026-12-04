@@ -1,6 +1,6 @@
 # MIRTHMORA revamp plan: smooth, readable specials, and moves that feel good
 
-Status: decisions made (see section 8). Phase 1 is being built on the working branch; it goes live only after the maintainer has played it on a phone.
+Status: decisions made (see section 8). Phase 1 is live (2026-12-04). Phase 2 is built on the working branch `claude/amazing-darwin-ddwv55`; it goes live only after the maintainer has played it on a phone.
 
 ## 1. What is wrong today (measured, not guessed)
 
@@ -75,7 +75,8 @@ Internal IDs stay the same (`lightning-row`, `lightning-column`, `bomb`, `butter
 4. **Level start.** Gems drop onto the board as a cascade, with a short goal banner ("Collect 9 Ruby Hearts").
 5. **Near miss on defeat.** "Only 2 hearts to go!", plus the existing +5 moves offer for 150 Gold.
 6. **Retune levels 1–10** (keeping their IDs): level 1 makes an Arrow within 2 moves, level 2 a Bomb, and level 4 the first combo. Rerun level validation and the simulator, regenerate `tools/level-winning-replays.json`, and check that saved in-progress runs of changed levels are handled.
-7. **Sound.** Replace the thin tones for Arrow and Bomb with layered generated sounds (a whoosh and crack; a boom with deep bass). The sounds are still generated in code, so no licensing issues.
+7. **Balance after swipe-to-fire** (found while building Phase 2). Authored specials now chain on one swipe, so forest-09, forest-23, frozen-44, frozen-46 and frozen-51 can be won in 1 swap, and frozen-40, forest-05 and ocean-87 in 2. A few boards got harder for the simulator's bots, most of all trail-v1-iceglass-ravine (firing the lone Bomb looks better one move ahead than the Arrow + Bomb combo that wins). Retune these with the levels above.
+8. **Sound.** Replace the thin tones for Arrow and Bomb with layered generated sounds (a whoosh and crack; a boom with deep bass). The sounds are still generated in code, so no licensing issues.
 
 ## 6. Phase 4 (optional): family play, needs a database
 
