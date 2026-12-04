@@ -23,11 +23,11 @@ import { showBoardPreview } from './ui/preview';
 import { levelLabel, levelRating, mastered, matchSavedRun, newRun, recordAction, savedChallenge } from './ui/runs';
 import type { ActiveGame, Challenge } from './ui/runs';
 import {
-  achievementsPage, arcadeLink, artUrl, boardControls, boardScore, boardStats, button, chrome, dailyPage, dialogMarkup, escape, expeditionPage,
-  format, gameLayout, howToPlayMarkup, inventoryPage, lumiMessage, modalText, nextSpecialTip, objectives, profilePage, realmMeter, settingsPage,
-  specialTipMarkup, tipsTaughtBy, victorySummary, wallet,
+  achievementsPage, arcadeLink, artUrl, boardControls, boardScore, boardStats, button, chrome, comboMeter, dailyPage, defeatSummary, dialogMarkup,
+  escape, expeditionPage, finaleSkip, format, gameLayout, howToPlayMarkup, inventoryPage, lumiMessage, modalText, nextSpecialTip, objectives,
+  profilePage, realmMeter, settingsPage, shownMoves, specialTipMarkup, startGoals, tipsTaughtBy, victorySummary, wallet,
 } from './ui/screens';
-import type { Screen, TipKind } from './ui/screens';
+import type { FinaleResult, Screen, TipKind } from './ui/screens';
 import { mountTrailPreviews, trailPage } from './ui/trail';
 import { landmarkScene, mapPage, restorationPage } from './ui/worlds';
 import type { ForestAnchors, ForestLandmarkId, ForestView } from './world/forest';
@@ -43,6 +43,25 @@ const directions = ['down', 'up', 'left', 'right'] as const;
 const gestureOptions = { passive: true } as const;
 const SEEN_TIPS_KEY = 'mirthmora.seenSpecialTips';
 const TIP_MS = 5000;
+/** The combo meter stays this long after its move ends, then fades out over COMBO_FADE_MS (style.css .combo-meter--out). */
+const COMBO_HOLD_MS = 1000;
+const COMBO_FADE_MS = 260;
+/** The finale launches an Arrow about every 70 ms; the HUD's moves count down to 0 over the same stagger. */
+const FINALE_LAUNCH_MS = 70;
+/** A level start's drop-in never holds the board longer than this, even if the board never reports that the gems landed. */
+const DROP_IN_LIMIT_MS = 4000;
+/** A retry this soon after the last drop-in starts without one. */
+const DROP_IN_REPEAT_MS = 1000;
+type FinaleEvent = Extract<BoardEvent, { type: 'finale' }>;
+
+/** The finale's share of a move: the score its events added after the finale event, and the moves the player had left. */
+function finaleResult(events: readonly BoardEvent[]): FinaleResult | undefined {
+  const index = events.findIndex(event => event.type === 'finale');
+  const finale = events[index];
+  if (finale?.type !== 'finale') return undefined;
+  const bonus = events.slice(index + 1).reduce((sum, event) => sum + ('progress' in event ? event.progress?.points ?? 0 : 0), 0);
+  return { bonus, movesLeft: finale.movesLeft };
+}
 
 /** Which first-time special tips this device has shown. Kept in localStorage, outside the save, with a memory fallback. */
 class SeenTips {
@@ -90,8 +109,19 @@ class GameApp {
   private tipTimer?: ReturnType<typeof setTimeout>;
   /** Tile ids of the specials the current move created, so Lumi names a fresh special before an older one. */
   private freshSpecials: number[] = [];
-  /** When the "2× Cascade" banner leaves the board (performance.now() ms); a first-time tip waits for it. */
+  /** When the combo meter leaves the board (performance.now() ms); a first-time tip waits for it. */
   private cascadeUntil = 0;
+  private comboTimer?: ReturnType<typeof setTimeout>;
+  /** The HUD's moves countdown while a finale launches its Arrows, and the turn display it counts on. */
+  private finaleTimer?: ReturnType<typeof setInterval>;
+  private finaleDisplay?: BoardSnapshot;
+  /** The last winning move's finale, for its victory summary. */
+  private finale?: FinaleResult;
+  /** Set when a level starts on a new board, so its gems drop in once the board is ready. */
+  private dropPending = false;
+  /** True while the gems drop in: the board stays locked and the controls wait. */
+  private dropping = false;
+  private lastDropIn = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly store: PlayerStore, profile: PlayerProfile) {
     this.profile = profile;
@@ -172,6 +202,9 @@ class GameApp {
     this.viewRevision++;
     clearTimeout(this.noteTimer);
     clearTimeout(this.tipTimer);
+    clearTimeout(this.comboTimer);
+    this.stopFinaleCountdown();
+    this.dropping = false;
     this.board?.destroy();
     this.board = undefined;
     this.forest?.dispose();
@@ -251,7 +284,9 @@ class GameApp {
     const snapshot = engine.getSnapshot();
     const tutorial = this.tutorialMessage(snapshot);
     const intro = this.introPending && snapshot.phase === 'WAITING_FOR_INPUT';
+    const drop = intro && this.dropPending;
     this.introPending = false;
+    this.dropPending = false;
     main.innerHTML = gameLayout(this.profile, snapshot, challenge.level, levelLabel(challenge), false, undefined, tutorial, {
       worldName: challenge.mode === 'trail' ? 'Endless Trail' : challenge.mode === 'daily' ? 'Daily Challenge'
         : challenge.mode === 'expedition' ? 'Expedition' : getWorld(challenge.level.worldId)?.name,
@@ -261,12 +296,12 @@ class GameApp {
     // The intro banner waits for the board's first frame (ui/style.css), so it never plays over an empty board, then leaves.
     const banner = intro ? main.querySelector('.level-intro') : null;
     banner?.addEventListener('animationend', event => { if (event.target === banner) banner.remove(); });
-    this.mountGameBoard(challenge, snapshot);
+    this.mountGameBoard(challenge, snapshot, intro, drop);
     if (snapshot.phase === 'PAUSED') this.showPause();
     else if (snapshot.phase === 'DEFEAT') this.showDefeat();
   }
 
-  private mountGameBoard(challenge: Challenge, snapshot: BoardSnapshot): void {
+  private mountGameBoard(challenge: Challenge, snapshot: BoardSnapshot, intro = false, drop = false): void {
     const host = APP.querySelector<HTMLElement>('#board-host');
     if (!host) return;
     this.board = mountBoard(host, {
@@ -278,11 +313,54 @@ class GameApp {
       onError: error => this.report(error),
       onReady: () => {
         const current = this.active?.engine.getSnapshot() ?? snapshot;
-        this.updateDirection(current);
-        this.previewTutorial(current);
-        this.offerSpecialTip(current);
+        // The intro card and the goals in it start with the board's first frame (style.css), so they are announced now.
+        if (intro) this.announceGoals(current);
+        if (drop) void this.dropIn().catch(error => this.report(error));
+        else this.boardSettled(current);
       },
     });
+  }
+
+  /** The board is ready for play: direction arrows, Lumi's lesson preview and any first-time tip. */
+  private boardSettled(snapshot: BoardSnapshot): void {
+    this.updateDirection(snapshot);
+    this.previewTutorial(snapshot);
+    this.offerSpecialTip(snapshot);
+  }
+
+  /** Screen readers hear the level's goals in plain words as its intro card shows them. */
+  private announceGoals(snapshot: BoardSnapshot): void {
+    const region = APP.querySelector('[data-goal-announce]');
+    const goals = startGoals(snapshot.objectives);
+    if (region && goals.length) region.textContent = `Goals: ${goals.map(goal => goal.text).join('. ')}.`;
+  }
+
+  /**
+   * A new board's gems drop in while the level intro shows. The board stays locked, and the controls wait, until they
+   * have landed. A retry within a second of the last drop-in starts at once.
+   */
+  private async dropIn(): Promise<void> {
+    const board = this.board;
+    const revision = this.viewRevision;
+    const now = performance.now();
+    if (board && now - this.lastDropIn >= DROP_IN_REPEAT_MS) {
+      this.lastDropIn = now;
+      this.dropping = true;
+      board.setLocked(true);
+      let limit: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([board.dropIn(), new Promise<void>(resolve => { limit = setTimeout(resolve, DROP_IN_LIMIT_MS); })]);
+      } catch (error) {
+        console.error('MIRTHMORA drop-in', error);
+      } finally {
+        clearTimeout(limit);
+      }
+      if (revision !== this.viewRevision) return;
+      this.dropping = false;
+      board.setLocked(false);
+    }
+    const current = this.active?.engine.getSnapshot();
+    if (current) this.boardSettled(current);
   }
 
   private needsFirstShift(snapshot: BoardSnapshot): boolean {
@@ -537,8 +615,9 @@ class GameApp {
     return resumed?.mode === 'expedition' ? resumed : challenge;
   }
 
-  private async start(challenge: Challenge, fresh = false): Promise<void> {
-    if (this.busy) return;
+  /** Opens a board: a saved run of this challenge resumes unless `fresh`. `newBoard` marks a saved run that was only just made. */
+  private async start(challenge: Challenge, fresh = false, newBoard = false): Promise<void> {
+    if (this.busy || this.dropping) return;
     challenge = fresh ? challenge : this.resumeFor(challenge);
     const saved = fresh ? undefined : matchSavedRun(challenge, this.profile);
     this.busy = true;
@@ -551,7 +630,9 @@ class GameApp {
       this.tutorialSkipped = false;
       if (challenge.mode === 'campaign') this.mapWorld = challenge.level.worldId;
       this.active = { challenge, engine, run };
+      this.finale = undefined;
       this.introPending = true;
+      this.dropPending = newBoard || !saved;
       this.render('game');
       if (snapshot.phase === 'VICTORY') await this.presentVictory();
     } finally {
@@ -561,7 +642,7 @@ class GameApp {
 
   private async action(action: GameAction): Promise<void> {
     const game = this.active;
-    if (!game || this.screen !== 'game' || this.busy) return;
+    if (!game || this.screen !== 'game' || this.busy || this.dropping) return;
     const prior = game.engine.getSnapshot();
     if (action.type === 'swap' && this.targeting) return;
     if (action.type === 'swap' && this.needsFirstShift(prior)) {
@@ -574,6 +655,7 @@ class GameApp {
     if (action.type === 'swap' || action.type === 'booster') {
       this.hideSpecialTip();
       this.freshSpecials = [];
+      this.clearCombo();
     }
     if (action.type === 'swap') {
       this.boardNote('');
@@ -588,6 +670,7 @@ class GameApp {
         board?.render(prior);
         throw error;
       }
+      if (result.accepted) this.finale = finaleResult(result.events);
       const clearedStage = game.challenge.mode === 'trail' && result.snapshot.phase === 'VICTORY' ? game.challenge.stage : undefined;
       const milestone = TRAIL_MILESTONES.find(reward => reward.stage === clearedStage && !this.profile.cosmetics.includes(reward.id));
       const run: GameRun | undefined = result.accepted && game.run
@@ -619,6 +702,7 @@ class GameApp {
         board?.render(checkpoint);
         this.updateGame(checkpoint);
         await playback;
+        this.endPlayback();
         if (error instanceof ProfileConflictError) {
           if (!sameRun) this.leaveResult();
           else if (checkpoint.phase === 'VICTORY') await this.presentVictory();
@@ -633,6 +717,7 @@ class GameApp {
         throw error;
       }
       await playback;
+      this.endPlayback();
       if (playbackFailed) {
         board?.render(result.snapshot);
         this.report(playbackFailed);
@@ -666,6 +751,7 @@ class GameApp {
       else if (result.snapshot.phase === 'DEFEAT') this.showDefeat();
       else this.offerSpecialTip(result.snapshot);
     } finally {
+      this.stopFinaleCountdown();
       this.busy = false;
       this.board?.setLocked(false);
     }
@@ -678,7 +764,7 @@ class GameApp {
     const score = APP.querySelector('[data-board-score]');
     const tools = APP.querySelector('[data-board-tools]');
     const goals = APP.querySelector('[data-objectives]');
-    if (stats && (settled || activeGravity || stats.querySelector('[data-testid="moves"]')?.textContent !== String(snapshot.movesRemaining))) {
+    if (stats && (settled || activeGravity || stats.querySelector('[data-testid="moves"]')?.textContent !== String(shownMoves(snapshot)))) {
       const next = document.createElement('template');
       next.innerHTML = boardStats(levelLabel(challenge), snapshot, challenge.level, false, activeGravity);
       for (const selector of ['.move-count', '[data-fall-direction]', '[data-board-shift]']) {
@@ -724,6 +810,10 @@ class GameApp {
 
   private presentEvent(display: BoardSnapshot, event: BoardEvent): void {
     this.audio.playEvent(event);
+    if (event.type === 'finale') {
+      this.startFinale(display, event);
+      return;
+    }
     if (event.type === 'create' && event.tile.special) this.freshSpecials.push(event.tile.id);
     if (event.type === 'swap' && event.valid) {
       display.movesRemaining = this.active?.engine.getSnapshot().movesRemaining ?? display.movesRemaining;
@@ -746,7 +836,7 @@ class GameApp {
     display.objectives.forEach((item, index) => { item.progress += gains[index] ?? 0; });
     if (points || gains.some(Boolean)) this.updateGame(display, false);
     if (event.type !== 'clear') return;
-    this.showCascade(event.cascade);
+    this.showCombo(event.cascade);
     if (this.profile.settings.reducedMotion) return;
     const counters = APP.querySelectorAll<HTMLElement>('[data-objectives] .progress-counter');
     for (const [index, { definition }] of display.objectives.entries()) {
@@ -762,18 +852,104 @@ class GameApp {
     if (level && control) control.outerHTML = realmMeter(snapshot, level);
   }
 
-  private showCascade(cascade: number): void {
-    if (cascade < 2 || this.profile.settings.reducedMotion) return;
-    const area = APP.querySelector('.board-frame');
-    if (!area) return;
-    area.querySelector('.cascade-banner')?.remove();
-    const tag = document.createElement('div');
-    tag.className = 'cascade-banner';
-    tag.textContent = `${cascade}× Cascade`;
-    tag.setAttribute('aria-hidden', 'true');
-    area.append(tag);
-    this.cascadeUntil = performance.now() + 930;
-    setTimeout(() => tag.remove(), 930);
+  /**
+   * The ×N combo meter, pinned to the top of the board frame (style.css .combo-meter). It appears at cascade 2, bumps and
+   * grows on every further cascade and heats up in colour, then fades about a second after the move ends (settleCombo).
+   * It floats over the frame, so it never moves or resizes the board. The board itself shows the praise words.
+   */
+  private showCombo(cascade: number): void {
+    if (cascade < 2) return;
+    const frame = APP.querySelector('.board-frame');
+    if (!frame) return;
+    let meter = frame.querySelector<HTMLElement>('.combo-meter');
+    if (meter && !meter.classList.contains('combo-meter--out') && Number(meter.dataset.count) >= cascade) return;
+    clearTimeout(this.comboTimer);
+    if (!meter) {
+      frame.insertAdjacentHTML('beforeend', comboMeter());
+      meter = frame.querySelector<HTMLElement>('.combo-meter')!;
+    }
+    meter.classList.remove('combo-meter--out');
+    meter.dataset.count = String(cascade);
+    meter.dataset.heat = String(Math.min(cascade, 6));
+    const count = meter.querySelector('.combo-meter__count');
+    if (count) count.textContent = String(cascade);
+    this.cascadeUntil = performance.now() + COMBO_HOLD_MS + COMBO_FADE_MS;
+    if (this.profile.settings.reducedMotion) return;
+    meter.querySelector('.combo-meter__chip')?.animate([
+      { transform: 'scale(1.42)', offset: 0 }, { transform: 'scale(.93)', offset: 0.55 }, { transform: 'scale(1)', offset: 1 },
+    ], { duration: 320, easing: 'ease-out' });
+  }
+
+  /** Once a move has played, the combo meter stays a second, then fades. A first-time tip waits until it has gone. */
+  private settleCombo(): void {
+    const meter = APP.querySelector<HTMLElement>('.combo-meter');
+    if (!meter || meter.classList.contains('combo-meter--out')) return;
+    clearTimeout(this.comboTimer);
+    this.cascadeUntil = performance.now() + COMBO_HOLD_MS + COMBO_FADE_MS;
+    this.comboTimer = setTimeout(() => {
+      meter.classList.add('combo-meter--out');
+      this.comboTimer = setTimeout(() => meter.remove(), COMBO_FADE_MS);
+    }, COMBO_HOLD_MS);
+  }
+
+  private clearCombo(): void {
+    clearTimeout(this.comboTimer);
+    APP.querySelector('.combo-meter')?.remove();
+  }
+
+  /**
+   * The finale (a win with moves left): a "Tap to skip" pill over the bottom of the board, and the HUD's moves counting
+   * down to 0 as the Arrows launch. The score rolls up from the finale's clear events like any move's.
+   */
+  private startFinale(display: BoardSnapshot, event: FinaleEvent): void {
+    this.clearCombo();
+    const frame = APP.querySelector('.board-frame');
+    if (frame && !frame.querySelector('.finale-skip')) frame.insertAdjacentHTML('beforeend', finaleSkip());
+    // The countdown is one quick show, not twelve announcements, and a celebration, not a low-moves warning.
+    const counter = APP.querySelector<HTMLElement>('[data-move-count]');
+    counter?.setAttribute('aria-live', 'off');
+    if (counter) counter.dataset.finale = '';
+    this.stopFinaleCountdown();
+    this.finaleDisplay = display;
+    const moves = Math.max(0, event.movesLeft);
+    display.movesRemaining = this.profile.settings.reducedMotion ? 0 : moves;
+    this.updateGame(display, false);
+    if (!display.movesRemaining) return;
+    const step = Math.max(1, event.launches.length) * FINALE_LAUNCH_MS / moves;
+    this.finaleTimer = setInterval(() => {
+      display.movesRemaining = Math.max(0, display.movesRemaining - 1);
+      this.updateGame(display, false);
+      if (!display.movesRemaining) this.stopFinaleCountdown();
+    }, step);
+  }
+
+  private stopFinaleCountdown(): void {
+    clearInterval(this.finaleTimer);
+    this.finaleTimer = undefined;
+  }
+
+  /** The skip pill: the board shows the finale's final board at once and its playback resolves as usual. */
+  private skipFinale(): void {
+    const pill = APP.querySelector('.finale-skip');
+    if (!pill || !this.board) return;
+    pill.remove();
+    this.stopFinaleCountdown();
+    if (this.finaleDisplay) {
+      this.finaleDisplay.movesRemaining = 0;
+      this.updateGame(this.finaleDisplay, false);
+    }
+    this.board.skipPlayback();
+  }
+
+  /** After a move has played: the finale pill goes, the moves counter speaks again, and the combo meter starts to fade. */
+  private endPlayback(): void {
+    this.stopFinaleCountdown();
+    this.finaleDisplay = undefined;
+    APP.querySelector('.finale-skip')?.remove();
+    const counter = APP.querySelector<HTMLElement>('[data-move-count]');
+    counter?.setAttribute('aria-live', 'polite');
+    if (counter) delete counter.dataset.finale;
+    this.settleCombo();
   }
 
   private async presentVictory(cosmetic?: string): Promise<void> {
@@ -840,7 +1016,7 @@ class GameApp {
     this.audio.play('victory');
     const unlock = cosmetic ? `<p class="victory-next">Lumi cosmetic unlocked <strong>${escape(cosmetic)}</strong></p>` : '';
     this.openDialog('victory', dialogMarkup(title, 'Victory', victorySummary({ rating: challenge.mode === 'trail' ? undefined : rating, score: snapshot.score,
-      starsEarned: this.profile.lifetimeStars - startStars, goldEarned: this.profile.gold - startGold, next: nextUp,
+      starsEarned: this.profile.lifetimeStars - startStars, goldEarned: this.profile.gold - startGold, next: nextUp, finale: this.finale,
     }) + unlock, actions, { result: true, dismiss: false }));
   }
 
@@ -861,7 +1037,9 @@ class GameApp {
     try {
       await this.commit({ type: 'saveRun', run: next });
       this.active = { challenge: { ...challenge, index, level }, run: next, engine: after };
+      this.finale = undefined;
       this.introPending = true;
+      this.dropPending = true;
       this.render('game');
     } finally { this.busy = false; }
   }
@@ -869,8 +1047,14 @@ class GameApp {
   private showDefeat(): void {
     const game = this.active;
     if (!game) return;
-    const extension = game.challenge.mode === 'campaign' && !game.run?.extended
-      ? button('extra-moves', `+5 moves · ${EXTRA_MOVES_PRICE} Gold`, { tone: 'gold', graphic: 'coin', disabled: this.profile.gold < EXTRA_MOVES_PRICE }) : '';
+    // A near miss names what is left and leads with the existing +5 moves offer (same price, same once-per-run rule).
+    const summary = defeatSummary(game.engine.getSnapshot().objectives);
+    const offered = game.challenge.mode === 'campaign' && !game.run?.extended;
+    const affordable = this.profile.gold >= EXTRA_MOVES_PRICE;
+    const lead = offered && affordable && summary.near;
+    const extension = offered
+      ? button('extra-moves', `+5 moves · ${EXTRA_MOVES_PRICE} Gold`, { tone: lead ? 'gold' : undefined, large: lead, graphic: 'coin', disabled: !affordable }) : '';
+    const retry = button('retry', 'Retry', { tone: lead ? undefined : 'gold', graphic: 'play' });
     this.audio.play('defeat');
     if (game.challenge.mode === 'trail') {
       const stages = game.challenge.stage - 1;
@@ -879,8 +1063,8 @@ class GameApp {
         button('result-trail', 'View Trail Records', { tone: 'gold', graphic: 'trophy' }), { result: true, dismiss: false }));
       return;
     }
-    this.openDialog('defeat', dialogMarkup('Out of moves', 'Attempt ended', modalText('Give the puzzle another try with a different approach.'),
-      extension + button('retry', 'Retry', { tone: extension ? undefined : 'gold', graphic: 'play' }) + button('result-exit', 'Exit', { graphic: 'back' }),
+    this.openDialog('defeat', dialogMarkup('Out of moves', summary.near ? 'Nearly there' : 'Attempt ended', summary.markup,
+      (lead ? extension + retry : retry + extension) + button('result-exit', 'Exit', { graphic: 'back' }),
       { result: true, dismiss: false }));
   }
 
@@ -930,7 +1114,7 @@ class GameApp {
 
   private selectBooster(booster: BoosterId): void {
     const game = this.active;
-    if (!game || game.challenge.mode === 'trail' || game.engine.getSnapshot().phase !== 'WAITING_FOR_INPUT' || this.busy) return;
+    if (!game || game.challenge.mode === 'trail' || game.engine.getSnapshot().phase !== 'WAITING_FOR_INPUT' || this.busy || this.dropping) return;
     if (this.targeting?.booster === booster) { this.cancelTargeting(); return; }
     if (!game.challenge.level.boosters?.includes(booster)) {
       this.toast('This puzzle uses its own rules. Boosters are unavailable here.');
@@ -951,7 +1135,7 @@ class GameApp {
 
   private async chooseTarget(at: Position): Promise<void> {
     const target = this.targeting;
-    if (!target || this.busy) return;
+    if (!target || this.busy || this.dropping) return;
     if (target.booster === 'swap') {
       if (!target.from || !adjacent(target.from, at)) {
         target.from = at;
@@ -1013,7 +1197,12 @@ class GameApp {
   }
 
   private async handle(action: string, value?: string): Promise<void> {
-    if (this.busy) return;
+    // The finale plays while the move is still busy, so its skip pill is the one control that answers then.
+    if (action === 'skip-finale') {
+      this.skipFinale();
+      return;
+    }
+    if (this.busy || this.dropping) return;
     switch (action) {
       case 'play':
       case 'preview-play': await this.start(this.favoriteChallenge()); break;
@@ -1071,7 +1260,7 @@ class GameApp {
         try {
           await this.commit({ type: 'chooseTrailBoard', trailId: active.id, levelId: value });
         } finally { this.busy = false; }
-        await this.resumeTrail();
+        await this.resumeTrail(true);
         break;
       }
       case 'trail-resume': await this.resumeTrail(); break;
@@ -1209,10 +1398,10 @@ class GameApp {
     }
   }
 
-  private async resumeTrail(): Promise<void> {
+  private async resumeTrail(newBoard = false): Promise<void> {
     const run = this.profile.runs.trail;
     const challenge = run && savedChallenge(run);
-    if (challenge?.mode === 'trail') await this.start(challenge);
+    if (challenge?.mode === 'trail') await this.start(challenge, false, newBoard);
   }
 }
 
