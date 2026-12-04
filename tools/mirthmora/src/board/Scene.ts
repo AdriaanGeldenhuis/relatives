@@ -4,6 +4,8 @@ import type { ActionResult, Board, BoardEvent, BoardSnapshot, Direction, Gem, Ge
 import { ART, BOMB_EMBLEM, BOMB_FUSE, bombArt, installBoardTextures } from './art/textures';
 import { BoardEffects, CELL, center } from './effects';
 import type { SpellLook } from './effects';
+import { bigMoment, dropInTiming, FEEL, FINALE, praiseFor, shakeFor } from './feel';
+import type { PraiseWord } from './feel';
 import { planSweep } from './sweep';
 import type { SweepPlan, SweepStep } from './sweep';
 
@@ -20,6 +22,11 @@ type Visual = {
   /** Offsets the idle animation so specials do not move in lockstep. */
   phase: number;
   color?: GemColor;
+  /**
+   * While a special enters a lane through an edge inside the board, its art layers are hidden
+   * (only its gem is cropped); this remembers which were showing (bits: back, icon, glint).
+   */
+  layers?: number;
 };
 /** One gem leaving the board in a clear (see `playClear`). */
 type Pop = {
@@ -50,6 +57,7 @@ type SwapAnimation = Swap & {
 };
 type FallEvent = Extract<BoardEvent, { type: 'fall' }>;
 type RefillEvent = Extract<BoardEvent, { type: 'refill' }>;
+type FinaleEvent = Extract<BoardEvent, { type: 'finale' }>;
 /** New gems stay hidden beyond their lane's entry edge until they slide into the playable lane. */
 type Clip = { vertical: boolean; edge: number; sign: number };
 /** One gem's move into its cell. Entering gems carry their start; falling gems start from wherever they are. */
@@ -60,7 +68,10 @@ type Drop = {
   y: number;
   distance: number;
   delay: number;
-  entry?: { x: number; y: number; clip: Clip };
+  /** Where an entering gem starts; it is cropped at `clip` while it comes in through an edge inside the board. */
+  entry?: { x: number; y: number; clip?: Clip };
+  /** A fixed fall time (ms) instead of one from the distance: the level-start drop-in. */
+  fall?: number;
 };
 type Settling = { tween: Phaser.Tweens.Tween; x: number; y: number };
 /** A 0→1 progress driven by the scene's frame clock (see `progress`). */
@@ -130,6 +141,17 @@ const LABELS: Record<Special, { text: string; color: string }> = {
   bomb: { text: 'BOMB!', color: '#ffc27a' },
   butterfly: { text: 'BUTTERFLY!', color: '#ffc8f1' },
   rainbow: { text: 'RAINBOW ORB!', color: '#ffffff' },
+};
+/** The praise word's font size in board units: about 40 CSS px on a 320 px wide phone. */
+const PRAISE_SIZE = 82;
+/** Each praise word's colours: the top and bottom of its fill, and its outline. */
+const PRAISE_LOOKS: Record<PraiseWord, { top: string; bottom: string; stroke: string; spark: number }> = {
+  'Great!': { top: '#f4fff2', bottom: '#5ff0a6', stroke: '#0c3a2b', spark: 0x8dffc8 },
+  'Awesome!': { top: '#fffbe2', bottom: '#ffc23a', stroke: '#4a2106', spark: 0xffe28a },
+  'Amazing!': { top: '#fff0fb', bottom: '#ff6fcf', stroke: '#4a0b3a', spark: 0xffa8e6 },
+  'Unstoppable!': { top: '#fff4e2', bottom: '#ff8433', stroke: '#4a1606', spark: 0xffb36b },
+  'Legendary!': { top: '#ffffff', bottom: '#b58aff', stroke: '#23083d', spark: 0xd9c2ff },
+  'FINALE!': { top: '#fffbe6', bottom: '#ffcf3f', stroke: '#3a1a05', spark: 0xfff0a8 },
 };
 /** A popping gem caught in a blast is thrown this far outward (board units). */
 const BLAST_PUSH = 16;
@@ -272,6 +294,31 @@ export class BoardScene extends Phaser.Scene {
   /** When the latest label has floated away (performance.now() ms), so page overlays can wait for it. */
   private labelsUntil = 0;
   private scoreText!: Phaser.GameObjects.Text;
+  /** "Great!", "Awesome!" … "FINALE!": one big word in the centre of the board. */
+  private praise!: Phaser.GameObjects.Text;
+  /** Bumped for every new praise word, so the float that showed the one before stops moving it. */
+  private praiseToken = 0;
+  /** When the praise word has faded (performance.now() ms). */
+  private praiseUntil = 0;
+  /** The word the praise text last rendered: drawing a big outlined word costs a few ms, so a repeat reuses it. */
+  private praiseWord = '';
+  /**
+   * Hit-stop: the board's motion clock (see `motionTime`) stands still from `holdFrom` to `holdTo`
+   * (frame time); `held` is how long earlier hit-stops held it back in all.
+   */
+  private held = 0;
+  private holdFrom = 0;
+  private holdTo = 0;
+  /** The motion clock at the last frame, so particles advance by motion time. */
+  private lastClock = 0;
+  /** This move has had its hit-stop (at most one per move, and one more for the finale). */
+  private hitStopped = false;
+  /** The next wave is the finale's: its Arrows fire one after another. */
+  private finaleWave = false;
+  /** The wave being shown came from a combo, which earns a praise word. */
+  private waveCombo = false;
+  /** A drop-in asked for before the scene was ready; it runs on the first frame. */
+  private pendingDrop?: { direction: Direction; resolve: () => void };
   /** The Hint's sliding preview of the gem to move, dressed like it (a special shows as that special). */
   private hintGhost!: Visual;
   private ready = false;
@@ -303,14 +350,26 @@ export class BoardScene extends Phaser.Scene {
     this.hintGhost = this.takeVisual();
     this.hintGhost.container.setDepth(26).setVisible(false);
     this.scoreText = this.add.text(0, 0, '', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '20px',
-      fontStyle: 'bold',
+      fontFamily: "'Outfit Variable', 'Trebuchet MS', system-ui, sans-serif",
+      fontSize: '27px',
+      fontStyle: '900',
       color: '#fff1ad',
       stroke: '#251238',
-      strokeThickness: 4,
+      strokeThickness: 6,
       resolution: this.renderScale,
     }).setDepth(35).setOrigin(0.5).setVisible(false);
+    this.praise = this.add.text(0, 0, '', {
+      fontFamily: "'Outfit Variable', 'Trebuchet MS', system-ui, sans-serif",
+      fontSize: `${PRAISE_SIZE}px`,
+      fontStyle: '900',
+      color: '#fff6cf',
+      stroke: '#2a0f3d',
+      strokeThickness: 16,
+      // Only the outline casts the shadow (it covers the fill's), which halves the blur work.
+      shadow: { offsetX: 0, offsetY: 6, color: '#12051f', blur: 10, fill: false, stroke: true },
+      padding: { x: 8, y: 4 },
+      resolution: this.renderScale,
+    }).setDepth(38).setOrigin(0.5).setVisible(false);
     for (let index = 0; index < 4; index++) {
       this.labelTokens.push(0);
       this.labelShown.push(0);
@@ -332,22 +391,31 @@ export class BoardScene extends Phaser.Scene {
     // A sleeping loop draws nothing, so redraw whatever a restored context or a shown page lost.
     this.game.events.on(Phaser.Core.Events.VISIBLE, this.wake, this);
     this.renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, this.wake, this);
+    // A drop-in asked for before now parks the gems before the first frame shows them at rest.
+    const drop = this.pendingDrop;
+    this.pendingDrop = undefined;
+    if (drop) void this.startDropIn(drop.direction).then(drop.resolve);
     this.options.onReady();
   }
 
-  update(time: number, delta: number): void {
+  update(time: number, _delta: number): void {
     this.asleep = false;
-    this.advanceMotions(time);
-    const sparking = this.effects.update(time, Math.min(delta, 50), this.reducedFlashing);
+    const clock = this.motionTime(time);
+    if (this.holdTo > this.holdFrom && time >= this.holdTo) this.endHold();
+    // Particles advance by motion time too, so a hit-stop freezes them with everything else.
+    const step = Math.min(Math.max(0, clock - this.lastClock), 50);
+    this.lastClock = clock;
+    this.advanceMotions(clock, time);
+    const sparking = this.effects.update(clock, step, this.reducedFlashing);
     const ambient = this.ambient();
     if (ambient) {
-      this.clock = time;
+      this.clock = clock;
       this.specials.forEach(this.animateSpecial);
     }
     const tick = this.ambientTick;
     this.ambientTick = false;
     if (sparking || this.motions.length || this.pendingAnimations.size || this.tweens.tweens.length
-      || this.cameras.main.shakeEffect.isRunning) {
+      || this.cameras.main.shakeEffect.isRunning || this.holdTo > this.holdFrom) {
       this.idleFrames = 0;
     } else if (tick || ++this.idleFrames >= IDLE_FRAMES) {
       // Nothing moves: stop the loop instead of redrawing the same board every frame. This frame
@@ -401,9 +469,39 @@ export class BoardScene extends Phaser.Scene {
     this.game.loop.wake();
   };
 
-  /** Scene time for new motions: the frame clock, or real time while the loop sleeps and the clock stands still. */
+  /** Scene time for new motions: the motion clock of this frame, or of real time while the loop sleeps. */
   private now(): number {
-    return this.asleep ? performance.now() : this.time.now;
+    return this.motionTime(this.asleep ? performance.now() : this.time.now);
+  }
+
+  /**
+   * The board's motion clock at frame (or real) time `time`: it runs with time, except that it stands
+   * still during a hit-stop. Every playback motion, firing, particle and float counts on it.
+   */
+  private motionTime(time: number): number {
+    const hold = this.holdTo - this.holdFrom;
+    return time - this.held - (hold > 0 ? Math.min(Math.max(0, time - this.holdFrom), hold) : 0);
+  }
+
+  /**
+   * Holds the board's motion clock, and its tweens, for `duration` ms from this frame: the impact
+   * of a big moment lands with a beat of stillness. It drops no frames; the camera shake runs on.
+   */
+  private hitStop(duration: number): void {
+    if (!this.ready || this.reducedMotion || duration <= 0) return;
+    if (this.holdTo > this.holdFrom) this.endHold();
+    const time = this.asleep ? performance.now() : this.time.now;
+    this.holdFrom = time;
+    this.holdTo = time + duration;
+    this.tweens.timeScale = 0;
+    this.wake();
+  }
+
+  private endHold(): void {
+    this.held += Math.max(0, this.holdTo - this.holdFrom);
+    this.holdFrom = 0;
+    this.holdTo = 0;
+    if (this.tweens) this.tweens.timeScale = 1;
   }
 
   private readonly animateSpecial = (special: Special, visual: Visual): void => {
@@ -460,6 +558,7 @@ export class BoardScene extends Phaser.Scene {
     this.drawBackdrop();
     this.bakeOverlay();
     this.scoreText.setResolution(scale);
+    this.praise.setResolution(scale);
     for (const label of this.labels) label.setResolution(scale);
   }
 
@@ -470,6 +569,8 @@ export class BoardScene extends Phaser.Scene {
     this.ready = false;
     if (this.ambientTimer !== undefined) clearTimeout(this.ambientTimer);
     this.ambientTimer = undefined;
+    this.pendingDrop?.resolve();
+    this.pendingDrop = undefined;
   }
 
   private stopPlayback(): void {
@@ -483,11 +584,35 @@ export class BoardScene extends Phaser.Scene {
     this.sweep = undefined;
     this.lastSwap = undefined;
     this.creating.clear();
+    this.finaleWave = false;
+    this.waveCombo = false;
+    if (this.holdTo > this.holdFrom) this.endHold();
     if (this.scoreText) {
       this.tweens.killTweensOf(this.scoreText);
       this.scoreText.setVisible(false);
     }
+    this.praiseToken++;
+    this.praise?.setVisible(false);
     for (const label of this.labels) label.setVisible(false);
+    const shake = this.cameras?.main?.shakeEffect;
+    if (shake?.isRunning) shake.reset();
+    this.shaking = 0;
+  }
+
+  /**
+   * Ends the running playback at once (the finale, or a drop-in): every motion, firing, float and
+   * shake stops, the board shows `snapshot`, and the pending `play` or `dropIn` resolves.
+   */
+  skip(snapshot: BoardSnapshot): void {
+    this.pendingDrop?.resolve();
+    this.pendingDrop = undefined;
+    if (!this.ready) {
+      this.snapshot = snapshot;
+      return;
+    }
+    this.wake();
+    this.stopPlayback();
+    this.renderStable(snapshot);
   }
 
   render(snapshot: BoardSnapshot): void {
@@ -627,10 +752,15 @@ export class BoardScene extends Phaser.Scene {
     this.spring = { visual: drag.visual, tween, x: drag.x, y: drag.y };
   }
 
-  /** How long (ms) a creation label ("ARROW!" …) still floats over the board; 0 when none shows. */
+  /**
+   * How long (ms) a creation label ("ARROW!" …) or a praise word ("Great!" …) still shows over the
+   * board; 0 when none does.
+   */
   labelTime(): number {
-    if (!this.labels.some((label) => label.visible)) return 0;
-    return Math.max(0, Math.ceil(this.labelsUntil - performance.now()));
+    const labels = this.labels.some((label) => label.visible) ? this.labelsUntil : 0;
+    const praise = this.praise?.visible ? this.praiseUntil : 0;
+    const until = Math.max(labels, praise);
+    return until ? Math.max(0, Math.ceil(until - performance.now())) : 0;
   }
 
   async beginSwap(from: Position, to: Position): Promise<void> {
@@ -652,6 +782,9 @@ export class BoardScene extends Phaser.Scene {
     this.ripple = null;
     this.sweep = undefined;
     this.lastSwap = undefined;
+    this.hitStopped = false;
+    this.finaleWave = false;
+    this.waveCombo = false;
     this.wake();
     // Landings and a drag spring-back from before this move keep running; each stage finishes them
     // only for the gems it moves (see startSwap, playClear, drop and the shuffle).
@@ -693,6 +826,10 @@ export class BoardScene extends Phaser.Scene {
       }
       if (event.type === 'create') {
         creations.push(this.showCreation(event, made.has(event)));
+        continue;
+      }
+      if (event.type === 'finale') {
+        await this.playFinale(event);
         continue;
       }
       if (event.type === 'clear') {
@@ -743,7 +880,7 @@ export class BoardScene extends Phaser.Scene {
         if (later.type === 'clear') clear = later;
         if (later.type !== 'obstacle' && later.type !== 'phase') break;
       }
-    } else if (event.type !== 'effect' && event.type !== 'shuffle' && event.type !== 'swap') {
+    } else if (event.type !== 'effect' && event.type !== 'shuffle' && event.type !== 'swap' && event.type !== 'finale') {
       return undefined;
     }
     const waits: Promise<boolean>[] = [];
@@ -862,6 +999,7 @@ export class BoardScene extends Phaser.Scene {
   private dress(visual: Visual, tile: Gem): void {
     const { back, image, flash, icon, glint } = visual;
     const special = tile.special;
+    visual.layers = undefined;
     back.setVisible(false).setRotation(0).setPosition(0, IMAGE_Y);
     icon.setVisible(false).setRotation(0).setPosition(0, IMAGE_Y);
     glint.setVisible(false).setRotation(0).setAlpha(1).setPosition(0, IMAGE_Y).setBlendMode(Phaser.BlendModes.ADD);
@@ -907,6 +1045,7 @@ export class BoardScene extends Phaser.Scene {
     this.specials.delete(visual);
     if (tile.kind === 'object') {
       visual.color = undefined;
+      visual.layers = undefined;
       visual.image.setTexture('mm-delivery').setDisplaySize(SIZE, SIZE).setRotation(0).setPosition(0, IMAGE_Y).setVisible(true);
       visual.back.setVisible(false);
       visual.icon.setVisible(false);
@@ -1171,7 +1310,8 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
-  private advanceMotions(time: number): void {
+  /** Runs every motion to motion time `time`; `frame` is the frame time, for the lateness bookkeeping. */
+  private advanceMotions(time: number, frame: number): void {
     let lateness = MAX_LATENESS;
     let finished = false;
     for (let index = 0; index < this.motions.length;) {
@@ -1191,7 +1331,7 @@ export class BoardScene extends Phaser.Scene {
     if (finished && lateness > 0) {
       // Chained stages are created by promise callbacks before the next task runs.
       this.lateness = lateness;
-      this.latenessFrame = time;
+      this.latenessFrame = frame;
       setTimeout(this.forgetLateness, 0);
     }
   }
@@ -1257,19 +1397,35 @@ export class BoardScene extends Phaser.Scene {
    */
   private async cast(events: readonly Extract<BoardEvent, { type: 'effect' }>[]): Promise<void> {
     const board = this.snapshot.board;
+    const finale = this.finaleWave;
+    this.finaleWave = false;
     const plan = planSweep(events, {
       rows: board.length,
       cols: board[0].length,
       reduced: this.reducedMotion,
       swap: this.lastSwap,
       special: (at) => this.specialAt(at),
+      // The finale's Arrows go off one after another, a fireworks rush.
+      stagger: finale ? FINALE.fire : undefined,
     });
     const t0 = this.start();
     this.sweep = { t0, plan };
+    this.waveCombo = events.some((event) => event.combo !== undefined);
     for (const step of plan.steps) {
       this.effects.cast(step, t0, this.look(step), this.reducedMotion);
       if (!this.reducedMotion) this.charge(step, t0);
       this.quake(step, t0);
+    }
+    // The impact of a big moment (a combo, a Rainbow Orb, the finale's first Arrow) lands with a beat
+    // of stillness, once per move.
+    const big = this.hitStopped || this.reducedMotion ? undefined
+      : finale ? plan.steps[0] : plan.steps.find((step) => bigMoment(step.event.special, step.event.combo));
+    if (big) {
+      this.hitStopped = true;
+      const revision = this.playbackRevision;
+      void this.later(t0, big.fire, 1, still).then((reached) => {
+        if (reached && this.current(revision)) this.hitStop(FEEL.hitStop);
+      });
     }
     // The clear, and the goal counters it moves, begin as the first gem pops.
     const lead = Math.min(plan.lead, 200);
@@ -1368,31 +1524,21 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
-  /** The camera shakes as an Arrow launches, harder for a Bomb, hardest for Bomb + Bomb. */
+  /**
+   * The camera shakes as a firing bursts, harder the more cells it reaches (see `shakeFor`): an Arrow
+   * lightly, a Bomb hard, Bomb + Bomb hardest, up to a cap.
+   */
   private quake(step: SweepStep, t0: number): void {
     if (this.reducedMotion || this.reducedFlashing || this.options.quality === 'low') return;
-    let at = step.fire;
-    let duration: number;
-    let intensity: number;
-    switch (step.kind) {
-      case 'arrow': duration = 150; intensity = 0.0016; break;
-      case 'cross':
-      case 'wide': duration = 240; intensity = 0.0032; break;
-      case 'bomb':
-        duration = step.event.combo === 'bomb-bomb' ? 360 : 230;
-        intensity = step.event.combo === 'bomb-bomb' ? 0.0075 : 0.0045;
-        break;
-      case 'wipe': duration = 900; intensity = 0.0022; break;
-      case 'flight':
-        if (!step.carried || step.release === undefined) return;
-        at = step.release;
-        duration = step.carried === 'bomb' ? 230 : 150;
-        intensity = step.carried === 'bomb' ? 0.0045 : 0.0016;
-        break;
-      default: return;
-    }
-    void this.later(t0, at, 1, still).then((fired) => {
-      if (fired && this.ready) this.shake(duration, intensity);
+    const carried = step.kind === 'flight';
+    if (carried && (!step.carried || step.release === undefined)) return;
+    const kind = carried ? (step.carried === 'bomb' ? 'bomb' : 'arrow') : step.kind;
+    // A Butterfly's first target is its landing cell; what it carries reaches the rest.
+    const shake = shakeFor(kind, step.event.targets.length - (carried ? 1 : 0), step.event.combo);
+    if (!shake) return;
+    const revision = this.playbackRevision;
+    void this.later(t0, carried ? step.release! : step.fire, 1, still).then((fired) => {
+      if (fired && this.current(revision)) this.shake(shake.duration, shake.intensity);
     });
   }
 
@@ -1537,6 +1683,15 @@ export class BoardScene extends Phaser.Scene {
       if (other.text === text || performance.now() - this.labelShown[slot]! > 150) this.retireLabel(slot);
       else top = other.y - label.height >= label.height / 2 ? other.y - label.height : Math.min(other.y + label.height, height - label.height / 2);
     });
+    // The praise word keeps the centre: a label it would cover moves above it, or below it.
+    const praise = this.praise;
+    if (praise.visible && Math.abs(praise.x - left) < (praise.displayWidth + label.width * fit) / 2) {
+      const gap = praise.displayHeight / 2 + label.height / 2;
+      if (Math.abs(praise.y - top) < gap + CELL * 0.35) {
+        const above = praise.y - gap - 2;
+        top = above >= label.height / 2 ? above : Math.min(praise.y + gap + CELL * 0.35, height - label.height / 2);
+      }
+    }
     const still = this.reducedMotion;
     // Placed now: the first progress step only runs on the next frame.
     label.setPosition(left, top).setScale((still ? 1 : 0.55) * fit).setVisible(true);
@@ -1553,6 +1708,92 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * "Great!", "Awesome!" … "FINALE!" pops in big in the centre of the board, holds, and fades, in
+   * about 700 ms (reduced motion: a short fade in place). It never holds up play or input, and it
+   * stands clear of creation labels (see `showLabel`).
+   */
+  private showPraise(word: PraiseWord, length: number = FEEL.praise): void {
+    const text = this.praise;
+    if (!this.ready || !text) return;
+    const token = ++this.praiseToken;
+    const look = PRAISE_LOOKS[word];
+    const width = this.snapshot.board[0].length * CELL;
+    const height = this.snapshot.board.length * CELL;
+    if (word !== this.praiseWord) {
+      // The look goes straight into the style, so the word renders once (each style setter would
+      // render it again). A one-line word's height depends only on the font, so it is known before.
+      // The fill runs from light at the top to the word's colour at the bottom.
+      const gradient = text.context.createLinearGradient(0, text.height * 0.2, 0, text.height * 0.8);
+      gradient.addColorStop(0, look.top);
+      gradient.addColorStop(1, look.bottom);
+      text.style.color = gradient;
+      text.style.stroke = look.stroke;
+      this.praiseWord = word;
+      text.setText(word);
+    }
+    text.setScale(1).setRotation(0).setAlpha(0);
+    // Kept inside the board at the pop's largest scale; shrunk to fit a narrow board.
+    const fit = Math.min(1, (width - 16) / (text.width * 1.18));
+    const x = width / 2;
+    const y = this.praiseSpot(text.width * fit, text.height * fit, width, height);
+    const still = this.reducedMotion;
+    const duration = still ? FEEL.praiseReduced : length;
+    text.setPosition(x, y).setScale((still ? 1 : 0.35) * fit).setVisible(true);
+    this.praiseUntil = performance.now() + duration;
+    if (!still && !this.reducedFlashing) {
+      this.effects.flare(x, y, Math.min(width, text.width * fit * 1.1), 380, this.start(), 0, 0.55);
+      this.effects.burstAt(x, y, look.spark, this.options.quality === 'low' ? 6 : 14, 2.4);
+    }
+    const current = () => this.praiseToken === token;
+    void this.progress(duration, (t) => {
+      if (!current() || !text.visible) return;
+      if (still) {
+        text.setAlpha(t < 0.15 ? t / 0.15 : t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1);
+      } else {
+        // Pops past full size with a little twist, settles, swells slowly, then drifts up and fades.
+        // The pop and the fade keep their pace (about 110, 100 and 200 ms); a longer word holds longer.
+        const ms = t * duration;
+        const out = duration - 200;
+        let scale: number;
+        let turn = 0;
+        if (ms < 110) {
+          const rise = ms / 110;
+          const ease = 1 - (1 - rise) * (1 - rise) * (1 - rise);
+          scale = 0.35 + 0.83 * ease;
+          turn = -0.12 * (1 - ease);
+        } else if (ms < 210) {
+          scale = 1.18 - 0.18 * sineInOut((ms - 110) / 100);
+        } else {
+          scale = 1 + 0.06 * (ms - 210) / (duration - 210);
+        }
+        const fade = ms < out ? 1 : 1 - (ms - out) / 200;
+        text.setScale(scale * fit).setRotation(turn).setAlpha(ms < 40 ? ms / 40 : fade)
+          .setPosition(x, y - (ms < out ? 0 : (ms - out) / 200 * CELL * 0.3));
+      }
+      if (t >= 1) text.setVisible(false);
+    }).then((finished) => {
+      if (!finished && current()) text.setVisible(false);
+    });
+  }
+
+  /**
+   * Where the praise word sits: the centre of the board, unless a creation label floats there; then
+   * the upper or the lower part of the board, whichever is free.
+   */
+  private praiseSpot(wordWidth: number, wordHeight: number, width: number, height: number): number {
+    const half = Math.min(height / 2, wordHeight * 0.6);
+    const spots = [height / 2, height * 0.3, height * 0.7];
+    for (const spot of spots) {
+      const y = Math.min(Math.max(spot, half), height - half);
+      const clear = this.labels.every((label) => !label.visible
+        || Math.abs(label.x - width / 2) >= (label.displayWidth + wordWidth) / 2
+        || Math.abs(label.y - y) >= (label.displayHeight + wordHeight) / 2 + CELL * 0.35);
+      if (clear) return y;
+    }
+    return height / 2;
+  }
+
   /** Fades a label out quickly, ending its float, so a newer label can take its spot. */
   private retireLabel(slot: number): void {
     const label = this.labels[slot];
@@ -1567,6 +1808,146 @@ export class BoardScene extends Phaser.Scene {
     }).then((finished) => {
       if (!finished && current()) label.setVisible(false);
     });
+  }
+
+  /**
+   * The finale: "FINALE!" pops, then each launch streaks in as a comet from above the top centre of
+   * the board, one after another, and its gem spins into its Arrow as the comet lands. The finale
+   * wave that follows fires those Arrows one after another (see `cast`).
+   */
+  private async playFinale(event: FinaleEvent): Promise<void> {
+    const revision = this.playbackRevision;
+    // The finale earns its own hit-stop, on its first Arrow.
+    this.hitStopped = false;
+    this.finaleWave = true;
+    this.showPraise('FINALE!', FEEL.finaleWord);
+    const launches = event.launches;
+    if (!launches.length) return;
+    if (this.reducedMotion) {
+      for (const launch of launches) void this.arm(launch, revision, false);
+      await this.wait(FINALE.reduced);
+      return;
+    }
+    const t0 = this.start();
+    const fromX = this.snapshot.board[0].length * CELL / 2;
+    const fromY = -CELL * 0.6;
+    const armed: Promise<unknown>[] = [];
+    for (const [index, launch] of launches.entries()) {
+      const { x, y } = center(launch.at);
+      const depart = FINALE.lead + index * FINALE.stagger;
+      // Comets fan out to either side, so they read as separate streaks.
+      const bend = (index % 2 ? 1 : -1) * CELL * (0.7 + 0.3 * (index % 3));
+      this.effects.comet(fromX, fromY, x, y + IMAGE_Y, t0 + depart, FINALE.flight, launch.tile.color, bend);
+      armed.push(this.later(t0, depart + FINALE.flight, 1, still).then((landed) => (
+        landed && this.current(revision) ? this.arm(launch, revision, true) : false
+      )));
+    }
+    await Promise.all(armed);
+  }
+
+  /** A finale launch's gem becomes its Arrow: with a spin, a flash and a burst unless `animate` is false. */
+  private arm(launch: FinaleEvent['launches'][number], revision: number, animate: boolean): Promise<boolean> {
+    const tile: Gem = launch.tile.special ? launch.tile : { ...launch.tile, special: 'lightning-row' };
+    const key = positionKey(launch.at);
+    const existing = this.slots.get(key);
+    if (existing !== undefined && existing !== tile.id) this.removeTile(existing);
+    const prior = this.visuals.get(tile.id);
+    if (prior) {
+      this.finishLanding(prior);
+      if (this.spring?.visual === prior) this.finishSpring();
+    }
+    const visual = this.addTile(tile, launch.at);
+    this.effects.burst(launch.at, tile.color, animate ? 10 : 3);
+    if (!animate) return Promise.resolve(true);
+    const { x, y } = center(launch.at);
+    const flash = !this.reducedFlashing;
+    if (flash) this.effects.flare(x, y + IMAGE_Y, CELL * 2.1, 280, this.start());
+    this.effects.burstAt(x, y, 0xfff4c4, this.options.quality === 'low' ? 3 : 6, 1.5);
+    const { container } = visual;
+    container.setDepth(12);
+    if (flash && visual.image.visible) visual.flash.setVisible(true).setAlpha(0.8);
+    const spin = this.progress(FINALE.spin, (t) => {
+      const ease = 1 - (1 - t) * (1 - t);
+      container.setRotation(-Math.PI * 2 * (1 - ease)).setScale(1 + 0.32 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (1 - t * 0.4));
+      if (visual.flash.visible) visual.flash.setAlpha(0.8 * (1 - t));
+    }).then((done) => {
+      if (done && this.current(revision)) {
+        container.setRotation(0).setScale(1).setDepth(10);
+        visual.flash.setVisible(false);
+      }
+      return done;
+    });
+    this.tails.push(spin);
+    return spin;
+  }
+
+  /**
+   * The level-start drop-in: every gem falls in from beyond the side gravity comes from, lane after
+   * lane and deepest first in each lane, speeding up as it falls and squashing as it lands (see
+   * `dropInTiming`). Resolves once all have landed; at once with reduced motion. Asked for before
+   * the scene is ready, it runs on the first frame, so the gems never show at rest first.
+   */
+  dropIn(direction: Direction = 'down'): Promise<void> {
+    if (this.ready) return this.startDropIn(direction);
+    this.pendingDrop?.resolve();
+    return new Promise((resolve) => { this.pendingDrop = { direction, resolve }; });
+  }
+
+  private async startDropIn(direction: Direction): Promise<void> {
+    if (!this.ready || this.reducedMotion) return;
+    this.wake();
+    const revision = this.playbackRevision;
+    const gravity = VECTORS[direction];
+    const vertical = gravity.row !== 0;
+    const board = this.snapshot.board;
+    const lanes = vertical ? board[0].length : board.length;
+    const depth = vertical ? board.length : board[0].length;
+    const timing = dropInTiming(lanes, depth);
+    const forward = gravity.row + gravity.col > 0;
+    const drops: Drop[] = [];
+    const blocking = new Set(this.snapshot.obstacles.filter(({ kind }) => !OBSTACLE_RULES[kind].passable).map(positionKey));
+    for (let lane = 0; lane < lanes; lane++) {
+      // The lane's cells from the side gravity comes from to the side it pulls towards; each
+      // contiguous run of playable cells fills from beyond its first cell.
+      let run: Position[] = [];
+      for (let step = 0; step <= depth; step++) {
+        const along = forward ? step : depth - 1 - step;
+        const at = vertical ? { row: along, col: lane } : { row: lane, col: along };
+        if (step < depth && this.playable(at) && !blocking.has(positionKey(at))) {
+          run.push(at);
+          continue;
+        }
+        if (!run.length) continue;
+        // A run at the board's edge comes in from beyond the canvas; one that starts inside the board
+        // (below a gap in its shape, or a blocker) is cropped at that edge.
+        const first = center(run[0]);
+        const inside = step - run.length > 0;
+        const clip: Clip | undefined = !inside ? undefined : vertical
+          ? { vertical, edge: first.y - gravity.row * CELL / 2, sign: gravity.row }
+          : { vertical, edge: first.x - gravity.col * CELL / 2, sign: gravity.col };
+        for (const cell of run) {
+          const visual = this.visualAt(cell);
+          if (!visual) continue;
+          this.finishLanding(visual);
+          const { x, y } = center(cell);
+          const entry = { x: x - gravity.col * run.length * CELL, y: y - gravity.row * run.length * CELL, clip };
+          visual.container.setPosition(entry.x, entry.y).setDepth(9);
+          if (clip) this.clipEntry(visual, clip);
+          // Deepest first: a gem's rank counts from the far side of its lane.
+          const rank = depth - 1 - (vertical ? (forward ? cell.row : depth - 1 - cell.row) : (forward ? cell.col : depth - 1 - cell.col));
+          const delay = Math.round(lane * timing.lane + rank * timing.rank);
+          drops.push({ visual, at: cell, x, y, distance: run.length, delay, entry, fall: timing.fall });
+        }
+        run = [];
+      }
+    }
+    // The gems wait out of sight while the first frames upload the board's art, which can take a
+    // while; the drop counts from the first frame after that, so none of it is skipped.
+    for (let frame = 0; frame < 2; frame++) {
+      if (!await this.wait(1) || !this.current(revision)) return;
+    }
+    this.lateness = 0;
+    await Promise.all(drops.map((drop) => this.drop(drop, gravity, revision)));
   }
 
   private startSwap(from: Position, to: Position): SwapAnimation | undefined {
@@ -1597,7 +1978,7 @@ export class BoardScene extends Phaser.Scene {
       this.moveSwapTile(second, from, duration, (t) => swapEase(t, behind)),
     ]).then((results) => results.every(Boolean));
     // Swaps start on input, between frames: count from now rather than from the last frame.
-    const now = Math.max(this.now(), performance.now());
+    const now = Math.max(this.now(), this.motionTime(performance.now()));
     return { from, to, a, b, first, second, finished, arrive: now + duration * MOTION.swapArrive };
   }
 
@@ -1702,14 +2083,18 @@ export class BoardScene extends Phaser.Scene {
     }
     if (event.tiles.length) this.ripple = { row: rows / event.tiles.length, col: cols / event.tiles.length };
     if (!popped) return;
-    // A new special's label says more than the score would.
-    if (!this.reducedMotion && event.score > 0 && !this.scoreText.visible && !made.length) {
+    // A cascade, a big wave or a combo earns a word in the centre of the board; an ordinary clear
+    // shows its score where it happened, unless a new special's label says more.
+    const word = praiseFor(event.cascade, event.tiles.length, this.waveCombo);
+    this.waveCombo = false;
+    if (word) {
+      this.showPraise(word);
+    } else if (!this.reducedMotion && event.score > 0 && !this.scoreText.visible && !made.length) {
       const { x, y } = center(event.tiles[Math.floor(event.tiles.length / 2)].at);
-      const feedback = ['MAGICAL!', 'SPECTACULAR!', 'UNSTOPPABLE!', 'REALM MASTER!', 'MIRTHMORA!'];
-      this.scoreText.setText(event.cascade > 1 ? feedback[Math.min(event.cascade - 2, feedback.length - 1)] : `+${event.score}`)
-        .setPosition(x, y - 12).setAlpha(1).setVisible(true);
+      this.scoreText.setText(`+${event.score}`).setPosition(x, y - 12).setScale(0.7).setAlpha(1).setVisible(true);
+      this.tweens.add({ targets: this.scoreText, scale: 1, duration: 110, ease: 'Back.Out' });
       this.tweens.add({
-        targets: this.scoreText, y: y - 39, alpha: 0, duration: 465, ease: 'Sine.Out',
+        targets: this.scoreText, y: y - 42, alpha: 0, duration: 520, delay: 60, ease: 'Sine.In',
         onComplete: () => this.scoreText.setVisible(false),
       });
     }
@@ -1954,16 +2339,17 @@ export class BoardScene extends Phaser.Scene {
     const sx = entry?.x ?? container.x;
     const sy = entry?.y ?? container.y;
     const clip = entry?.clip;
-    return this.progress(this.duration(fallDuration(drop.distance), true), (t) => {
+    return this.progress(drop.fall ?? this.duration(fallDuration(drop.distance), true), (t) => {
       const travel = t * (0.2 + 0.8 * t);
       container.setPosition(sx + (x - sx) * travel, sy + (y - sy) * travel);
       if (clip) this.clipEntry(visual, clip);
     }, drop.delay).then((arrived) => {
       if (arrived && this.current(revision)) {
         if (clip) {
-          visual.image.setCrop().setVisible(true);
-          container.setDepth(10);
+          visual.image.setCrop().setVisible(this.specials.get(visual) !== 'rainbow');
+          this.showLayers(visual, true);
         }
+        if (entry) container.setDepth(10);
         this.land(visual, x, y, gravity, drop.distance);
       }
       return arrived;
@@ -1971,12 +2357,15 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** Hides the part of an entering gem that is still beyond its lane's entry edge. */
-  private clipEntry({ container, image }: Visual, { vertical, edge, sign }: Clip): void {
+  private clipEntry(visual: Visual, { vertical, edge, sign }: Clip): void {
+    const { container, image } = visual;
     const scale = vertical ? container.scaleY : container.scaleX;
     const half = HALF * scale;
     const middle = vertical ? container.y + IMAGE_Y * scale : container.x;
     const hidden = Phaser.Math.Clamp(sign > 0 ? edge - (middle - half) : middle + half - edge, 0, half * 2);
-    if (hidden >= half * 2 - 0.01) {
+    // A special's other layers are not cropped: they show only once it is all the way in.
+    if (this.specials.has(visual)) this.showLayers(visual, hidden <= 0);
+    if (hidden >= half * 2 - 0.01 || this.specials.get(visual) === 'rainbow') {
       image.setVisible(false);
       return;
     }
@@ -1989,6 +2378,24 @@ export class BoardScene extends Phaser.Scene {
     const cut = hidden / (half * 2) * (vertical ? realHeight : realWidth);
     if (vertical) image.setCrop(0, sign > 0 ? cut : 0, realWidth, realHeight - cut);
     else image.setCrop(sign > 0 ? cut : 0, 0, realWidth - cut, realHeight);
+  }
+
+  /** Hides a special's art layers (back, icon, glint) while it enters, and shows them as they were. */
+  private showLayers(visual: Visual, show: boolean): void {
+    const { back, icon, glint } = visual;
+    if (!show) {
+      if (visual.layers !== undefined) return;
+      visual.layers = (back.visible ? 1 : 0) | (icon.visible ? 2 : 0) | (glint.visible ? 4 : 0);
+      back.setVisible(false);
+      icon.setVisible(false);
+      glint.setVisible(false);
+    } else if (visual.layers !== undefined) {
+      const layers = visual.layers;
+      visual.layers = undefined;
+      back.setVisible((layers & 1) !== 0);
+      icon.setVisible((layers & 2) !== 0);
+      glint.setVisible((layers & 4) !== 0);
+    }
   }
 
   /** A short squash on impact, anchored at the landing edge, then a small rebound to rest. */
