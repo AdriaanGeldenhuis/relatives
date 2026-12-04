@@ -2,7 +2,7 @@ import { BoardModel } from './BoardModel';
 import { CascadeEngine, RESOLUTION_LIMIT } from './CascadeEngine';
 import { detectMatches, hasMatchAt } from './MatchDetector';
 import { crossBlast, comboFor, firesOnSwipe } from './SpecialGemEngine';
-import { adjacent, BALANCE, OBSTACLE_RULES } from './rules';
+import { adjacent, BALANCE, comparePositions, OBSTACLE_RULES } from './rules';
 import type {
   ActionResult, BoardEvent, BoardSnapshot, Combo, GameAction, Gem, LevelDefinition,
   Position, Rejection, StartingCell, Swap,
@@ -11,12 +11,20 @@ import type {
 const IMPOSSIBLE_SHUFFLE = Symbol('unshufflable');
 const STABLE_PHASES = ['WAITING_FOR_INPUT', 'PAUSED', 'VICTORY', 'DEFEAT'] as const;
 
+export interface EngineOptions {
+  /**
+   * Play the Phase 3 finale when a win leaves moves (default true). Only a preview that asks whether a move wins,
+   * such as the hint, turns it off: the finale never changes whether a level is won, it only adds score after the win.
+   */
+  finale?: boolean;
+}
+
 /** Deterministic, synchronous rules. Animation and persistence consume the returned events and snapshot. */
 export class BoardEngine {
   private readonly model: BoardModel;
   private inputLocked = false;
 
-  constructor(level: LevelDefinition, snapshot?: BoardSnapshot) {
+  constructor(level: LevelDefinition, snapshot?: BoardSnapshot, private readonly options: EngineOptions = {}) {
     if (!Number.isInteger(level.rows) || !Number.isInteger(level.cols)
       || level.rows < 2 || level.rows > 20 || level.cols < 2 || level.cols > 20
       || !Number.isInteger(level.moves) || level.moves < 1
@@ -192,12 +200,51 @@ export class BoardEngine {
   private finish(events: BoardEvent[]): void {
     const model = this.model;
     if (model.data.objectives.every(({ definition, progress }) => progress >= definition.target)) {
+      if (this.options.finale !== false) this.finale(events);
       model.phase('VICTORY', events);
     } else if (model.data.movesRemaining === 0) {
       model.phase('DEFEAT', events);
     } else {
       if (this.findSwaps(true).length === 0 && !this.shuffle(events)) throw IMPOSSIBLE_SHUFFLE;
       model.phase('WAITING_FOR_INPUT', events);
+    }
+  }
+
+  /**
+   * Phase 3 finale, after every objective is complete: each move left (up to 12) turns a seeded random plain gem
+   * that no obstacle covers into a row or column Arrow with the same tile id, and they all fire as one wave with
+   * normal gravity and cascades. It spends no move and only adds score; objectives are capped at their targets.
+   * A board with no plain gem skips it, and a finale that cannot settle is dropped: the win stands either way.
+   */
+  private finale(events: BoardEvent[]): void {
+    const model = this.model;
+    const movesLeft = model.data.movesRemaining;
+    const pool = model.positions.filter((at) => {
+      const tile = model.tile(at);
+      return tile?.kind === 'gem' && !tile.special && !model.obstacle(at);
+    });
+    const count = Math.min(movesLeft, BALANCE.finaleLaunches, pool.length);
+    if (count <= 0) return;
+    const checkpoint = model.snapshot();
+    const settled = events.length;
+    // A partial Fisher-Yates shuffle picks the cells; then each launch, in board order, picks its direction.
+    for (let index = 0; index < count; index++) {
+      const pick = index + model.rng.integer(pool.length - index);
+      [pool[index], pool[pick]] = [pool[pick]!, pool[index]!];
+    }
+    const launches = pool.slice(0, count).sort(comparePositions).map((cell) => {
+      const at = { ...cell };
+      const tile: Gem = { ...model.tile(at) as Gem, special: model.rng.integer(2) ? 'lightning-column' : 'lightning-row' };
+      model.place(at, tile);
+      return { at, tile };
+    });
+    events.push({ type: 'finale', launches, movesLeft });
+    try {
+      new CascadeEngine(model, events, model.level.normalGravity ?? 'down').resolve({ fire: launches.map(({ at }) => at) });
+    } catch (error) {
+      if (error !== RESOLUTION_LIMIT) throw error;
+      model.restore(checkpoint);
+      events.length = settled;
     }
   }
 

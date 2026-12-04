@@ -28,6 +28,15 @@ describe('published level packs', () => {
       expect(snapshot.movesRemaining, level.id).toBe(replay!.movesLeft)
       const hash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
       expect(hash, level.id).toBe(replay!.hash)
+      expect(snapshot.score, level.id).toBe(replay!.score)
+      // The Phase 3 finale only adds score after the win: without it the same actions win with the same moves left.
+      const plain = new BoardEngine(level, undefined, { finale: false })
+      for (const action of replay!.actions as GameAction[]) plain.dispatch(action)
+      const before = plain.getSnapshot()
+      expect(before.phase, level.id).toBe('VICTORY')
+      expect([before.movesRemaining, before.turn, before.objectives], level.id)
+        .toEqual([snapshot.movesRemaining, snapshot.turn, snapshot.objectives])
+      expect(snapshot.score, level.id).toBeGreaterThan(before.score)
     }
   })
 
