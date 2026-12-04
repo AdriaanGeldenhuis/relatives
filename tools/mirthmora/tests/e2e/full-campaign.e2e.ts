@@ -95,7 +95,8 @@ test('every campaign board can be won offline and unlocks its milestone', async 
       }
       await expect(page.locator('#dialog-title')).toHaveText('Level complete');
       await expect(page.getByTestId('score')).toHaveText(replay.score.toLocaleString('en-US'));
-      await expect(page.getByTestId('moves')).toHaveText(String(replay.movesLeft));
+      // A won board's HUD shows 0 moves (the finale launches every move left); the replay's movesLeft stays in the snapshot.
+      await expect(page.getByTestId('moves')).toHaveText('0');
       totalGold += level.gold;
       spendableStars += replay.score >= level.starThresholds[2]! ? 3 : replay.score >= level.starThresholds[1]! ? 2 : 1;
       await expect(page.locator('[data-wallet-gold]')).toHaveText(totalGold.toLocaleString('en-US'));

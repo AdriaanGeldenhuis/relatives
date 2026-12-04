@@ -1,5 +1,5 @@
 import type {
-  Board, BoardSnapshot, Direction, GemColor, LevelDefinition, ObjectiveDefinition, ObjectiveProgress, Position, Special, SpecialTarget,
+  Board, BoardSnapshot, Direction, GemColor, LevelDefinition, ObjectiveDefinition, ObjectiveProgress, ObstacleKind, Position, Special, SpecialTarget,
 } from '../core/types';
 import { dailyForDate, expeditions, featuredExpedition, FOREST_FINALE } from '../levels';
 import { TRAIL_UNLOCK_LEVEL } from '../levels/trail';
@@ -62,6 +62,84 @@ export function describeObjective(definition: ObjectiveDefinition): { title: str
       ? { ...specials[definition.special], special: definition.special }
       : { title: 'Fire specials', detail: 'Swipe special gems to fire them', graphic: 'specials', special: 'any' };
   }
+}
+
+/* Goals in plain words, with singular and plural: "Collect 9 Ruby Hearts", "Break 1 Ice", "Free the Fern Moth". */
+type Noun = readonly [verb: string, one: string, many: string];
+const gemNouns: Record<GemColor, Noun> = {
+  ruby: ['Collect', 'Ruby Heart', 'Ruby Hearts'], sapphire: ['Collect', 'Sapphire Crystal', 'Sapphire Crystals'],
+  gold: ['Collect', 'Golden Star', 'Golden Stars'], emerald: ['Collect', 'Emerald Leaf', 'Emerald Leaves'],
+  amethyst: ['Collect', 'Amethyst Diamond', 'Amethyst Diamonds'], amber: ['Collect', 'Amber Stone', 'Amber Stones'],
+};
+const obstacleNouns: Record<ObstacleKind | 'any', Noun> = {
+  ice: ['Break', 'Ice', 'Ice'], crate: ['Break', 'Crate', 'Crates'], stone: ['Break', 'Stone Barrier', 'Stone Barriers'],
+  vines: ['Clear', 'Magical Vine', 'Magical Vines'], chain: ['Break', 'Locked Chain', 'Locked Chains'],
+  treasure: ['Open', 'Treasure Box', 'Treasure Boxes'], barrier: ['Break', 'Layered Barrier', 'Layered Barriers'], any: ['Break', 'Obstacle', 'Obstacles'],
+};
+const specialNouns: Record<SpecialTarget | 'any', Noun> = {
+  lightning: ['Fire', 'Arrow', 'Arrows'], 'lightning-row': ['Fire', 'Row Arrow', 'Row Arrows'], 'lightning-column': ['Fire', 'Column Arrow', 'Column Arrows'],
+  bomb: ['Set off', 'Bomb', 'Bombs'], butterfly: ['Send', 'Butterfly', 'Butterflies'], rainbow: ['Fire', 'Rainbow Orb', 'Rainbow Orbs'], any: ['Fire', 'special', 'specials'],
+};
+const scoreNoun: Noun = ['Score', 'point', 'points'];
+
+function goalNoun(definition: ObjectiveDefinition): Noun | undefined {
+  switch (definition.kind) {
+    case 'collect': return gemNouns[definition.color];
+    case 'destroy': return obstacleNouns[definition.obstacle ?? 'any'];
+    case 'activate': return specialNouns[definition.special ?? 'any'];
+    case 'score': return scoreNoun;
+    default: return undefined;
+  }
+}
+
+const counted = (count: number, [, one, many]: Noun, more = false) => `${format(count)}${more ? ' more' : ''} ${count === 1 ? one : many}`;
+
+/** A goal as a plain instruction: "Collect 9 Ruby Hearts". With `more`, the rest of a goal already started: "Break 2 more Ice". */
+export function goalSentence(definition: ObjectiveDefinition, left = definition.target, more = false): string {
+  const noun = goalNoun(definition);
+  if (noun) return `${noun[0]} ${counted(left, noun, more)}`;
+  const named = 'objectId' in definition && definition.objectId ? `the ${creatureName(definition.objectId)}` : undefined;
+  const creatures = named ?? (left === 1 && !more ? 'the creature' : `${format(left)}${more ? ' more' : ''} ${left === 1 ? 'creature' : 'creatures'}`);
+  return definition.kind === 'rescue' ? `Free ${creatures}` : `Guide ${creatures} to an exit`;
+}
+
+/** What a goal still needs, as a noun: "2 Ruby Hearts", "1 Ice", "the Fern Moth", "1 lost creature". */
+export function goalLeft(definition: ObjectiveDefinition, left: number): string {
+  const noun = goalNoun(definition);
+  if (noun) return counted(left, noun);
+  if ('objectId' in definition && definition.objectId) return `the ${creatureName(definition.objectId)}`;
+  return counted(left, definition.kind === 'rescue' ? ['', 'trapped creature', 'trapped creatures'] : ['', 'lost creature', 'lost creatures']);
+}
+
+/** "a", "a and b", "a, b and c". */
+const listing = (parts: readonly string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+
+/** Goals not finished yet, with what each still needs. */
+export function goalsLeft(items: readonly ObjectiveProgress[]): { definition: ObjectiveDefinition; left: number; started: boolean }[] {
+  return items.flatMap(({ definition, progress }) => progress < definition.target
+    ? [{ definition, left: definition.target - progress, started: progress > 0 }] : []);
+}
+
+/**
+ * The out-of-moves line. A near miss (every goal left within 3, or within a quarter of its target) cheers the player on:
+ * "So close! Only 2 Ruby Hearts and 1 Ice to go!". Otherwise a calm line names what is left.
+ */
+export function defeatSummary(items: readonly ObjectiveProgress[]): { near: boolean; text: string; markup: string } {
+  const left = goalsLeft(items);
+  const near = left.length > 0 && left.every(({ definition, left: count }) => count <= 3 || count <= definition.target * 0.25);
+  const list = listing(left.map(item => goalLeft(item.definition, item.left)));
+  const text = !left.length ? 'Give the puzzle another try with a different approach.'
+    : near ? `So close! Only ${list} to go!` : `Still to go: ${list}. Give the puzzle another try with a different approach.`;
+  const chips = left.map(item => `<li>${objectiveIcon(describeObjective(item.definition))}<span>${escape(format(item.left))}</span></li>`).join('');
+  return {
+    near, text,
+    markup: `<p class="dialog-copy defeat-copy${near ? ' defeat-copy--near' : ''}" data-defeat-message>${escape(text)}</p>${chips ? `<ul class="goals-left" aria-hidden="true">${chips}</ul>` : ''}`,
+  };
+}
+
+/** The goals shown and announced as a level starts: the whole goal, or what is left of it when a saved run resumes. */
+export function startGoals(items: readonly ObjectiveProgress[]): { details: ReturnType<typeof describeObjective>; text: string }[] {
+  return goalsLeft(items).map(({ definition, left, started }) => ({ details: describeObjective(definition), text: goalSentence(definition, left, started) }));
 }
 
 function objectiveIcon(details: ReturnType<typeof describeObjective>): string {
@@ -138,8 +216,16 @@ function shiftNote(data: BoardSnapshot, level: LevelDefinition, activeGravity?: 
   return delivery ? '' : `<span class="board-shift-label" data-board-shift${label ? '' : ' hidden'}>${label ? `${icon(direction)} ${label} ${direction}` : ''}</span>`;
 }
 
+/**
+ * The moves the HUD shows. A won board shows 0: every move left was launched as an Arrow in the finale (the counter counts
+ * down as they launch), on a live win and when a won run is reopened alike. The snapshot keeps the moves the player had
+ * left, so mastery ("finish with N moves left") and the victory summary still use snapshot.movesRemaining.
+ */
+export const shownMoves = (data: BoardSnapshot) => data.phase === 'VICTORY' ? 0 : data.movesRemaining;
+
 function moveCount(data: BoardSnapshot): string {
-  return `<div class="move-count" data-move-count aria-live="polite" aria-atomic="true"><strong data-testid="moves" data-low="${data.movesRemaining <= 4}">${data.movesRemaining}</strong> <span class="move-unit">${data.movesRemaining === 1 ? 'move' : 'moves'}<span class="move-left"> left</span></span></div>`;
+  const moves = shownMoves(data);
+  return `<div class="move-count" data-move-count aria-live="polite" aria-atomic="true"><strong data-testid="moves" data-low="${data.phase !== 'VICTORY' && moves <= 4}">${moves}</strong> <span class="move-unit">${moves === 1 ? 'move' : 'moves'}<span class="move-left"> left</span></span></div>`;
 }
 
 export function boardStats(levelLabel: string, data: BoardSnapshot, level: LevelDefinition, preview: boolean, activeGravity?: Direction): string {
@@ -233,13 +319,14 @@ export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: 
     // Board-first play screen: compact HUD, the board, a message dock for Lumi and notes, then the controls.
     return `<div class="stage game-stage play-stage" data-world="${escape(level.worldId)}" style="${ratio}"><section class="game-column" aria-label="Game board">
     <h1 class="sr-only">${escape(level.name)}</h1>
+    <p class="sr-only" data-goal-announce aria-live="polite"></p>
     ${playHud(label, state, level)}
     <div class="board-area">
       <div class="board-slot">
         <div class="board-frame">
           <div id="board-host" class="board-host" style="${ratio}"></div>
           <div class="special-tip-layer" data-special-tip aria-live="polite"></div>
-          ${options.intro ? levelIntro(worldName, level.name, levelText(label)) : ''}
+          ${options.intro ? levelIntro(worldName, level.name, levelText(label), state.objectives) : ''}
         </div>
       </div>
       <div class="board-dock">
@@ -264,13 +351,28 @@ export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: 
   </section></div>`;
 }
 
-/** Level title card shown over the board for a moment when a level starts or resumes. */
-function levelIntro(world: string, name: string, number: string): string {
-  return `<div class="level-intro" aria-hidden="true">
+/**
+ * Level title card shown over the board for a moment when a level starts or resumes, with its goals in plain words.
+ * It floats in the board frame, so it never moves the board. Screen readers hear the goals from [data-goal-announce].
+ */
+function levelIntro(world: string, name: string, number: string, goals: readonly ObjectiveProgress[]): string {
+  const items = startGoals(goals);
+  return `<div class="level-intro${items.length ? ' level-intro--goals' : ''}" aria-hidden="true">
     <span class="level-intro__world">${icon('leaf')} ${escape(world)}</span>
     <strong class="level-intro__name">${escape(name)}</strong>
     <span class="level-intro__number">${escape(number)}</span>
+    ${items.length ? `<ul class="level-intro__goals">${items.map(({ details, text }) => `<li class="level-intro__goal">${objectiveIcon(details)}<span>${escape(text)}</span></li>`).join('')}</ul>` : ''}
   </div>`;
+}
+
+/** The "Tap to skip" pill over the bottom of the board while the finale plays (main.ts). */
+export function finaleSkip(): string {
+  return `<button type="button" class="finale-skip" data-action="skip-finale">${icon('skip')}<span>Tap to skip</span></button>`;
+}
+
+/** The ×N combo meter pinned to the top of the board frame during a cascade (main.ts showCombo). */
+export function comboMeter(): string {
+  return '<div class="combo-meter" aria-hidden="true"><span class="combo-meter__chip"><span class="combo-meter__x">×</span><strong class="combo-meter__count"></strong><span class="combo-meter__label">Combo</span></span></div>';
 }
 
 /* How to Play mini-boards: each special card loops a tiny 5 × 5 board in pure CSS (style.css, "mini-boards").
@@ -469,10 +571,14 @@ export function specialTipMarkup(kind: TipKind, cosmetic: string): string {
     <p class="special-tip__copy"><b>Lumi</b> <span data-special-tip-text>${escape(tipText[kind])}</span></p></div></div>`;
 }
 
-export function victorySummary({ rating, score, starsEarned, goldEarned, next }: {
-  rating?: number; score: number; starsEarned: number; goldEarned: number; next?: string;
+/** The finale's share of a win: the score gained after the finale event, and the moves the player had left. */
+export interface FinaleResult { bonus: number; movesLeft: number }
+
+export function victorySummary({ rating, score, starsEarned, goldEarned, next, finale }: {
+  rating?: number; score: number; starsEarned: number; goldEarned: number; next?: string; finale?: FinaleResult;
 }): string {
-  return `${rating === undefined ? '' : stars(rating, 'result-stars')}<div class="victory-totals"><span>Score <strong>${format(score)}</strong></span>${starsEarned ? `<span>${icon('star')} <strong>+${starsEarned}</strong> ${starsEarned === 1 ? 'Star' : 'Stars'}</span>` : ''}${goldEarned ? `<span>${icon('coin')} <strong>+${goldEarned}</strong> Gold</span>` : ''}</div>${next ? `<p class="victory-next">Up next <strong>${escape(next)}</strong></p>` : ''}`;
+  const bonus = finale?.bonus ? `<p class="victory-finale" data-finale-bonus>${icon('arrow-row')}<span>Finale bonus <strong>+${format(finale.bonus)}</strong></span><span class="victory-finale__moves">${finale.movesLeft} ${finale.movesLeft === 1 ? 'move' : 'moves'} left</span></p>` : '';
+  return `${rating === undefined ? '' : stars(rating, 'result-stars')}${bonus}<div class="victory-totals"><span>Score <strong>${format(score)}</strong></span>${starsEarned ? `<span>${icon('star')} <strong>+${starsEarned}</strong> ${starsEarned === 1 ? 'Star' : 'Stars'}</span>` : ''}${goldEarned ? `<span>${icon('coin')} <strong>+${goldEarned}</strong> Gold</span>` : ''}</div>${next ? `<p class="victory-next">Up next <strong>${escape(next)}</strong></p>` : ''}`;
 }
 
 function page(

@@ -13,6 +13,7 @@ const paths: Record<string, string> = {
   coin: '<circle cx="12" cy="12" r="9"/><path d="m12 6 4 6-4 6-4-6 4-6Z"/>',
   play: '<path d="m8 4 12 8-12 8V4Z" fill="currentColor" stroke="none"/>',
   pause: '<path d="M9 5v14m6-14v14" stroke-width="3.2"/>',
+  skip: '<path d="M2.5 5.5 10 12l-7.5 6.5v-13Zm8 0L18 12l-7.5 6.5v-13Z" fill="currentColor" stroke="none"/><path d="M20.6 5.5v13" stroke-width="2.4"/>',
   close: '<path d="m5 5 14 14M19 5 5 19"/>',
   back: '<path d="m14 6-6 6 6 6"/>',
   hint: '<path d="M8 17h8m-6 4h4M8 17c0-3.8-3-4.1-3-8a7 7 0 0 1 14 0c0 3.9-3 4.2-3 8"/>',
