@@ -1,10 +1,10 @@
 import type Phaser from 'phaser';
-import type { ObstacleKind, Special } from '../../core/types';
+import { GEM_COLORS } from '../../core/types';
+import type { GemColor, ObstacleKind } from '../../core/types';
 
 /** Every texture is drawn on a 128-unit grid; `paint` scales it up so it stays sharp on dense screens. */
 const SIZE = 128;
 const TAU = Math.PI * 2;
-const SPECIALS: readonly Special[] = ['lightning-row', 'lightning-column', 'butterfly', 'bomb', 'rainbow'];
 const BLOCKERS: readonly ObstacleKind[] = ['ice', 'crate', 'stone', 'vines', 'chain', 'treasure', 'barrier'];
 
 function paint(
@@ -73,96 +73,317 @@ function circle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: num
   ctx.fill();
 }
 
+/** Texture keys shared by the board scene and its effects. */
+export const ART = {
+  arrowRow: 'mm-special-lightning-row',
+  arrowColumn: 'mm-special-lightning-column',
+  wings: 'mm-special-butterfly',
+  orb: 'mm-special-rainbow',
+  glass: 'mm-orb-glass',
+  glint: 'mm-fx-glint',
+  spark: 'mm-fx-spark',
+  glow: 'mm-fx-glow',
+  head: 'mm-fx-head',
+} as const;
+export const bombArt = (color: GemColor): string => `mm-special-bomb-${color}`;
+
+/**
+ * Where the bomb art puts its emblem recess and its fuse tip, in texture units from the centre of
+ * the 128-unit grid; the scene scales these to the displayed size.
+ */
+export const BOMB_EMBLEM = { x: -3, y: 9, radius: 31 };
+export const BOMB_FUSE = { x: 49, y: -56 };
+
+const BOMB_TONES: Record<GemColor, readonly [string, string, string]> = {
+  ruby: ['#ffb3c3', '#f0345e', '#6a0c2c'],
+  sapphire: ['#bde5ff', '#2b8ff5', '#0d3075'],
+  gold: ['#fff6bf', '#f7c128', '#7a4c08'],
+  emerald: ['#c0ffe0', '#1cc27d', '#07492f'],
+  amethyst: ['#efd3ff', '#a04af0', '#3d1170'],
+  amber: ['#ffd3aa', '#fb7d24', '#77300a'],
+};
+const OUTLINE = '#1a0b26';
+
+/**
+ * Arrow: a bold double-headed arrow across the whole gem, with a dark outline, a warm glow and a
+ * white-to-gold core, so it reads on every gem colour. Drawn across; columns turn it upright.
+ */
+function drawArrow(ctx: CanvasRenderingContext2D, upright: boolean, scale: number): void {
+  if (upright) {
+    ctx.translate(64, 64);
+    ctx.rotate(Math.PI / 2);
+    ctx.translate(-64, -64);
+  }
+  const shaft = 9;
+  const head = 29;
+  ctx.beginPath();
+  ctx.moveTo(5, 64);
+  ctx.lineTo(36, 64 - head);
+  ctx.lineTo(36, 64 - shaft);
+  ctx.lineTo(92, 64 - shaft);
+  ctx.lineTo(92, 64 - head);
+  ctx.lineTo(123, 64);
+  ctx.lineTo(92, 64 + head);
+  ctx.lineTo(92, 64 + shaft);
+  ctx.lineTo(36, 64 + shaft);
+  ctx.lineTo(36, 64 + head);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(255, 214, 110, 0.95)';
+  // Shadow blur ignores the canvas transform, so it follows the paint scale by hand.
+  ctx.shadowBlur = 9 * scale;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 9;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  const core = ctx.createLinearGradient(0, 64 - head, 0, 64 + head);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.45, '#fff8d6');
+  core.addColorStop(0.62, '#ffe27a');
+  core.addColorStop(1, '#ffb52e');
+  ctx.fillStyle = core;
+  ctx.fill();
+  ctx.lineCap = 'round';
+  path(ctx, [[18, 64], [110, 64]], 'rgba(255, 255, 255, 0.95)', 3.2);
+}
+
+/** Bomb: a round body in the gem's colour, a dark recess for the gem emblem, and a short fuse. */
+function drawBomb(ctx: CanvasRenderingContext2D, color: GemColor, scale: number): void {
+  const [light, mid, dark] = BOMB_TONES[color];
+  const cx = 61;
+  const cy = 71;
+  const radius = 49;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // The fuse cord and its metal cap sit behind the body's outline.
+  ctx.beginPath();
+  ctx.moveTo(92, 34);
+  ctx.quadraticCurveTo(101, 13, 64 + BOMB_FUSE.x, 64 + BOMB_FUSE.y);
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 10;
+  ctx.stroke();
+  ctx.strokeStyle = '#d9b27a';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(93, 36);
+  ctx.rotate(0.66);
+  roundedRectangle(ctx, -11, -8, 22, 15, 4);
+  ctx.fillStyle = OUTLINE;
+  ctx.fill();
+  roundedRectangle(ctx, -8, -5.5, 16, 10, 3);
+  const metal = ctx.createLinearGradient(-8, -6, 8, 6);
+  metal.addColorStop(0, '#fff3cf');
+  metal.addColorStop(0.5, '#c3a170');
+  metal.addColorStop(1, '#6d5233');
+  ctx.fillStyle = metal;
+  ctx.fill();
+  ctx.restore();
+  ctx.shadowColor = 'rgba(12, 4, 22, 0.8)';
+  ctx.shadowBlur = 6 * scale;
+  circle(ctx, cx, cy, radius + 4, OUTLINE);
+  ctx.shadowBlur = 0;
+  const body = ctx.createRadialGradient(cx - 17, cy - 21, 3, cx, cy, radius);
+  body.addColorStop(0, light);
+  body.addColorStop(0.38, mid);
+  body.addColorStop(0.8, mid);
+  body.addColorStop(1, dark);
+  circle(ctx, cx, cy, radius, body);
+  // A rim light along the lower right and a gloss highlight at the upper left.
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 4, 0.15, 1.45);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(cx - 19, cy - 25);
+  ctx.rotate(-0.62);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 13, 7, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.fill();
+  ctx.restore();
+  const x = 64 + BOMB_EMBLEM.x;
+  const y = 64 + BOMB_EMBLEM.y;
+  const recess = ctx.createRadialGradient(x, y - 4, 6, x, y, BOMB_EMBLEM.radius);
+  recess.addColorStop(0, 'rgba(255, 248, 232, 0.55)');
+  recess.addColorStop(0.6, 'rgba(255, 240, 220, 0.18)');
+  recess.addColorStop(1, 'rgba(14, 5, 24, 0.55)');
+  circle(ctx, x, y, BOMB_EMBLEM.radius, recess);
+  ctx.beginPath();
+  ctx.arc(x, y, BOMB_EMBLEM.radius, 0, TAU);
+  ctx.strokeStyle = 'rgba(26, 11, 38, 0.7)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+}
+
+/** Butterfly wings that sit behind a smaller gem; the scene flaps them by squeezing them sideways. */
+function drawWings(ctx: CanvasRenderingContext2D, scale: number): void {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(64, 0);
+    ctx.scale(side, 1);
+    ctx.translate(-64, 0);
+    const upper = new Path2D();
+    upper.moveTo(66, 56);
+    upper.bezierCurveTo(76, 18, 112, 2, 122, 22);
+    upper.bezierCurveTo(129, 40, 110, 62, 70, 64);
+    upper.closePath();
+    const lower = new Path2D();
+    lower.moveTo(68, 66);
+    lower.bezierCurveTo(98, 64, 122, 80, 113, 104);
+    lower.bezierCurveTo(104, 124, 76, 108, 67, 72);
+    lower.closePath();
+    ctx.shadowColor = 'rgba(255, 196, 240, 0.9)';
+    ctx.shadowBlur = 7 * scale;
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 7;
+    ctx.stroke(lower);
+    ctx.stroke(upper);
+    ctx.shadowBlur = 0;
+    const top = ctx.createLinearGradient(70, 60, 120, 10);
+    top.addColorStop(0, '#ff4fb4');
+    top.addColorStop(0.5, '#ffa13a');
+    top.addColorStop(1, '#fff7a8');
+    ctx.fillStyle = top;
+    ctx.fill(upper);
+    const bottom = ctx.createLinearGradient(70, 68, 112, 112);
+    bottom.addColorStop(0, '#ff63a8');
+    bottom.addColorStop(1, '#a24dff');
+    ctx.fillStyle = bottom;
+    ctx.fill(lower);
+    path(ctx, [[74, 56], [96, 34], [114, 22]], 'rgba(255, 248, 205, 0.85)', 2.6);
+    circle(ctx, 112, 30, 6.5, '#fffbea');
+    circle(ctx, 103, 98, 5.5, '#fffbea');
+    circle(ctx, 112, 30, 3, '#ff4fb4');
+    ctx.restore();
+  }
+  for (const side of [-1, 1]) {
+    const antenna: [number, number][] = [[64 + side * 5, 30], [64 + side * 10, 16], [64 + side * 17, 9]];
+    path(ctx, antenna, OUTLINE, 5);
+    path(ctx, antenna, '#ffe7a3', 2);
+    circle(ctx, 64 + side * 18, 8, 5, OUTLINE);
+    circle(ctx, 64 + side * 18, 8, 3, '#fff2b8');
+  }
+}
+
+/** Rainbow Orb: the spinning colour ring. Its glass highlight is a separate, still texture. */
 function drawOrb(ctx: CanvasRenderingContext2D): void {
   const ring = typeof ctx.createConicGradient === 'function'
     ? ctx.createConicGradient(-0.65, 64, 64)
     : ctx.createLinearGradient(17, 32, 110, 96);
-  for (const [offset, color] of ['#9d7dff', '#39dbf0', '#4dffc4', '#fff5a7', '#ff818d', '#c971ff', '#9d7dff'].entries()) {
-    ring.addColorStop(offset / 6, color);
-  }
-  circle(ctx, 64, 64, 50, '#221842');
-  circle(ctx, 64, 62, 47, ring);
-  const glass = ctx.createRadialGradient(44, 42, 1, 62, 62, 48);
-  glass.addColorStop(0, '#fff6ff');
-  glass.addColorStop(0.17, 'rgba(255,249,255,.56)');
-  glass.addColorStop(0.65, 'rgba(38,24,107,.04)');
-  glass.addColorStop(1, 'rgba(37,20,84,.63)');
-  circle(ctx, 64, 62, 43, glass);
+  const colors = ['#ff4d6d', '#ffad3b', '#fff36b', '#4dff9a', '#3bd5ff', '#7c6bff', '#ff5ce1', '#ff4d6d'];
+  for (const [offset, color] of colors.entries()) ring.addColorStop(offset / (colors.length - 1), color);
+  circle(ctx, 64, 64, 54, OUTLINE);
+  circle(ctx, 64, 64, 50, ring);
+  const core = ctx.createRadialGradient(64, 64, 2, 64, 64, 30);
+  core.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  core.addColorStop(0.4, 'rgba(255, 252, 240, 0.5)');
+  core.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  circle(ctx, 64, 64, 30, core);
   ctx.lineWidth = 3;
-  ctx.strokeStyle = '#fff1ff';
-  ctx.beginPath();
-  ctx.ellipse(64, 64, 53, 15, -0.51, 0.19, 2.75);
-  ctx.stroke();
-  for (const [x, y, r] of [[39, 32, 6], [83, 53, 3], [27, 96, 4], [97, 25, 3]]) circle(ctx, x, y, r, '#fffaf1');
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  for (let spoke = 0; spoke < 3; spoke++) {
+    ctx.beginPath();
+    ctx.arc(64, 64, 30, spoke * TAU / 3, spoke * TAU / 3 + 1.1);
+    ctx.stroke();
+  }
 }
 
-function drawSpecial(ctx: CanvasRenderingContext2D, kind: Special, scale: number): void {
-  if (kind === 'rainbow') {
-    drawOrb(ctx);
-    return;
+function drawGlass(ctx: CanvasRenderingContext2D): void {
+  const shade = ctx.createRadialGradient(50, 46, 8, 64, 64, 52);
+  shade.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  shade.addColorStop(0.75, 'rgba(40, 20, 90, 0)');
+  shade.addColorStop(1, 'rgba(30, 12, 70, 0.42)');
+  circle(ctx, 64, 64, 50, shade);
+  ctx.save();
+  ctx.translate(46, 40);
+  ctx.rotate(-0.7);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 17, 9, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255, 246, 255, 0.85)';
+  ctx.beginPath();
+  ctx.ellipse(64, 64, 55, 15, -0.51, 0.19, 2.75);
+  ctx.stroke();
+  for (const [x, y, r] of [[83, 53, 3], [30, 92, 3.5], [96, 28, 3]]) circle(ctx, x, y, r, '#fffaf1');
+}
+
+/** A soft white streak that runs along an Arrow. */
+function drawGlint(ctx: CanvasRenderingContext2D): void {
+  ctx.translate(64, 64);
+  ctx.scale(1, 0.32);
+  const fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 60);
+  fill.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  fill.addColorStop(0.4, 'rgba(255, 246, 210, 0.55)');
+  fill.addColorStop(1, 'rgba(255, 230, 160, 0)');
+  circle(ctx, 0, 0, 60, fill);
+}
+
+/** A four-pointed spark: the bomb's lit fuse and the butterfly's trail. */
+function drawSpark(ctx: CanvasRenderingContext2D): void {
+  const halo = ctx.createRadialGradient(64, 64, 0, 64, 64, 46);
+  halo.addColorStop(0, 'rgba(255, 250, 220, 0.95)');
+  halo.addColorStop(0.35, 'rgba(255, 190, 80, 0.55)');
+  halo.addColorStop(1, 'rgba(255, 120, 40, 0)');
+  circle(ctx, 64, 64, 46, halo);
+  ctx.beginPath();
+  for (let point = 0; point < 8; point++) {
+    const angle = point * Math.PI / 4 - Math.PI / 2;
+    const reach = point % 2 ? 9 : 40;
+    ctx.lineTo(64 + Math.cos(angle) * reach, 64 + Math.sin(angle) * reach);
   }
+  ctx.closePath();
+  ctx.fillStyle = '#fffbe8';
+  ctx.fill();
+}
+
+function drawGlow(ctx: CanvasRenderingContext2D): void {
+  const fill = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  fill.addColorStop(0, 'rgba(255, 252, 240, 1)');
+  fill.addColorStop(0.3, 'rgba(255, 226, 150, 0.6)');
+  fill.addColorStop(0.65, 'rgba(255, 170, 90, 0.18)');
+  fill.addColorStop(1, 'rgba(255, 150, 80, 0)');
+  circle(ctx, 64, 64, 64, fill);
+}
+
+/** A flying arrowhead with a fading tail, pointing right. */
+function drawHead(ctx: CanvasRenderingContext2D, scale: number): void {
+  const tail = ctx.createLinearGradient(0, 0, 84, 0);
+  tail.addColorStop(0, 'rgba(255, 220, 120, 0)');
+  tail.addColorStop(1, 'rgba(255, 246, 210, 0.9)');
+  ctx.beginPath();
+  ctx.moveTo(0, 62);
+  ctx.lineTo(76, 51);
+  ctx.lineTo(76, 77);
+  ctx.lineTo(0, 66);
+  ctx.closePath();
+  ctx.fillStyle = tail;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(120, 64);
+  ctx.lineTo(64, 27);
+  ctx.lineTo(80, 64);
+  ctx.lineTo(64, 101);
+  ctx.closePath();
   ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.shadowColor = '#21112c';
-  // Shadow blur ignores the canvas transform, so it follows the paint scale by hand.
-  ctx.shadowBlur = 12 * scale;
-  if (kind === 'lightning-row' || kind === 'lightning-column') {
-    ctx.translate(64, 63);
-    if (kind === 'lightning-column') ctx.rotate(Math.PI / 2);
-    ctx.translate(-64, -63);
-    ctx.beginPath();
-    ctx.moveTo(9, 72);
-    ctx.lineTo(70, 30);
-    ctx.lineTo(66, 55);
-    ctx.lineTo(119, 49);
-    ctx.lineTo(53, 96);
-    ctx.lineTo(61, 69);
-    ctx.closePath();
-    ctx.strokeStyle = '#102052';
-    ctx.lineWidth = 12;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = gradient(ctx, '#fffaf0', '#ecf9ff', '#30a8fb');
-    ctx.fill();
-    path(ctx, [[20, 68], [64, 40], [60, 59], [107, 54]], '#fff9ef', 3);
-  } else if (kind === 'butterfly') {
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(64, 63);
-      ctx.scale(side, 1);
-      ctx.beginPath();
-      ctx.moveTo(4, 2);
-      ctx.bezierCurveTo(18, -36, 55, -44, 51, -22);
-      ctx.bezierCurveTo(49, -9, 39, 1, 19, 7);
-      ctx.bezierCurveTo(47, 8, 40, 34, 25, 34);
-      ctx.bezierCurveTo(13, 34, 5, 20, 4, 2);
-      ctx.strokeStyle = '#3b164b';
-      ctx.lineWidth = 9;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = gradient(ctx, '#fff8b2', '#f6a731', '#e45acb');
-      ctx.fill();
-      path(ctx, [[10, 4], [27, -13], [41, -22]], '#fff1a5', 3.8);
-      circle(ctx, 30, 21, 5.5, '#aa49c9');
-      ctx.restore();
-    }
-    ctx.shadowBlur = 0;
-    path(ctx, [[53, 37], [64, 55], [75, 37]], '#fff4dd', 5);
-    path(ctx, [[64, 51], [64, 91]], '#fff4dd', 8);
-  } else {
-    path(ctx, [[76, 42], [85, 23], [104, 21]], '#211135', 17);
-    circle(ctx, 57, 76, 42, '#211135');
-    ctx.shadowBlur = 0;
-    path(ctx, [[76, 42], [85, 23], [104, 21]], '#ffb458', 7);
-    circle(ctx, 57, 73, 37, gradient(ctx, '#ffc583', '#d85263', '#67216c'));
-    circle(ctx, 57, 73, 29, gradient(ctx, '#8e537c', '#52295c', '#252050'));
-    circle(ctx, 44, 57, 8, '#f2b98b');
-    circle(ctx, 62, 81, 10, '#ff724e');
-    circle(ctx, 60, 78, 5, '#ffdb80');
-    path(ctx, [[105, 8], [105, 32]], '#fff1a6', 4);
-    path(ctx, [[94, 20], [117, 20]], '#fff1a6', 4);
-    circle(ctx, 105, 20, 6, '#fff7d3');
-  }
+  ctx.shadowColor = 'rgba(255, 214, 110, 1)';
+  ctx.shadowBlur = 10 * scale;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  const core = ctx.createLinearGradient(0, 24, 0, 104);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.5, '#fff3c0');
+  core.addColorStop(1, '#ffb52e');
+  ctx.fillStyle = core;
+  ctx.fill();
 }
 
 function drawPod(ctx: CanvasRenderingContext2D): void {
@@ -273,7 +494,18 @@ function drawChain(ctx: CanvasRenderingContext2D): void {
 /** `scale` 2 paints 256 px textures for high quality; 1 keeps 128 px for the low-quality canvas renderer. */
 export function installBoardTextures(textures: Phaser.Textures.TextureManager, scale = 2): void {
   paint(textures, 'mm-delivery', scale, drawPod);
-  for (const special of SPECIALS) paint(textures, `mm-special-${special}`, scale, (ctx) => drawSpecial(ctx, special, scale));
+  paint(textures, ART.arrowRow, scale, (ctx) => drawArrow(ctx, false, scale));
+  paint(textures, ART.arrowColumn, scale, (ctx) => drawArrow(ctx, true, scale));
+  for (const color of GEM_COLORS) paint(textures, bombArt(color), scale, (ctx) => drawBomb(ctx, color, scale));
+  paint(textures, ART.wings, scale, (ctx) => drawWings(ctx, scale));
+  paint(textures, ART.orb, scale, drawOrb);
+  paint(textures, ART.glass, scale, drawGlass);
+  paint(textures, ART.head, scale, (ctx) => drawHead(ctx, scale));
+  // Soft, small or fast-moving art needs only half the resolution.
+  const soft = Math.max(1, scale / 2);
+  paint(textures, ART.glint, soft, drawGlint);
+  paint(textures, ART.spark, soft, drawSpark);
+  paint(textures, ART.glow, soft, drawGlow);
   for (const kind of BLOCKERS) {
     paint(textures, `mm-obstacle-${kind}`, scale, (ctx) => {
       switch (kind) {

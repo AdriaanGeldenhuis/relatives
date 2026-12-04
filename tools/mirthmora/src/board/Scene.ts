@@ -1,14 +1,39 @@
 import Phaser from 'phaser';
 import { adjacent, OBSTACLE_RULES, positionKey, samePosition } from '../core/rules';
-import type { ActionResult, Board, BoardEvent, BoardSnapshot, Direction, LocatedTile, Obstacle, Position, Special, Swap, Tile } from '../core/types';
-import { installBoardTextures } from './art/textures';
+import type { ActionResult, Board, BoardEvent, BoardSnapshot, Direction, Gem, GemColor, LocatedTile, Obstacle, Position, Special, Swap, Tile } from '../core/types';
+import { ART, BOMB_EMBLEM, BOMB_FUSE, bombArt, installBoardTextures } from './art/textures';
 import { BoardEffects, CELL, center } from './effects';
+import type { SpellLook } from './effects';
+import { planSweep } from './sweep';
+import type { SweepPlan, SweepStep } from './sweep';
 
 type Visual = {
   container: Phaser.GameObjects.Container;
+  /** Behind the gem: a Bomb's body or a Butterfly's wings. */
+  back: Phaser.GameObjects.Image;
   image: Phaser.GameObjects.Image;
-  icon: Phaser.GameObjects.Image;
   flash: Phaser.GameObjects.Image;
+  /** Over the gem: an Arrow, or the Rainbow Orb's colour ring. */
+  icon: Phaser.GameObjects.Image;
+  /** An Arrow's shimmer, a Bomb's fuse spark, or the Rainbow Orb's glass. */
+  glint: Phaser.GameObjects.Image;
+  /** Offsets the idle animation so specials do not move in lockstep. */
+  phase: number;
+  color?: GemColor;
+};
+/** One gem leaving the board in a clear (see `playClear`). */
+type Pop = {
+  id: number;
+  visual: Visual;
+  at: Position;
+  color?: GemColor;
+  /** A Butterfly taking off: it disappears without popping, the flying one takes over. */
+  vanish: boolean;
+  /** Thrown outward by a blast (board units). */
+  push: { x: number; y: number } | null;
+  x: number;
+  y: number;
+  scale: number;
 };
 type BlockerVisual = {
   image: Phaser.GameObjects.Image;
@@ -84,6 +109,30 @@ const FLASH_ART = 'mm-gem-flash';
 const SIZE = CELL * 0.95;
 const HALF = SIZE / 2;
 const IMAGE_Y = -2;
+/** Board units per unit of the 128-unit special art (see art/textures.ts), shown at the gem's size. */
+const ART_UNIT = SIZE / 128;
+/** A Bomb shows its gem as an emblem on its body; a Butterfly holds a smaller gem between its wings. */
+const EMBLEM = { x: BOMB_EMBLEM.x * ART_UNIT, y: BOMB_EMBLEM.y * ART_UNIT, size: BOMB_EMBLEM.radius * 2.4 * ART_UNIT };
+const FUSE = { x: BOMB_FUSE.x * ART_UNIT, y: BOMB_FUSE.y * ART_UNIT };
+const BUTTERFLY_GEM = SIZE * 0.64;
+/**
+ * While only the specials' idle animation runs, the loop sleeps between frames and this timer wakes
+ * it; the next animation frame after it lands about two display frames later, so about 30 fps.
+ */
+const AMBIENT_INTERVAL = 22;
+/** A match that makes a special: its gems slide into the new special's cell, which then spins in. */
+const CREATION = { slide: 120, appear: 200, label: 700 };
+/** The label's font size in board units: about 20 CSS px on a 320 px wide phone. */
+const LABEL_SIZE = 38;
+const LABELS: Record<Special, { text: string; color: string }> = {
+  'lightning-row': { text: 'ARROW!', color: '#fff4b8' },
+  'lightning-column': { text: 'ARROW!', color: '#fff4b8' },
+  bomb: { text: 'BOMB!', color: '#ffc27a' },
+  butterfly: { text: 'BUTTERFLY!', color: '#ffc8f1' },
+  rainbow: { text: 'RAINBOW!', color: '#ffffff' },
+};
+/** A popping gem caught in a blast is thrown this far outward (board units). */
+const BLAST_PUSH = 16;
 /** How far (in cells) a swapped gem overshoots its new cell, and a refused one its home cell. */
 const SWAP_OVERSHOOT = 3 / CELL;
 const REFUSE_OVERSHOOT = 3.5 / CELL;
@@ -185,7 +234,6 @@ export class BoardScene extends Phaser.Scene {
   private renderScale: number;
   private backdrop?: Phaser.GameObjects.Image;
   private backdropVersion = 0;
-  private wave = 0;
   /** Off-screen painter for hints, selection and Realm Shift marks; baked into `overlayImage`. */
   private overlay!: Phaser.GameObjects.Graphics;
   private overlayImage?: Phaser.GameObjects.Image;
@@ -197,7 +245,24 @@ export class BoardScene extends Phaser.Scene {
   private asleep = false;
   private waking = false;
   private wakeRequested = 0;
+  /** Frame time for the specials' idle animation. */
+  private clock = 0;
+  private ambientTimer?: ReturnType<typeof setTimeout>;
+  /** This frame was woken only for the idle animation: render it and sleep again. */
+  private ambientTick = false;
+  /** Strength of the camera shake under way, so a weaker one does not cut it short. */
+  private shaking = 0;
   private effects!: BoardEffects;
+  /** The firing plan of the wave being shown: when each cell pops (see `cast` and `playClear`). */
+  private sweep?: { t0: number; plan: SweepPlan };
+  /** The swap that started the move being played: combos fire from its cells. */
+  private lastSwap?: Swap;
+  /** Specials made by a match appear once the matched gems have slid in (scene time). */
+  private readonly creating = new Map<Visual, number>();
+  /** When the gems of the latest match that made a special have slid into its cell (scene time). */
+  private slideEnd = 0;
+  /** "ARROW!", "BOMB!" … floating up from a newly made special. */
+  private readonly labels: Phaser.GameObjects.Text[] = [];
   private scoreText!: Phaser.GameObjects.Text;
   private hintGhost!: Phaser.GameObjects.Image;
   private ready = false;
@@ -224,7 +289,8 @@ export class BoardScene extends Phaser.Scene {
     this.cameras.main.setOrigin(0, 0).setZoom(this.renderScale);
     this.drawBackdrop();
     this.overlay = this.make.graphics(undefined, false);
-    this.effects = new BoardEffects(this, this.options.quality);
+    this.effects = new BoardEffects(this, this.options.quality, BOARD_ART);
+    this.effects.setBoard(this.snapshot.board[0].length, this.snapshot.board.length);
     this.hintGhost = this.add.image(0, 0, BOARD_ART, 'ruby').setDepth(26).setVisible(false);
     this.scoreText = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif',
@@ -235,6 +301,18 @@ export class BoardScene extends Phaser.Scene {
       strokeThickness: 4,
       resolution: this.renderScale,
     }).setDepth(35).setOrigin(0.5).setVisible(false);
+    for (let index = 0; index < 2; index++) {
+      this.labels.push(this.add.text(0, 0, '', {
+        fontFamily: "'Outfit Variable', 'Trebuchet MS', system-ui, sans-serif",
+        fontSize: `${LABEL_SIZE}px`,
+        fontStyle: '900',
+        color: '#fff6cf',
+        stroke: '#2a0f3d',
+        strokeThickness: 10,
+        shadow: { offsetX: 0, offsetY: 3, color: '#12051f', blur: 6, fill: true, stroke: true },
+        resolution: this.renderScale,
+      }).setDepth(36).setOrigin(0.5).setVisible(false));
+    }
     this.ready = true;
     this.renderStable(this.snapshot);
     this.paintOverlay();
@@ -248,22 +326,37 @@ export class BoardScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     this.asleep = false;
     this.advanceMotions(time);
-    const sparking = this.effects.update(Math.min(delta, 50), this.reducedFlashing);
-    const ambient = !this.reducedMotion && !this.reducedFlashing && this.options.quality !== 'low' && this.specials.size > 0;
+    const sparking = this.effects.update(time, Math.min(delta, 50), this.reducedFlashing);
+    const ambient = this.ambient();
     if (ambient) {
-      this.wave = Math.sin(time / 290) * 0.5 + 0.5;
+      this.clock = time;
       this.specials.forEach(this.animateSpecial);
     }
-    if (ambient || sparking || this.motions.length || this.pendingAnimations.size || this.tweens.tweens.length
+    const tick = this.ambientTick;
+    this.ambientTick = false;
+    if (sparking || this.motions.length || this.pendingAnimations.size || this.tweens.tweens.length
       || this.cameras.main.shakeEffect.isRunning) {
       this.idleFrames = 0;
-    } else if (++this.idleFrames >= IDLE_FRAMES) {
+    } else if (tick || ++this.idleFrames >= IDLE_FRAMES) {
       // Nothing moves: stop the loop instead of redrawing the same board every frame. This frame
-      // still renders; `wake` restarts the loop as soon as anything changes.
+      // still renders; `wake` restarts the loop as soon as anything changes. Idle specials keep
+      // animating at a lower frame rate, woken by a timer.
       this.asleep = true;
       this.game.loop.sleep();
+      if (ambient && this.ambientTimer === undefined) this.ambientTimer = setTimeout(this.ambientWake, AMBIENT_INTERVAL);
     }
   }
+
+  private ambient(): boolean {
+    return !this.reducedMotion && !this.reducedFlashing && this.options.quality !== 'low' && this.specials.size > 0;
+  }
+
+  private readonly ambientWake = (): void => {
+    this.ambientTimer = undefined;
+    if (!this.ready || !this.ambient()) return;
+    this.ambientTick = true;
+    this.wake();
+  };
 
   /**
    * Restarts a sleeping game loop on the next animation frame. Every change to the board calls this
@@ -298,13 +391,49 @@ export class BoardScene extends Phaser.Scene {
     return this.asleep ? performance.now() : this.time.now;
   }
 
-  private readonly animateSpecial = (special: Special, { icon }: Visual): void => {
-    const wave = this.wave;
-    if (special === 'rainbow') icon.setAngle(wave * 13 - 6.5);
-    else if (special === 'butterfly') icon.setDisplaySize(40 - wave * 6, 40);
-    else if (special === 'bomb') icon.setDisplaySize(39 + wave * 3, 39 + wave * 3);
-    else icon.setAngle(wave * 6 - 3);
+  private readonly animateSpecial = (special: Special, visual: Visual): void => {
+    this.pose(visual, special, this.clock + visual.phase);
   };
+
+  /**
+   * Places a special's layers for its idle animation at `time` (ms): an Arrow pulses while a
+   * shimmer runs along it, a Bomb wobbles with a flickering fuse, a Butterfly flaps its wings and
+   * the Rainbow Orb spins. `time` null is the resting pose. Allocates nothing; it runs every frame.
+   */
+  private pose({ back, image, flash, icon, glint }: Visual, special: Special, time: number | null): void {
+    const t = time ?? 0;
+    const still = time === null;
+    if (special === 'lightning-row' || special === 'lightning-column') {
+      const rest = SIZE / icon.frame.realWidth;
+      icon.setScale(still ? rest : rest * (1 + 0.035 * Math.sin(t / 260)));
+      // A shimmer runs along the arrow every 1.6 s, then rests.
+      const run = (t % 1600) / 1000;
+      const along = (run - 0.5) * SIZE * 0.9;
+      const across = special === 'lightning-row';
+      glint.setPosition(across ? along : 0, IMAGE_Y + (across ? 0 : along))
+        .setAlpha(still || run >= 1 ? 0 : Math.sin(Math.PI * run) * 0.95);
+    } else if (special === 'bomb') {
+      const angle = still ? 0 : Math.sin(t / 210) * 0.07;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      back.setRotation(angle);
+      image.setRotation(angle).setPosition(EMBLEM.x * cos - EMBLEM.y * sin, IMAGE_Y + EMBLEM.x * sin + EMBLEM.y * cos);
+      flash.setRotation(angle).setPosition(image.x, image.y);
+      const flicker = still ? 1 : 0.82 + 0.18 * Math.sin(t / 31) * Math.sin(t / 47);
+      glint.setPosition(FUSE.x * cos - FUSE.y * sin, IMAGE_Y + FUSE.x * sin + FUSE.y * cos)
+        .setScale(flicker * 26 / glint.frame.realWidth).setRotation(still ? 0 : t / 90);
+    } else if (special === 'butterfly') {
+      const rest = SIZE * 1.04 / back.frame.realWidth;
+      // Two quick flaps, then a glide.
+      const beat = (t % 1500) / 1500;
+      const flap = still || beat > 0.5 ? 0 : Math.abs(Math.sin(beat * Math.PI * 4));
+      back.setScale(rest * (1 - 0.42 * flap), rest);
+      image.setY(IMAGE_Y + 3 + (still ? 0 : Math.sin(t / 380) * 1.4));
+      flash.setY(image.y);
+    } else if (special === 'rainbow') {
+      icon.setAngle(still ? 0 : (t * 0.05) % 360);
+    }
+  }
 
   /** Follows the host's size: `scale` device pixels per board unit. */
   setRenderScale(scale: number): void {
@@ -316,6 +445,7 @@ export class BoardScene extends Phaser.Scene {
     this.drawBackdrop();
     this.bakeOverlay();
     this.scoreText.setResolution(scale);
+    for (const label of this.labels) label.setResolution(scale);
   }
 
   cancel(): void {
@@ -323,6 +453,8 @@ export class BoardScene extends Phaser.Scene {
     this.stopPulse();
     this.releaseDrag(false);
     this.ready = false;
+    if (this.ambientTimer !== undefined) clearTimeout(this.ambientTimer);
+    this.ambientTimer = undefined;
   }
 
   private stopPlayback(): void {
@@ -333,10 +465,14 @@ export class BoardScene extends Phaser.Scene {
     this.inFlight.clear();
     this.finishDecorations();
     this.effects?.reset();
+    this.sweep = undefined;
+    this.lastSwap = undefined;
+    this.creating.clear();
     if (this.scoreText) {
       this.tweens.killTweensOf(this.scoreText);
       this.scoreText.setVisible(false);
     }
+    for (const label of this.labels) label.setVisible(false);
   }
 
   render(snapshot: BoardSnapshot): void {
@@ -421,7 +557,7 @@ export class BoardScene extends Phaser.Scene {
         this.tweens.killTweensOf(this.hintGhost);
         this.hintGhost.setVisible(false);
       }
-      for (const [{ icon }, special] of this.specials) icon.setAngle(0).setDisplaySize(special === 'rainbow' ? SIZE : 40, special === 'rainbow' ? SIZE : 40);
+      for (const [visual, special] of this.specials) this.pose(visual, special, null);
     }
     if (this.reducedMotion) {
       this.releaseDrag(false);
@@ -492,6 +628,8 @@ export class BoardScene extends Phaser.Scene {
     const revision = ++this.playbackRevision;
     this.cascade = 1;
     this.ripple = null;
+    this.sweep = undefined;
+    this.lastSwap = undefined;
     this.wake();
     // Landings and a drag spring-back from before this move keep running; each stage finishes them
     // only for the gems it moves (see startSwap, playClear, drop and the shuffle).
@@ -501,6 +639,8 @@ export class BoardScene extends Phaser.Scene {
       await this.finishSwap(animation, false);
     }
     let creations: Promise<void>[] = [];
+    /** Specials made by a match in this move: they get the creation moment and a label. */
+    const made = new Set<BoardEvent>();
     for (let index = 0; index < events.length && revision === this.playbackRevision; index++) {
       const event = events[index];
       const settling = event.type === 'fall' || event.type === 'deliver' || event.type === 'refill'
@@ -530,9 +670,21 @@ export class BoardScene extends Phaser.Scene {
         continue;
       }
       if (event.type === 'create') {
-        creations.push(this.showCreation(event));
+        creations.push(this.showCreation(event, made.has(event)));
         continue;
       }
+      if (event.type === 'clear') {
+        // A match's new specials follow its clear directly; boosters and Rainbow combos make theirs elsewhere.
+        const specials: Extract<BoardEvent, { type: 'create' }>[] = [];
+        for (let next = index + 1; events[next]?.type === 'create'; next++) {
+          const creation = events[next] as Extract<BoardEvent, { type: 'create' }>;
+          specials.push(creation);
+          made.add(creation);
+        }
+        await this.playClear(event, specials);
+        continue;
+      }
+      if (event.type === 'swap' && event.valid) this.lastSwap = event;
       const phase = events[index + 1];
       const refill = events[index + 2];
       if (event.type === 'fall' && phase?.type === 'phase' && phase.phase === 'REFILLING' && refill?.type === 'refill') {
@@ -674,12 +826,49 @@ export class BoardScene extends Phaser.Scene {
   private takeVisual(): Visual {
     const available = this.visualPool.pop();
     if (available) return available;
+    const back = this.add.image(0, IMAGE_Y, ART.wings).setVisible(false);
     const image = this.add.image(0, IMAGE_Y, BOARD_ART, 'ruby').setDisplaySize(SIZE, SIZE);
     const flash = this.add.image(0, IMAGE_Y, BOARD_ART, 'ruby').setDisplaySize(SIZE, SIZE)
       .setBlendMode(Phaser.BlendModes.ADD).setTintFill(0xffffff).setVisible(false);
-    const icon = this.add.image(20, -20, 'mm-special-bomb').setDisplaySize(32, 32);
-    const container = this.add.container(0, 0, [image, flash, icon]).setDepth(10);
-    return { container, image, icon, flash };
+    const icon = this.add.image(0, IMAGE_Y, ART.orb).setVisible(false);
+    const glint = this.add.image(0, IMAGE_Y, ART.glint).setVisible(false);
+    const container = this.add.container(0, 0, [back, image, flash, icon, glint]).setDepth(10);
+    return { container, back, image, icon, flash, glint, phase: Math.random() * 10000 };
+  }
+
+  /** Lays out a gem's layers: a plain gem, or one of the four specials (see `pose` for their idle motion). */
+  private dress(visual: Visual, tile: Gem): void {
+    const { back, image, flash, icon, glint } = visual;
+    const special = tile.special;
+    back.setVisible(false).setRotation(0).setPosition(0, IMAGE_Y);
+    icon.setVisible(false).setRotation(0).setPosition(0, IMAGE_Y);
+    glint.setVisible(false).setRotation(0).setAlpha(1).setPosition(0, IMAGE_Y).setBlendMode(Phaser.BlendModes.ADD);
+    let size = SIZE;
+    let x = 0;
+    let y = IMAGE_Y;
+    if (special === 'lightning-row' || special === 'lightning-column') {
+      icon.setTexture(special === 'lightning-row' ? ART.arrowRow : ART.arrowColumn).setDisplaySize(SIZE, SIZE).setVisible(true);
+      glint.setTexture(ART.glint).setDisplaySize(30, 30).setAngle(special === 'lightning-row' ? 0 : 90).setVisible(true);
+    } else if (special === 'bomb') {
+      back.setTexture(bombArt(tile.color)).setDisplaySize(SIZE, SIZE).setVisible(true);
+      glint.setTexture(ART.spark).setDisplaySize(26, 26).setVisible(true);
+      size = EMBLEM.size;
+      x = EMBLEM.x;
+      y += EMBLEM.y;
+    } else if (special === 'butterfly') {
+      back.setTexture(ART.wings).setDisplaySize(SIZE * 1.04, SIZE * 1.04).setVisible(true);
+      size = BUTTERFLY_GEM;
+      y += 3;
+    } else if (special === 'rainbow') {
+      icon.setTexture(ART.orb).setDisplaySize(SIZE, SIZE).setVisible(true);
+      glint.setTexture(ART.glass).setDisplaySize(SIZE, SIZE).setBlendMode(Phaser.BlendModes.NORMAL).setVisible(true);
+    }
+    image.setTexture(BOARD_ART, tile.color).setDisplaySize(size, size).setRotation(0).setPosition(x, y)
+      .setVisible(special !== 'rainbow');
+    if (this.flashArt) flash.setTexture(`${FLASH_ART}-${tile.color}`);
+    else flash.setTexture(BOARD_ART, tile.color);
+    flash.setDisplaySize(size, size).setRotation(0).setPosition(x, y);
+    if (special) this.pose(visual, special, null);
   }
 
   private addTile(tile: Tile, at: Position): Visual {
@@ -691,29 +880,19 @@ export class BoardScene extends Phaser.Scene {
     // A gem springing back to this very cell keeps its spring; its tween ends exactly here.
     const spring = this.spring;
     if (spring?.visual !== visual || spring.x !== x || spring.y !== y) visual.container.setPosition(x, y);
-    visual.image.setCrop().setAlpha(1).setPosition(0, IMAGE_Y);
+    visual.image.setCrop().setAlpha(1);
     visual.flash.setVisible(false).setAlpha(0);
-    visual.icon.setAngle(0);
     this.specials.delete(visual);
     if (tile.kind === 'object') {
-      visual.image.setTexture('mm-delivery').setDisplaySize(SIZE, SIZE).setVisible(true);
+      visual.color = undefined;
+      visual.image.setTexture('mm-delivery').setDisplaySize(SIZE, SIZE).setRotation(0).setPosition(0, IMAGE_Y).setVisible(true);
+      visual.back.setVisible(false);
       visual.icon.setVisible(false);
+      visual.glint.setVisible(false);
     } else {
-      visual.image.setTexture(BOARD_ART, tile.color).setDisplaySize(SIZE, SIZE).setVisible(tile.special !== 'rainbow');
-      if (this.flashArt) visual.flash.setTexture(`${FLASH_ART}-${tile.color}`);
-      else visual.flash.setTexture(BOARD_ART, tile.color);
-      visual.flash.setDisplaySize(SIZE, SIZE);
-      if (tile.special) {
-        const rainbow = tile.special === 'rainbow';
-        this.specials.set(visual, tile.special);
-        visual.icon
-          .setTexture(`mm-special-${tile.special}`)
-          .setPosition(rainbow ? 0 : 15, rainbow ? -2 : -14)
-          .setDisplaySize(rainbow ? SIZE : 40, rainbow ? SIZE : 40)
-          .setVisible(true);
-      } else {
-        visual.icon.setVisible(false);
-      }
+      visual.color = tile.color;
+      this.dress(visual, tile);
+      if (tile.special) this.specials.set(visual, tile.special);
     }
     return visual;
   }
@@ -1049,26 +1228,160 @@ export class BoardScene extends Phaser.Scene {
     this.pulse = { visual, tween };
   }
 
+  /**
+   * Shows one wave of firings: each special charges and bursts, and its heads, blast, flight or
+   * beams sweep the board; a special they reach fires when they reach it (see `sweep.ts`). The
+   * clear that follows pops each gem as a sweep reaches it.
+   */
   private async cast(events: readonly Extract<BoardEvent, { type: 'effect' }>[]): Promise<void> {
-    const hasCombo = events.some((event) => event.combo);
-    const spellDuration = (event: typeof events[number]) => {
-      const code = event.combo ?? event.special ?? '';
-      if (code.includes('butterfly')) return 200;
-      if (code.includes('bomb')) return 178;
-      if (code.includes('rainbow')) return 158;
-      return 108;
-    };
-    const duration = this.duration(Math.max(...events.map(spellDuration)), true);
-    for (const event of events) {
-      if (!this.reducedMotion) this.effects.cast(event, duration);
-      this.effects.burst(event.at, undefined, this.reducedMotion ? 2 : 10);
+    const board = this.snapshot.board;
+    const plan = planSweep(events, {
+      rows: board.length,
+      cols: board[0].length,
+      reduced: this.reducedMotion,
+      swap: this.lastSwap,
+      special: (at) => this.specialAt(at),
+    });
+    const t0 = this.start();
+    this.sweep = { t0, plan };
+    for (const step of plan.steps) {
+      this.effects.cast(step, t0, this.look(step), this.reducedMotion);
+      if (!this.reducedMotion) this.charge(step, t0);
+      this.quake(step, t0);
     }
-    if (hasCombo && !this.reducedMotion && !this.reducedFlashing && this.options.quality !== 'low') {
-      // Phaser scales the shake by the camera's pixel size and its zoom, then zooms it again; both grow with
-      // the render scale, so divide that out to keep the shake at about 0.26 % of the board's width on screen.
-      this.cameras.main.shake(120, 0.0026 / (this.renderScale * this.renderScale));
+    // The clear, and the goal counters it moves, begin as the first gem pops.
+    const lead = Math.min(plan.lead, 200);
+    if (lead > 4) await this.wait(lead);
+  }
+
+  private visualAt(at: Position): Visual | undefined {
+    const id = this.slots.get(positionKey(at));
+    return id === undefined ? undefined : this.visuals.get(id);
+  }
+
+  private specialAt(at: Position): Special | undefined {
+    const visual = this.visualAt(at);
+    return visual && this.specials.get(visual);
+  }
+
+  /** Scene time from which a chained stage counts, like `progress` (it makes up for a late frame). */
+  private start(): number {
+    return this.now() - (this.latenessFrame === this.time.now ? this.lateness : 0);
+  }
+
+  /** A motion over `duration` ms that starts `offset` ms after a wave that started at `t0`. */
+  private later(t0: number, offset: number, duration: number, step: (t: number) => void): Promise<boolean> {
+    const motion = this.progress(duration, step, t0 + offset - this.start());
+    this.tails.push(motion);
+    return motion;
+  }
+
+  /** The cells a combo consumed: where the swap ended, and where it started. */
+  private comboCells(step: SweepStep): Position[] {
+    const swap = this.lastSwap;
+    if (!step.event.combo || !swap || !samePosition(swap.to, step.event.at)) return [step.event.at];
+    return [step.event.at, swap.from];
+  }
+
+  /** A flying Butterfly looks like the one that took off, carrying the special it was swapped with. */
+  private look(step: SweepStep): SpellLook {
+    if (step.kind !== 'flight') return {};
+    const look: SpellLook = {};
+    for (const at of this.comboCells(step)) {
+      const visual = this.visualAt(at);
+      const special = visual && this.specials.get(visual);
+      if (!visual || !special) continue;
+      if (special === 'butterfly' && !look.color) look.color = visual.color;
+      else if (special === 'bomb') look.carry = bombArt(visual.color ?? 'ruby');
+      else if (special === 'lightning-row' || special === 'lightning-column') look.carry = special === 'lightning-row' ? ART.arrowRow : ART.arrowColumn;
     }
-    await this.wait(duration);
+    return look;
+  }
+
+  /**
+   * The firing special gets ready on its own cell before it bursts: an Arrow swells and glows, a
+   * Bomb swells and shivers while its fuse burns, an Orb lifts and spins. A combo's partner slides
+   * into the firing cell. Each pops (see `playClear`) when it fires.
+   */
+  private charge(step: SweepStep, t0: number): void {
+    const { kind, event } = step;
+    if (kind === 'flight' || kind === 'strike') return;
+    const origin = center(step.origin);
+    const cells = this.comboCells(step);
+    const owned = cells.length > 1 || (event.special !== undefined && this.specialAt(event.at) === event.special);
+    if (!owned) return;
+    const flash = !this.reducedFlashing;
+    const lead = Math.max(1, step.fire - step.start);
+    for (const at of cells) {
+      const visual = this.visualAt(at);
+      if (!visual) continue;
+      const { container } = visual;
+      this.finishLanding(visual);
+      if (this.spring?.visual === visual) this.finishSpring();
+      const home = center(at);
+      const orb = kind === 'beams' && this.specials.get(visual) === 'rainbow';
+      if (kind === 'beams' && !orb) continue;
+      const swell = kind === 'bomb' ? 1.32 : orb ? 1.3 : 1.22;
+      const shiver = kind === 'bomb' ? 1.6 : 0;
+      // An Orb holds its lift until its last beam has landed.
+      const until = orb ? Math.max(lead, (this.sweep?.plan.hits.get(positionKey(at)) ?? step.fire) - step.start) : lead;
+      let started = false;
+      void this.later(t0, step.start, until, (t) => {
+        if (!started) {
+          started = true;
+          container.setDepth(12);
+          if (flash && visual.image.visible) visual.flash.setVisible(true);
+        }
+        const rise = Math.min(1, t * until / lead);
+        const ease = rise * (2 - rise);
+        const jitter = shiver * rise;
+        container.setScale(1 + (swell - 1) * ease)
+          .setPosition(
+            home.x + (origin.x - home.x) * ease + (jitter ? Math.sin(t * until * 0.11) * jitter : 0),
+            home.y + (origin.y - home.y) * ease + (orb ? -8 * ease : 0) + (jitter ? Math.cos(t * until * 0.17) * jitter : 0),
+          );
+        if (orb) container.setRotation(t * until * 0.012);
+        if (flash && visual.flash.visible) visual.flash.setAlpha(0.6 * ease);
+      });
+    }
+  }
+
+  /** The camera shakes as an Arrow launches, harder for a Bomb, hardest for Bomb + Bomb. */
+  private quake(step: SweepStep, t0: number): void {
+    if (this.reducedMotion || this.reducedFlashing || this.options.quality === 'low') return;
+    let at = step.fire;
+    let duration: number;
+    let intensity: number;
+    switch (step.kind) {
+      case 'arrow': duration = 150; intensity = 0.0016; break;
+      case 'cross':
+      case 'wide': duration = 240; intensity = 0.0032; break;
+      case 'bomb':
+        duration = step.event.combo === 'bomb-bomb' ? 360 : 230;
+        intensity = step.event.combo === 'bomb-bomb' ? 0.0075 : 0.0045;
+        break;
+      case 'wipe': duration = 900; intensity = 0.0022; break;
+      case 'flight':
+        if (!step.carried || step.release === undefined) return;
+        at = step.release;
+        duration = step.carried === 'bomb' ? 230 : 150;
+        intensity = step.carried === 'bomb' ? 0.0045 : 0.0016;
+        break;
+      default: return;
+    }
+    void this.later(t0, at, 1, still).then((fired) => {
+      if (fired && this.ready) this.shake(duration, intensity);
+    });
+  }
+
+  private shake(duration: number, intensity: number): void {
+    const camera = this.cameras.main;
+    if (!camera.shakeEffect.isRunning) this.shaking = 0;
+    else if (intensity <= this.shaking) return;
+    this.shaking = intensity;
+    // Phaser scales the shake by the camera's pixel size and its zoom, then zooms it again; both grow
+    // with the render scale, so divide that out to keep the shake the same share of the board on screen.
+    camera.shake(duration, intensity / (this.renderScale * this.renderScale), true);
   }
 
   private async animate(event: BoardEvent): Promise<void> {
@@ -1077,10 +1390,24 @@ export class BoardScene extends Phaser.Scene {
       case 'clear': await this.playClear(event); break;
       case 'fall': await this.playDrop(event, undefined); break;
       case 'refill': await this.playDrop(undefined, event); break;
-      case 'obstacle':
-        this.drawObstacle(event.at, event.obstacle);
-        this.effects.burst(event.at, undefined, this.reducedMotion ? 1 : 4);
+      case 'obstacle': {
+        // A firing breaks an obstacle when its sweep gets there.
+        const sweep = this.sweep;
+        const hit = sweep?.plan.hits.get(positionKey(event.at));
+        const strike = () => {
+          this.drawObstacle(event.at, event.obstacle);
+          this.effects.burst(event.at, undefined, this.reducedMotion ? 1 : 4);
+        };
+        if (sweep && hit !== undefined && sweep.t0 + hit - this.start() > 4) {
+          const revision = this.playbackRevision;
+          void this.later(sweep.t0, hit, 1, still).then((reached) => {
+            if (reached && this.current(revision)) strike();
+          });
+        } else {
+          strike();
+        }
         break;
+      }
       case 'deliver':
         this.effects.burst(event.at, undefined, this.reducedMotion ? 2 : 12);
         this.removeTile(event.tile.id);
@@ -1105,7 +1432,12 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
-  private async showCreation(event: Extract<BoardEvent, { type: 'create' }>): Promise<void> {
+  /**
+   * A new special appears. One made by a match (`made`) waits for the matched gems to slide into
+   * its cell, then spins in with a flash under a big label; one placed by a Rainbow combo or a
+   * booster just pops in.
+   */
+  private async showCreation(event: Extract<BoardEvent, { type: 'create' }>, made = false): Promise<void> {
     const existing = this.slots.get(positionKey(event.at));
     if (existing !== undefined && existing !== event.tile.id) this.removeTile(existing);
     // A gem turned into a special keeps its id; let its pop start from rest.
@@ -1115,12 +1447,69 @@ export class BoardScene extends Phaser.Scene {
       if (this.spring?.visual === prior) this.finishSpring();
     }
     const visual = this.addTile(event.tile, event.at);
-    this.effects.burst(event.at, event.tile.color, this.reducedMotion ? 2 : 9);
-    if (!this.reducedMotion) {
-      visual.container.setScale(0.71).setDepth(12);
-      const completed = await this.tween({ targets: visual.container, scale: 1, duration: this.duration(MOTION.create, true), ease: 'Back.Out' });
-      if (completed) visual.container.setDepth(10);
+    const special = event.tile.special;
+    if (this.reducedMotion) {
+      this.effects.burst(event.at, event.tile.color, 2);
+      if (made && special) this.showLabel(special, event.at);
+      return;
     }
+    const { container } = visual;
+    if (!made || !special) {
+      this.effects.burst(event.at, event.tile.color, 9);
+      container.setScale(0.71).setDepth(12);
+      const completed = await this.tween({ targets: container, scale: 1, duration: this.duration(MOTION.create, true), ease: 'Back.Out' });
+      if (completed) container.setDepth(10);
+      return;
+    }
+    const revision = this.playbackRevision;
+    // Appear as the matched gems arrive (see `playClear`).
+    const slide = Math.max(0, this.slideEnd - this.start());
+    this.creating.set(visual, this.start() + slide);
+    container.setScale(0).setDepth(12);
+    let shown = false;
+    const appeared = await this.progress(CREATION.appear, (t) => {
+      if (!shown) {
+        shown = true;
+        const { x, y } = center(event.at);
+        if (!this.reducedFlashing) this.effects.flare(x, y + IMAGE_Y, CELL * 2.4, 320, this.start());
+        this.effects.burst(event.at, event.tile.color, 14);
+        this.effects.burstAt(x, y, 0xfff4c4, 8, 1.6);
+        this.showLabel(special, event.at);
+      }
+      // Overshoot to about 118 %, settle to 100 %, while turning in from a third of a turn back.
+      const ease = 1 + 3.4 * Math.pow(t - 1, 3) + 2.4 * Math.pow(t - 1, 2);
+      if (!this.landings.has(visual)) container.setScale(Math.max(0, ease));
+      container.setRotation(-2.1 * (1 - t) * (1 - t));
+    }, slide);
+    if (this.creating.get(visual) !== undefined) this.creating.delete(visual);
+    if (appeared && this.current(revision)) container.setRotation(0).setDepth(10);
+    if (appeared && this.current(revision) && !this.landings.has(visual)) container.setScale(1);
+  }
+
+  /** "ARROW!", "BOMB!" … floats up from a new special's cell for about 0.7 s; it never holds up play. */
+  private showLabel(special: Special, at: Position): void {
+    const label = this.labels.find((text) => !text.visible) ?? this.labels[0];
+    if (!label) return;
+    const { text, color } = LABELS[special];
+    const width = this.snapshot.board[0].length * CELL;
+    label.setText(text).setColor(color).setScale(1).setAlpha(1);
+    // Kept inside the board even at the pop-in's largest scale.
+    const half = label.width * 0.6;
+    const { x, y } = center(at);
+    const left = Math.min(Math.max(x, half + 4), width - half - 4);
+    const top = Math.max(y - CELL * 0.45, label.height / 2 + 2);
+    const still = this.reducedMotion;
+    // Placed now: the first progress step only runs on the next frame.
+    label.setPosition(left, top).setScale(still ? 1 : 0.55).setVisible(true);
+    void this.progress(CREATION.label, (t) => {
+      if (!label.visible) return;
+      const pop = still ? 1 : t < 0.12 ? 0.55 + 0.65 * (t / 0.12) : t < 0.22 ? 1.2 - 0.2 * ((t - 0.12) / 0.1) : 1;
+      const rise = still ? 0 : (1 - (1 - t) * (1 - t)) * CELL * 0.5;
+      label.setScale(pop).setPosition(left, Math.max(label.height / 2, top - rise)).setAlpha(t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+      if (t >= 1) label.setVisible(false);
+    }).then((finished) => {
+      if (!finished) label.setVisible(false);
+    });
   }
 
   private startSwap(from: Position, to: Position): SwapAnimation | undefined {
@@ -1211,32 +1600,53 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * Each cleared gem pops: a quick swell with a white flash, then it implodes and fades while
-   * shards fly out. Gravity starts while the pop is still finishing.
+   * shards fly out. A gem reached by a firing pops when the sweep gets to it (see `cast`), one
+   * caught in a blast is thrown outward, and the gems of a match that made a special slide into
+   * that special's cell instead. Gravity starts while the last pops are still finishing.
    */
-  private async playClear(event: Extract<BoardEvent, { type: 'clear' }>): Promise<void> {
+  private async playClear(event: Extract<BoardEvent, { type: 'clear' }>, made: readonly Extract<BoardEvent, { type: 'create' }>[] = []): Promise<void> {
     const revision = this.playbackRevision;
     this.cascade = event.cascade;
-    const popping: Visual[] = [];
+    const sweep = this.sweep;
+    this.sweep = undefined;
+    const plan = sweep?.plan;
+    const elapsed = sweep ? this.start() - sweep.t0 : 0;
+    const into = this.reducedMotion ? undefined : this.slides(event, made, plan);
+    const groups = new Map<number, Pop[]>();
+    const sliding: (Pop & { to: Position })[] = [];
     let rows = 0;
     let cols = 0;
-    const low = this.options.quality === 'low';
-    const sparks = this.reducedMotion ? 1 : low ? 2 : (event.cascade > 2 ? 3 : 4);
-    const shards = this.reducedMotion ? 0 : low ? 2 : (event.cascade > 2 ? 3 : 4);
+    let latest = 0;
+    let popped = 0;
     for (const { at, tile } of event.tiles) {
       rows += at.row;
       cols += at.col;
       const visual = this.visuals.get(tile.id);
       if (!visual) continue;
       this.finishLanding(visual);
-      popping.push(visual);
-      const color = tile.kind === 'gem' ? tile.color : undefined;
-      if (shards) this.effects.shatter(at, color, shards);
-      this.effects.burst(at, color, sparks);
-      if (this.slots.get(positionKey(at)) === tile.id) this.slots.delete(positionKey(at));
+      const key = positionKey(at);
+      if (this.slots.get(key) === tile.id) this.slots.delete(key);
+      popped++;
+      const pop: Pop = {
+        id: tile.id, visual, at, color: tile.kind === 'gem' ? tile.color : undefined,
+        vanish: plan?.vanish.has(key) ?? false, push: null, x: 0, y: 0, scale: 1,
+      };
+      const to = into?.get(tile.id);
+      if (to) {
+        sliding.push({ ...pop, to });
+        continue;
+      }
+      const delay = this.reducedMotion ? 0 : Math.max(0, Math.round((plan?.hits.get(key) ?? elapsed) - elapsed));
+      if (plan && !this.reducedMotion) pop.push = this.blastPush(plan, at);
+      latest = Math.max(latest, delay);
+      const group = groups.get(delay);
+      if (group) group.push(pop);
+      else groups.set(delay, [pop]);
     }
     if (event.tiles.length) this.ripple = { row: rows / event.tiles.length, col: cols / event.tiles.length };
-    if (!popping.length) return;
-    if (!this.reducedMotion && event.score > 0 && !this.scoreText.visible) {
+    if (!popped) return;
+    // A new special's label says more than the score would.
+    if (!this.reducedMotion && event.score > 0 && !this.scoreText.visible && !made.length) {
       const { x, y } = center(event.tiles[Math.floor(event.tiles.length / 2)].at);
       const feedback = ['MAGICAL!', 'SPECTACULAR!', 'UNSTOPPABLE!', 'REALM MASTER!', 'MIRTHMORA!'];
       this.scoreText.setText(event.cascade > 1 ? feedback[Math.min(event.cascade - 2, feedback.length - 1)] : `+${event.score}`)
@@ -1246,40 +1656,134 @@ export class BoardScene extends Phaser.Scene {
         onComplete: () => this.scoreText.setVisible(false),
       });
     }
-    const remove = (completed: boolean) => {
-      if (completed && this.current(revision)) for (const { tile } of event.tiles) this.removeTile(tile.id);
+    const remove = (pops: readonly Pop[]) => (completed: boolean) => {
+      if (completed && this.current(revision)) for (const { id } of pops) this.removeTile(id);
     };
     if (this.reducedMotion) {
-      remove(await this.tween({ targets: popping.map(({ container }) => container), alpha: 0, duration: this.duration(MOTION.clear) }));
+      const pops = [...groups.values()].flat();
+      remove(pops)(await this.tween({ targets: pops.map(({ visual }) => visual.container), alpha: 0, duration: this.duration(MOTION.clear) }));
       return;
     }
+    const low = this.options.quality === 'low';
+    const sparks = low ? 2 : (event.cascade > 2 ? 3 : 4);
+    const shards = low ? 2 : (event.cascade > 2 ? 3 : 4);
     const flash = !this.reducedFlashing;
-    for (const visual of popping) {
-      visual.container.setDepth(11);
-      if (flash && visual.image.visible) visual.flash.setVisible(true).setAlpha(0);
-    }
     const duration = this.duration(MOTION.clear, true);
     const grow = 0.3;
-    this.tails.push(this.progress(duration, (t) => {
-      let scale: number;
-      let alpha = 1;
-      let glow: number;
-      if (t < grow) {
-        const rise = t / grow;
-        scale = 1 + 0.15 * rise * (2 - rise);
-        glow = 0.6 * rise;
-      } else {
-        const fall = (t - grow) / (1 - grow);
-        scale = 1.15 * (1 - fall * fall);
-        alpha = fall < 0.35 ? 1 : 1 - (fall - 0.35) / 0.65;
-        glow = 0.6 * (1 - fall) * (1 - fall);
+    for (const [delay, pops] of groups) {
+      let started = false;
+      this.tails.push(this.progress(duration, (t) => {
+        if (!started) {
+          started = true;
+          for (const pop of pops) {
+            const { container, image, flash: white } = pop.visual;
+            pop.x = container.x;
+            pop.y = container.y;
+            pop.scale = container.scaleX;
+            if (pop.vanish) {
+              container.setVisible(false);
+              continue;
+            }
+            container.setDepth(11);
+            if (flash && image.visible) white.setVisible(true).setAlpha(0);
+            if (shards) this.effects.shatter(pop.at, pop.color, shards, pop.x, pop.y);
+            this.effects.burst(pop.at, pop.color, sparks, pop.x, pop.y);
+          }
+        }
+        let scale: number;
+        let alpha = 1;
+        let glow: number;
+        if (t < grow) {
+          const rise = t / grow;
+          scale = 1 + 0.15 * rise * (2 - rise);
+          glow = 0.6 * rise;
+        } else {
+          const fall = (t - grow) / (1 - grow);
+          scale = 1.15 * (1 - fall * fall);
+          alpha = fall < 0.35 ? 1 : 1 - (fall - 0.35) / 0.65;
+          glow = 0.6 * (1 - fall) * (1 - fall);
+        }
+        const thrown = t * (2 - t);
+        for (const pop of pops) {
+          if (pop.vanish) continue;
+          const { container, flash: white } = pop.visual;
+          container.setScale(scale * pop.scale).setAlpha(alpha);
+          if (pop.push) container.setPosition(pop.x + pop.push.x * thrown, pop.y + pop.push.y * thrown);
+          if (white.visible) white.setAlpha(glow);
+        }
+      }, delay).then(remove(pops)));
+    }
+    let settle = latest + duration * MOTION.handoff;
+    // Nothing falls until the sweep has reached everything it hits, obstacles included (a
+    // Butterfly still in flight lands on its goal tile before the board refills).
+    if (plan) for (const hit of plan.hits.values()) settle = Math.max(settle, hit - elapsed);
+    if (sliding.length) {
+      // The matched gems gather into the new special's cell; it appears as they arrive (see `showCreation`).
+      const slide = CREATION.slide;
+      this.slideEnd = this.start() + slide;
+      settle = Math.max(settle, slide * 0.75);
+      for (const pop of sliding) {
+        const { container } = pop.visual;
+        pop.x = container.x;
+        pop.y = container.y;
+        container.setDepth(11);
       }
-      for (const { container, flash: white } of popping) {
-        container.setScale(scale).setAlpha(alpha);
-        if (white.visible) white.setAlpha(glow);
+      this.tails.push(this.progress(slide, (t) => {
+        const pull = t * t;
+        for (const { visual: { container }, to, x, y } of sliding) {
+          const end = center(to);
+          container.setPosition(x + (end.x - x) * pull, y + (end.y - y) * pull)
+            .setScale(1 - 0.45 * pull).setAlpha(t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4 * 0.85);
+        }
+      }).then(remove(sliding)));
+    }
+    await this.wait(settle);
+  }
+
+  /** The matched gems, by tile id, that slide into the cell of the special their match made. */
+  private slides(event: Extract<BoardEvent, { type: 'clear' }>, made: readonly Extract<BoardEvent, { type: 'create' }>[], plan?: SweepPlan): Map<number, Position> {
+    const into = new Map<number, Position>();
+    if (!made.length) return into;
+    const cleared = new Map<string, LocatedTile>();
+    for (const item of event.tiles) cleared.set(positionKey(item.at), item);
+    for (const { at, tile } of made) {
+      // Same-colour plain gems of this clear connected to the new special's cell, that no firing reached.
+      const queue = [at];
+      const seen = new Set([positionKey(at)]);
+      for (let index = 0; index < queue.length; index++) {
+        const cell = queue[index];
+        const key = positionKey(cell);
+        const item = cleared.get(key);
+        const anchor = index === 0;
+        const joins = item?.tile.kind === 'gem' && item.tile.color === tile.color && !item.tile.special
+          && !plan?.hits.has(key) && !into.has(item.tile.id);
+        if (joins) into.set(item.tile.id, at);
+        else if (!anchor) continue;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const next = { row: cell.row + dr, col: cell.col + dc };
+          const nextKey = positionKey(next);
+          if (seen.has(nextKey)) continue;
+          seen.add(nextKey);
+          queue.push(next);
+        }
       }
-    }).then(remove));
-    await this.wait(duration * MOTION.handoff);
+    }
+    return into;
+  }
+
+  /** How far a gem caught in a blast is thrown outward: farther the nearer it was to the bomb. */
+  private blastPush(plan: SweepPlan, at: Position): { x: number; y: number } | null {
+    const key = positionKey(at);
+    for (const step of plan.steps) {
+      const bomb = step.kind === 'bomb' ? step.origin : step.carried === 'bomb' ? step.landing : undefined;
+      if (!bomb || !step.hits.has(key) || samePosition(bomb, at)) continue;
+      const dx = at.col - bomb.col;
+      const dy = at.row - bomb.row;
+      const distance = Math.hypot(dx, dy);
+      const force = BLAST_PUSH * (1.2 - 0.25 * Math.min(distance, 3)) / distance;
+      return { x: dx * force, y: dy * force };
+    }
+    return null;
   }
 
   /**
@@ -1353,10 +1857,16 @@ export class BoardScene extends Phaser.Scene {
       else byLane.set(laneOf(drop.at), [drop]);
     }
     const pace = this.cascade >= 3 ? 0.8 : 1;
+    const now = this.start();
     for (const [lane, members] of byLane) {
       members.sort((first, second) => depthOf(second.at) - depthOf(first.at));
       // Lanes ripple outward from the cleared area; both lanes beside a centre between them go first.
-      const offset = Math.max(0, Math.ceil(Math.abs(lane - origin) - 0.5)) * MOTION.laneStagger;
+      let offset = Math.max(0, Math.ceil(Math.abs(lane - origin) - 0.5)) * MOTION.laneStagger;
+      // A lane holding a special that is about to appear waits for it, so it never falls unseen.
+      for (const { visual } of members) {
+        const ready = this.creating.get(visual);
+        if (ready !== undefined) offset = Math.max(offset, (ready - now) / pace);
+      }
       const earlier: Promise<boolean>[] = [];
       for (const [rank, drop] of members.entries()) {
         drop.delay = Math.round((offset + Math.min(rank * MOTION.rankStagger, MOTION.rankStaggerLimit)) * pace);
