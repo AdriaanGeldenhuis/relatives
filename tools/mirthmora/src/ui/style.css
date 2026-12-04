@@ -78,7 +78,6 @@ h1, h2, h3, p { margin: 0; }
 .game-stage[data-world="frozen-kingdom"] { --realm-accent: #94ddff; --realm-ink: #162f54; --realm-edge: #477399; }
 .game-stage[data-world="ocean-of-secrets"] { --realm-accent: #71e7cc; --realm-ink: #113b49; --realm-edge: #41777d; }
 .game-stage[data-world="frozen-kingdom"] .kicker, .game-stage[data-world="ocean-of-secrets"] .kicker { color: var(--realm-accent); }
-.story--game { align-self: start; padding-top: clamp(.45rem, 5vh, 3rem); }
 
 .story { min-width: 0; }
 
@@ -90,7 +89,6 @@ h1, h2, h3, p { margin: 0; }
   color: #ffe5ac; background: linear-gradient(180deg, #fff5d2 8%, #ffde95 52%, #dda15d 100%); background-clip: text; -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 4px 1px #432450) drop-shadow(0 0 18px #b96f9735);
 }
-.game-title { font: 730 clamp(2rem, 4vw, 3.75rem)/1.07 var(--serif); color: #fff0c7; margin: .7rem 0 .6rem; letter-spacing: -.045em; text-wrap: balance; }
 .lore { color: #d7c2e4; font-size: clamp(.97rem, 1.3vw, 1.06rem); line-height: 1.53; max-width: 33ch; }
 
 .story-rule { width: 100%; height: 1px; background: linear-gradient(90deg, #e7a67d9d, #9f6daf55 73%, transparent); position: relative; margin: 1.5rem 0 1.2rem; }
@@ -321,10 +319,6 @@ a.btn { text-decoration: none; }
   .story-actions .btn--large { min-height: 44px; padding: .35rem .68rem; font-size: .9rem; }
   .adventure-prompt { margin-top: .8rem; }
   .trail-entry .btn--large { min-height: 44px; }
-  .story--game { padding: 0; }
-  .game-title { font-size: clamp(1.2rem, 5.5vw, 1.85rem); margin: .2rem 0 0; text-align: left; }
-  .story--game .kicker { font-size: .7rem; letter-spacing: .13em; }
-  .story--game .kicker .icon { width: 12px; height: 12px; }
   .objective-card { min-height: 42px; gap: .43rem; padding: .22rem .39rem; }
   .objective-orb { width: 29px; height: 29px; font-size: 1rem; }
   .objective-orb .gem-symbol { width: 18px; height: 18px; }
@@ -360,7 +354,6 @@ a.btn { text-decoration: none; }
 }
 @media (max-width: 370px) {
   .game-stage { padding-top: .53rem; gap: .49rem; }
-  .story--game .kicker { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .top-actions { gap: .18rem; }
   .currency { padding-inline: .25rem; }
 }
@@ -425,3 +418,238 @@ a.btn { text-decoration: none; }
 .victory-totals strong, .victory-totals .icon { color: #ffe3a1; }
 .victory-next { margin: .88rem 0 .16rem; font-size: .93rem; color: #e6cbed; }
 .victory-next strong { color: #fff0b9; margin-left: .35rem; }
+
+/* Board-first play screen: compact HUD, a board sized to the viewport, a message dock and a control strip.
+   The game screen is exactly one viewport tall. The board slot shrinks to whatever height the HUD, the dock and the footer leave,
+   and the board fits that slot through container units, so a Lumi bubble or a note can never make the page scroll. */
+.shell[data-screen='game'] { height: 100svh; min-height: 0; }
+.shell[data-screen='game'] #screen-content { min-height: 0; }
+.shell[data-screen='game'] .topbar { backdrop-filter: none; }
+.game-stage.play-stage {
+  --side: 6px;
+  --frame: 5px;
+  --gap: 6px;
+  /* Room under the board for one input note, so notes never push the controls. */
+  --note-h: 46px;
+  --top-chrome: 0px;
+  --pad-top: max(clamp(6px, (100svh - 640px) * .18, 44px), env(safe-area-inset-top, 0px));
+  --pad-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  --board-max: 640px;
+  --col-w: calc(100vw - 2 * var(--side));
+  /* The slot's preferred height is the width-limited board; it only shrinks when the screen is too short. */
+  --slot-h: calc(min(var(--col-w) - 2 * var(--frame), var(--board-max)) / (var(--board-ratio)) + 2 * var(--frame));
+  display: flex; flex-direction: column; align-items: center; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; gap: 0;
+  padding: var(--pad-top) max(var(--side), env(safe-area-inset-right, 0px)) var(--pad-bottom) max(var(--side), env(safe-area-inset-left, 0px));
+}
+.play-stage .game-column {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: var(--col-w); max-width: 100%; margin: 0;
+}
+
+.hud {
+  container: hud / inline-size; flex: none; display: block; margin: 0 0 var(--gap); border: 1px solid var(--realm-edge); border-radius: 14px; color: #f7eaff;
+  background: linear-gradient(160deg, var(--realm-ink), #1b1229 74%); box-shadow: inset 0 1px 0 #f0c6fb26, 0 4px 14px #0b041e66;
+}
+.hud-bar { display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 3px 8px 3px 5px; }
+.hud .board-pause { flex: none; width: 44px; height: 44px; border-radius: 12px; }
+.hud .move-count { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 44px; font-size: .62rem; }
+.hud .move-count strong { font: 760 1.62rem/.9 var(--serif); font-variant-numeric: tabular-nums; }
+.hud .move-unit { font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #eddcf6; }
+.hud .move-left { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hud-goals { flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; align-items: center; justify-content: center; padding-inline: 4px; border-inline: 1px solid #f3d6ff1f; }
+.objectives--chips { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 2px 4px; margin: 0; }
+.hud .objective-chip {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px 0 0; border-radius: 999px;
+  background: #0c06178f; border: 1px solid #e3b8ff33; box-shadow: none;
+}
+.hud .objective-chip[data-complete='true'] { border-color: #79e3ad8f; background: #10302acc; }
+.objective-chip .objective-orb { width: 22px; height: 22px; margin: 0 0 0 1px; border-radius: 50%; border: 0; font-size: .9rem; }
+.objective-chip .objective-orb .gem-symbol { width: 15px; height: 15px; }
+.objective-chip .progress-counter { padding: 0; border: 0; background: none; font-size: .84rem; font-weight: 720; color: #fff3cf; }
+.objective-chip .progress-counter--done { color: #a6f6c8; }
+.chip-count { display: inline-flex; align-items: center; }
+.chip-count .icon { width: 1rem; height: 1rem; stroke-width: 2.6; }
+.hud-score { flex: none; display: grid; justify-items: end; align-content: center; gap: 4px; min-width: 68px; padding: 0; border: 0; border-radius: 0; background: none; }
+.hud .score-line { display: grid; justify-items: end; gap: 2px; width: auto; }
+.hud .score-label { font-size: .58rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #dfcaec; }
+.hud .score-line strong { font-size: 1.02rem; font-weight: 760; line-height: 1; }
+.hud .score-line .stars-inline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.star-meter { position: relative; width: calc(100% - 14px); min-width: 50px; margin: 4px 7px 3px; overflow: visible; background: #f4dcff2e; }
+.star-meter > span:first-child { border-radius: 9px; }
+.star-mark { position: absolute; top: 50%; left: var(--at); display: block; width: 12px; height: 12px; transform: translate(-50%, -50%); }
+.star-mark .icon { display: block; width: 12px; height: 12px; color: #9a87ab; fill: #241830; stroke-width: 2; }
+.star-mark .earned { color: #ffe28c; fill: #ffd16c; filter: drop-shadow(0 0 3px #ffd35c99); }
+.hud-caption {
+  display: flex; align-items: center; gap: 10px; min-height: 22px; padding: 2px 10px 3px; overflow: hidden;
+  border-top: 1px solid #f3d6ff1c; font-size: .72rem; color: #eadcf3; white-space: nowrap;
+}
+.hud .board-level { font-size: .64rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; color: #f6dba5; }
+.hud .board-shift-label { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font-size: .72rem; color: var(--realm-accent); }
+.hud .delivery-note { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin-left: auto; padding: 0; border: 0; font-size: .72rem; color: #eadcf3; }
+.hud .delivery-note .icon, .hud .board-shift-label .icon { width: 13px; height: 13px; }
+.hud .delivery-note .icon:nth-of-type(2) { margin-left: 6px; }
+
+.play-stage .board-area { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; margin-bottom: var(--gap); }
+.play-stage .board-slot {
+  flex: 0 1 var(--slot-h); min-height: 0; align-self: stretch; container-type: size;
+  display: flex; justify-content: center; align-items: flex-start;
+}
+.play-stage .board-frame {
+  flex: none; padding: 4px; border-radius: 14px;
+  width: min(100cqw, var(--board-max) + 2 * var(--frame), (100cqh - 2 * var(--frame)) * var(--board-ratio) + 2 * var(--frame));
+}
+/* Lumi's bubble stays in the flow, so the board makes room for it while she talks and grows back when she is done.
+   Input notes float over the dock, so they never move the board or the controls: under the board in the reserved room,
+   or in place of Lumi's bubble until they clear. On the Arm Right lesson a note hangs below her so that button stays in view. */
+.play-stage .board-dock { position: relative; flex: none; display: grid; align-content: start; width: 100%; min-height: var(--note-h); margin-top: var(--gap); }
+/* Once Lumi has spoken, her room stays for the rest of the level (set in main.ts), so the board does not move or resize under
+   the player's finger when she stops after a move. Skipping her gives the room back. */
+.play-stage .board-dock[data-lumi-room] { min-height: max(var(--note-h), var(--lumi-room, 0px)); }
+.play-stage .input-note { position: absolute; z-index: 6; inset: 0 0 auto; pointer-events: none; }
+.play-stage .input-note .btn { pointer-events: auto; }
+.play-stage .board-dock:has(.lumi-tip) .input-note { bottom: 0; }
+.play-stage .board-dock:has(.input-note:not(:empty)) .lumi-tip:not(:has([data-action='shift-direction'])) { visibility: hidden; }
+.play-stage .board-dock:has([data-action='shift-direction']) .input-note { top: calc(100% + var(--gap)); bottom: auto; }
+.play-stage .lumi-tip {
+  position: relative; gap: 8px; padding: 6px 6px 6px 8px; font-size: .84rem; line-height: 1.3; border-radius: 14px;
+  border: 1px solid #f2c98c8c; background: linear-gradient(135deg, #513466, #2b1f3a); box-shadow: 0 6px 18px #0a041a99;
+  animation: lumi-in .3s ease-out both;
+}
+.play-stage .lumi-tip::before {
+  content: ''; position: absolute; left: 22px; top: -7px; width: 12px; height: 12px; transform: rotate(45deg);
+  background: #513466; border: solid #f2c98c8c; border-width: 1px 0 0 1px;
+}
+.play-stage .lumi-avatar { width: 34px; height: 34px; }
+.play-stage .lumi-tip .btn { min-height: 44px; }
+@keyframes lumi-in { from { opacity: 0; transform: translateY(6px); } }
+.play-stage .input-note:not(:empty) {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; padding: 4px 10px; text-align: center;
+  font-size: .86rem; line-height: 1.3; border-radius: 12px; border: 1px solid #c79bdc80; background: #261a37f8; box-shadow: 0 6px 18px #0a041a99;
+}
+.play-stage .input-note > span { min-width: 0; }
+.play-stage .input-note .btn { flex: none; margin-block: -4px; }
+
+.play-stage .puzzle-footer {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: auto 0 0; padding: 5px;
+  border: 1px solid #d7a9f033; border-radius: 16px; background: #170f24db; box-shadow: 0 4px 18px #0703128c;
+}
+.play-stage .game-control-strip { display: contents; }
+.play-stage .realm {
+  flex: none; gap: 8px; min-height: 44px; padding: 0 8px 0 0; border: 0; border-radius: 26px; background: transparent; box-shadow: none;
+}
+.play-stage .realm:not(:disabled):hover .realm-glyph { filter: brightness(1.15); }
+.play-stage .realm-glyph {
+  --ring: #d9a2ff;
+  width: 44px; height: 44px; border: 0; border-radius: 50%; font-size: 1.25rem; color: #f9e0ff;
+  background: radial-gradient(closest-side, #46286a calc(100% - 5px), transparent calc(100% - 4px)), conic-gradient(var(--ring) var(--energy, 0%), #f4dcff29 0);
+}
+.play-stage .realm[data-ready='true'] .realm-glyph { --ring: #ffd36e; box-shadow: 0 0 0 2px #ffe4a055, 0 0 16px #ffbd5cb3; animation: realm-ready 1.5s ease-in-out infinite alternate; }
+.play-stage .realm:not([data-armed='']) .realm-glyph { --ring: #ffe08f; color: #ffe7a6; box-shadow: 0 0 0 2px #ffe4a066, 0 0 12px #ffcf7a8c; }
+@keyframes realm-ready { to { box-shadow: 0 0 0 3px #ffe4a088, 0 0 24px #ffbd5ce6; } }
+.play-stage .realm-copy { flex: none; }
+.play-stage .realm-top { display: grid; justify-items: start; gap: 2px; font-size: .74rem; line-height: 1.1; }
+.play-stage .realm-energy { font-size: .7rem; color: #dcbcf5; }
+.play-stage .realm[data-ready='true'] .realm-energy, .play-stage .realm:not([data-armed='']) .realm-energy { color: #ffe08f; font-weight: 700; }
+.play-stage .realm .thin-progress { display: none !important; }
+.play-stage .puzzle-actions { display: flex; gap: 4px; margin-left: auto; }
+.play-stage .puzzle-actions .btn { min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: .88rem; }
+.play-stage .help-button { width: 44px; height: 44px; border-radius: 12px; }
+.play-stage .quick-tools { flex: 1 1 100%; justify-content: space-between; gap: 4px; }
+.play-stage .tool-button { width: 44px; min-width: 44px; height: 44px; border-radius: 12px; }
+
+.level-intro {
+  position: absolute; z-index: 9; left: 50%; top: 50%; width: min(86%, 22rem); display: grid; justify-items: center; gap: .32rem;
+  padding: 1rem 1.2rem 1.05rem; text-align: center; pointer-events: none; transform: translate(-50%, -50%);
+  border: 1px solid #ffd58c8c; border-radius: 16px; background: radial-gradient(ellipse at 50% 0%, #4d2b66f5, #1b1029f5 72%);
+  box-shadow: 0 12px 40px #070214b3, inset 0 1px 0 #ffe9b840; animation: level-intro 1.6s cubic-bezier(.2, .8, .3, 1) both;
+}
+.level-intro__world { display: inline-flex; align-items: center; gap: .4rem; color: #d3b5fb; font-size: .7rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.game-stage[data-world="frozen-kingdom"] .level-intro__world, .game-stage[data-world="ocean-of-secrets"] .level-intro__world { color: var(--realm-accent); }
+.level-intro__world .icon { width: 13px; height: 13px; }
+.level-intro__name { font: 740 clamp(1.35rem, 6vw, 2rem)/1.1 var(--serif); color: #ffe7b0; letter-spacing: -.02em; text-wrap: balance; }
+.level-intro__number { padding: .16rem .7rem; border: 1px solid #ffd58c66; border-radius: 999px; color: #fff2cf; font-size: .78rem; font-weight: 700; letter-spacing: .08em; }
+@keyframes level-intro {
+  0% { opacity: 0; transform: translate(-50%, -44%) scale(.94); }
+  16%, 76% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -54%) scale(1.02); }
+}
+@keyframes level-intro-fade { 0%, 100% { opacity: 0; } 14%, 78% { opacity: 1; } }
+[data-motion='reduced'] .level-intro { animation-name: level-intro-fade !important; animation-duration: 1.6s !important; }
+/* The banner waits, invisible, for the board's first frame (main.ts removes it once it has played). */
+.play-stage #board-host:not([data-board-ready]) ~ .level-intro { animation-play-state: paused; }
+
+@media (min-width: 600px) {
+  .play-stage .quick-tools { flex: 0 1 auto; justify-content: flex-start; }
+}
+/* Compact chips on narrow HUDs (phones up to 374px wide, narrow side panels) keep up to four goals on two rows,
+   so the HUD height never changes during a level. */
+@container hud (max-width: 360px) {
+  .hud-bar { gap: 3px; padding-right: 5px; }
+  .hud-goals { padding-inline: 2px; }
+  .objectives--chips { column-gap: 3px; }
+  .objective-chip .progress-counter { font-size: .74rem; }
+  .hud .move-count { min-width: 38px; }
+  .hud .move-unit, .hud .score-label { letter-spacing: .08em; }
+  .hud-score { min-width: 52px; }
+  .star-meter { min-width: 40px; }
+  .hud .objective-chip { gap: 2px; padding-right: 5px; }
+  .objective-chip .objective-orb { width: 20px; height: 20px; font-size: .8rem; }
+  .objective-chip .objective-orb .gem-symbol { width: 13px; height: 13px; }
+}
+@container hud (max-width: 346px) {
+  .hud-caption { gap: 8px; padding-inline: 8px; }
+  .hud-caption, .hud .board-shift-label, .hud .delivery-note { font-size: .64rem; }
+}
+@media (max-width: 359px) {
+  .play-stage .lumi-tip { gap: 6px; font-size: .8rem; line-height: 1.25; }
+  .play-stage .lumi-avatar { width: 28px; height: 28px; }
+}
+@media (max-width: 770px), (max-height: 520px) {
+  .shell[data-screen='game'] .topbar, .shell[data-screen='game'] .bottom-mobile { display: none; }
+  .shell[data-screen='game'] ~ .toast-stack { bottom: max(7.6rem, calc(env(safe-area-inset-bottom, 0px) + 7rem)); }
+}
+/* Phones and tablets in portrait (Lumi's dock under the board): the HUD stays at the top and the controls at the bottom, and the
+   board with Lumi's dock sits in the middle of the room between them. With no Lumi bubble, a spacer up to the empty note room's
+   height balances that room above the board, so the board itself is centred. Neither takes room the board needs. */
+@media (max-width: 770px) and (min-height: 521px), (max-width: 1179px) and (min-height: 721px) {
+  .play-stage .board-area { flex: 1 1 auto; justify-content: center; }
+  .play-stage .board-area:not(:has(.lumi-tip, [data-lumi-room]))::before { content: ''; flex: 1 1 0; max-height: calc(var(--note-h) + var(--gap)); }
+}
+@media (min-width: 771px) and (min-height: 521px) {
+  .game-stage.play-stage {
+    --top-chrome: 69px; --side: 16px; --pad-top: 14px; --pad-bottom: 14px; --board-max: 680px;
+    /* The column is as wide as the board will be without Lumi (at least 580px), estimated from the height the HUD, the note room and the footer leave. */
+    --dock-room: calc(var(--note-h) + var(--gap));
+    --est-board: min(var(--board-max), (100svh - var(--top-chrome) - var(--pad-top) - var(--pad-bottom) - 80px - 2 * var(--gap) - 2 * var(--frame) - var(--dock-room) - 56px) * var(--board-ratio));
+    --col-w: min(100vw - 2 * var(--side), max(580px, var(--est-board) + 2 * var(--frame)));
+  }
+}
+/* Lumi moves beside the board only where the widest column (690px) still leaves room for her bubble on the left. */
+@media (min-width: 1180px) and (min-height: 521px) {
+  .game-stage.play-stage { --gap: 8px; --dock-room: 0px; }
+  .play-stage .board-dock { position: absolute; top: 0; right: calc(100% + 20px); width: clamp(13rem, (100vw - 100%) / 2 - 3rem, 18rem); min-height: 0; margin: 0; }
+  .play-stage .lumi-tip::before { left: auto; right: -7px; top: 20px; border-width: 1px 1px 0 0; }
+}
+/* Short, wide screens (phones in landscape, laptop windows): HUD, messages and controls sit in a panel beside the board. */
+@media (max-height: 520px) and (min-aspect-ratio: 4/3), (min-width: 771px) and (max-height: 720px) and (min-aspect-ratio: 3/2) {
+  .game-stage.play-stage {
+    --panel: clamp(300px, 40vw, 400px);
+    --board-w: min(var(--board-max), 100vw - 2 * var(--side) - var(--panel) - 16px - 2 * var(--frame), (100svh - var(--top-chrome) - var(--pad-top) - var(--pad-bottom) - 2 * var(--frame)) * var(--board-ratio));
+  }
+  .play-stage .game-column {
+    display: grid; flex: 1 1 auto; min-height: 0; width: auto; column-gap: 16px; align-items: start;
+    grid-template-columns: var(--panel) auto; grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "hud board" "dock board" ". board" "foot board";
+  }
+  .play-stage .board-area, .play-stage .board-slot { display: contents; }
+  .play-stage .hud { grid-area: hud; }
+  .play-stage .board-frame { grid-area: board; width: calc(var(--board-w) + 2 * var(--frame)); }
+  .play-stage .board-dock { grid-area: dock; position: relative; inset: auto; width: auto; min-height: 0; margin: 0 0 var(--gap); }
+  .play-stage .puzzle-footer { grid-area: foot; margin: 0; }
+  .play-stage .quick-tools { flex: 1 1 100%; justify-content: space-between; }
+  .play-stage .lumi-tip::before { left: auto; right: -7px; top: 20px; border-width: 1px 1px 0 0; }
+}
+@media (forced-colors: active) {
+  .hud, .hud-caption, .objective-chip, .play-stage .puzzle-footer, .play-stage .lumi-tip, .level-intro { border: 1px solid CanvasText; }
+  .play-stage .realm-glyph { border: 2px solid ButtonText; }
+  .star-meter { border: 1px solid CanvasText; }
+}

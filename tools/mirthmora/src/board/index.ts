@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { adjacent, positionKey, samePosition } from '../core/rules';
 import type { ActionResult, BoardEvent, BoardSnapshot, Direction, GemColor, ObstacleKind, Position, Special } from '../core/types';
 import { CELL } from './effects';
+import { fpsOverlayRequested, mountFpsOverlay } from './fps';
 import { BoardScene } from './Scene';
 import type { BoardPreferences } from './Scene';
 import './style.css';
@@ -69,6 +70,17 @@ const TRAIL_COLORS: Record<GemColor, string> = {
   ruby: '#ff578e', sapphire: '#72e4ff', gold: '#ffe286', emerald: '#66ffc2', amethyst: '#dc94ff', amber: '#ffa163',
 };
 const MAX_GOAL_TRAILS = 6;
+/** Device-pixel ratio caps for the board canvas, by quality setting. */
+const PIXEL_RATIO_CAP = { high: 2.5, low: 1.5 };
+/**
+ * Low quality runs at 30 fps. Phaser's limiter drops its accumulated time on every step, so a limit
+ * of exactly 30 often needs three 60 Hz frames (about 20 fps); 32 steps on every second frame.
+ */
+const LOW_FPS_LIMIT = 32;
+/** How far a held gem follows the finger before release: towards a neighbour, or against the board edge. */
+const DRAG_LIMIT = 0.3;
+const EDGE_DRAG_LIMIT = 0.1;
+const RESIZE_DEBOUNCE_MS = 90;
 interface AccessibleCell {
   button: HTMLButtonElement;
   gridcell: HTMLDivElement;
@@ -113,6 +125,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   let reducedFlashing = options.reducedFlashing ?? false;
   let labeledSnapshot: BoardSnapshot | undefined;
   let enabledControls: boolean | undefined;
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  const fps = fpsOverlayRequested() ? mountFpsOverlay() : null;
+  const pixelRatioCap = PIXEL_RATIO_CAP[options.quality ?? 'high'];
 
   canvasRoot.className = 'mm-board-canvas';
   canvasRoot.setAttribute('aria-hidden', 'true');
@@ -161,6 +176,20 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     host.append(grid);
   }
 
+  /**
+   * Device pixels per board unit: the canvas backing store matches the host's CSS size times the
+   * (capped) device pixel ratio, while the scene keeps drawing in CELL units through camera zoom.
+   */
+  function measureScale(): number | null {
+    const cssWidth = host.clientWidth;
+    if (cssWidth < 1 || host.clientHeight < 1) return null;
+    const ratio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+    return Math.max(1, Math.round(cssWidth * ratio)) / width;
+  }
+
+  let renderScale = measureScale() ?? 1;
+  let pendingScale: number | undefined;
+
   const scene = new BoardScene(snapshot, {
     mask: options.mask,
     exits: options.exits,
@@ -168,14 +197,48 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     worldId: options.worldId,
     reducedMotion: options.reducedMotion,
     reducedFlashing: options.reducedFlashing,
+    renderScale,
+    onWake: fps?.resumed,
     onReady() {
       if (destroyed) return;
       ready = true;
       host.dataset.boardReady = 'true';
+      applyResize();
       refreshControls();
       options.onReady?.();
     },
   });
+
+  function applyResize(): void {
+    resizeTimer = undefined;
+    if (destroyed || !ready) return;
+    const next = measureScale();
+    if (!next) return;
+    const queued = pendingScale !== undefined;
+    pendingScale = Math.abs(next - renderScale) < 0.002 ? undefined : next;
+    if (pendingScale === undefined || queued) return;
+    game.events.once(Phaser.Core.Events.PRE_STEP, resizeBackingStore);
+    scene.wake();
+  }
+
+  /**
+   * Resizing the backing store clears the canvas, so it runs at the start of a game step, which
+   * always renders: the cleared canvas is never shown, even when the low-quality frame limiter
+   * skips the animation frame the loop wakes on.
+   */
+  function resizeBackingStore(): void {
+    const next = pendingScale;
+    pendingScale = undefined;
+    if (destroyed || next === undefined) return;
+    renderScale = next;
+    game.scale.resize(Math.round(width * next), Math.round(height * next));
+    scene.setRenderScale(next);
+  }
+
+  function scheduleResize(): void {
+    if (resizeTimer !== undefined) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(applyResize, RESIZE_DEBOUNCE_MS);
+  }
 
   function canPlay(): boolean {
     return ready && !destroyed && !locked && !playing && !requestPending && snapshot.phase === 'WAITING_FOR_INPUT';
@@ -187,6 +250,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     const enabledChanged = enabled !== enabledControls;
     if (enabledChanged) {
       enabledControls = enabled;
+      if (enabled) fps?.boardUnlocked();
       grid.setAttribute('aria-busy', String(!enabled));
       for (const { button } of boardCells.values()) button.setAttribute('aria-disabled', String(!enabled));
     }
@@ -251,7 +315,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     refreshControls();
     const finish = () => {
       requestPending = false;
-      if (!destroyed) refreshControls();
+      if (destroyed) return;
+      scene.releaseDrag();
+      refreshControls();
     };
     try {
       void Promise.resolve(callback()).catch(report).finally(finish);
@@ -262,7 +328,11 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   }
 
   function swap(from: AccessibleCell, to: AccessibleCell): void {
-    if (!options.onSwap || !canPlay()) return;
+    if (!options.onSwap || !canPlay()) {
+      scene.releaseDrag();
+      return;
+    }
+    fps?.moveStarted();
     pick(null);
     scene.setHint([]);
     focus(to, true);
@@ -272,7 +342,24 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   function clearGesture(pointer?: number): void {
     if (!gesture || (pointer !== undefined && gesture.pointer !== pointer)) return;
     delete gesture.from.button.dataset.pressed;
+    // A swipe hands the held gem to the swap animation; anything else springs back.
+    if (!gesture.swiped) scene.releaseDrag();
     gesture = null;
+  }
+
+  /** The held gem follows the finger along the dominant axis, a little, before the swipe commits. */
+  function previewDrag(from: AccessibleCell, dx: number, dy: number, cellSize: number): void {
+    if (reducedMotion || targeting || cellSize <= 0) return;
+    const vertical = Math.abs(dy) > Math.abs(dx);
+    const travel = (vertical ? dy : dx) / cellSize;
+    const step = Math.sign(travel);
+    const neighbour = step !== 0 && boardCells.has(positionKey({
+      row: from.at.row + (vertical ? step : 0),
+      col: from.at.col + (vertical ? 0 : step),
+    }));
+    const limit = neighbour ? DRAG_LIMIT : EDGE_DRAG_LIMIT;
+    const offset = Math.max(-limit, Math.min(limit, travel));
+    scene.setDrag(from.at, vertical ? 0 : offset, vertical ? offset : 0);
   }
 
   function activate(cell: AccessibleCell): void {
@@ -295,15 +382,22 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     if (!gesture || event.pointerId !== gesture.pointer || gesture.swiped || targeting || !canPlay()) return;
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
-    const threshold = Math.max(9, Math.min(gesture.from.button.clientWidth, gesture.from.button.clientHeight) * 0.24);
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) return;
+    const cellSize = Math.min(gesture.from.button.clientWidth, gesture.from.button.clientHeight);
+    const threshold = Math.max(9, cellSize * 0.24);
     const from = gesture.from;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) {
+      previewDrag(from, dx, dy, cellSize);
+      return;
+    }
     const vertical = Math.abs(dy) > Math.abs(dx);
     const to = boardCells.get(positionKey({
       row: from.at.row + (vertical ? Math.sign(dy) : 0),
       col: from.at.col + (vertical ? 0 : Math.sign(dx)),
     }));
-    if (!to) return;
+    if (!to) {
+      previewDrag(from, dx, dy, cellSize);
+      return;
+    }
     gesture.swiped = true;
     delete from.button.dataset.pressed;
     suppressClick = true;
@@ -372,17 +466,31 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
   const game = new Phaser.Game({
     type: options.quality === 'low' ? Phaser.CANVAS : Phaser.AUTO,
     parent: canvasRoot,
-    width,
-    height,
+    width: Math.round(width * renderScale),
+    height: Math.round(height * renderScale),
     transparent: true,
     banner: false,
     disableContextMenu: true,
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     audio: { noAudio: true },
-    fps: { target: 60, limit: options.quality === 'low' ? 30 : 0, forceSetTimeOut: false },
-    render: { antialias: true, roundPixels: false, powerPreference: 'default' },
+    fps: { target: 60, limit: options.quality === 'low' ? LOW_FPS_LIMIT : 0, forceSetTimeOut: false },
+    render: { antialias: true, roundPixels: false, powerPreference: 'default', mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
     scene,
   });
+  if (fps) game.events.on(Phaser.Core.Events.POST_RENDER, fps.frame);
+
+  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleResize) : null;
+  resizeObserver?.observe(host);
+  window.addEventListener('resize', scheduleResize, { signal });
+  // A window moved to a screen with another pixel ratio keeps its CSS size, so neither of the above fires.
+  const watchPixelRatio = (): void => {
+    if (signal.aborted || typeof matchMedia !== 'function') return;
+    matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => {
+      scheduleResize();
+      watchPixelRatio();
+    }, { once: true, signal });
+  };
+  watchPixelRatio();
 
   refreshControls();
   return {
@@ -427,12 +535,14 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
     },
     setPreferences(preferences) {
       reducedMotion = preferences.reducedMotion ?? reducedMotion;
+      if (reducedMotion) scene.releaseDrag(false);
       reducedFlashing = preferences.reducedFlashing ?? reducedFlashing;
       scene.setPreferences(preferences);
     },
     setTargeting(next) {
       targeting = next;
       host.classList.toggle('mm-board-targeting', next);
+      if (next) scene.releaseDrag();
       pick(null);
     },
     setDirectionPreview(next) {
@@ -490,8 +600,19 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardView 
       }
       trails.clear();
       controller.abort();
+      resizeObserver?.disconnect();
+      if (resizeTimer !== undefined) clearTimeout(resizeTimer);
+      fps?.destroy();
       scene.cancel();
+      // Free the GPU context once Phaser has torn down: Phaser keeps a document listener that holds
+      // the game, so an un-lost context would linger until the browser evicts it.
+      game.events.once(Phaser.Core.Events.DESTROY, () => {
+        const gl = game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer ? game.renderer.gl : null;
+        if (gl) queueMicrotask(() => gl.getExtension('WEBGL_lose_context')?.loseContext());
+      });
       game.destroy(true);
+      // Phaser destroys on its next step; an idle board's loop sleeps, so run that step now.
+      if (game.isRunning && !game.loop.running) game.loop.wake();
       grid?.remove();
       canvasRoot.remove();
       host.style.aspectRatio = initialAspect;

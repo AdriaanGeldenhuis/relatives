@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { ObstacleKind, Special } from '../../core/types';
 
+/** Every texture is drawn on a 128-unit grid; `paint` scales it up so it stays sharp on dense screens. */
 const SIZE = 128;
 const TAU = Math.PI * 2;
 const SPECIALS: readonly Special[] = ['lightning-row', 'lightning-column', 'butterfly', 'bomb', 'rainbow'];
@@ -9,13 +10,15 @@ const BLOCKERS: readonly ObstacleKind[] = ['ice', 'crate', 'stone', 'vines', 'ch
 function paint(
   textures: Phaser.Textures.TextureManager,
   key: string,
+  scale: number,
   draw: (ctx: CanvasRenderingContext2D) => void,
 ): void {
   const canvas = document.createElement('canvas');
-  canvas.width = SIZE;
-  canvas.height = SIZE;
+  canvas.width = SIZE * scale;
+  canvas.height = SIZE * scale;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(scale, scale);
     draw(ctx);
     textures.addCanvas(key, canvas);
   }
@@ -93,7 +96,7 @@ function drawOrb(ctx: CanvasRenderingContext2D): void {
   for (const [x, y, r] of [[39, 32, 6], [83, 53, 3], [27, 96, 4], [97, 25, 3]]) circle(ctx, x, y, r, '#fffaf1');
 }
 
-function drawSpecial(ctx: CanvasRenderingContext2D, kind: Special): void {
+function drawSpecial(ctx: CanvasRenderingContext2D, kind: Special, scale: number): void {
   if (kind === 'rainbow') {
     drawOrb(ctx);
     return;
@@ -101,7 +104,8 @@ function drawSpecial(ctx: CanvasRenderingContext2D, kind: Special): void {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.shadowColor = '#21112c';
-  ctx.shadowBlur = 12;
+  // Shadow blur ignores the canvas transform, so it follows the paint scale by hand.
+  ctx.shadowBlur = 12 * scale;
   if (kind === 'lightning-row' || kind === 'lightning-column') {
     ctx.translate(64, 63);
     if (kind === 'lightning-column') ctx.rotate(Math.PI / 2);
@@ -266,11 +270,12 @@ function drawChain(ctx: CanvasRenderingContext2D): void {
   circle(ctx, 64, 63, 4, '#3b2642');
 }
 
-export function installBoardTextures(textures: Phaser.Textures.TextureManager): void {
-  paint(textures, 'mm-delivery', drawPod);
-  for (const special of SPECIALS) paint(textures, `mm-special-${special}`, (ctx) => drawSpecial(ctx, special));
+/** `scale` 2 paints 256 px textures for high quality; 1 keeps 128 px for the low-quality canvas renderer. */
+export function installBoardTextures(textures: Phaser.Textures.TextureManager, scale = 2): void {
+  paint(textures, 'mm-delivery', scale, drawPod);
+  for (const special of SPECIALS) paint(textures, `mm-special-${special}`, scale, (ctx) => drawSpecial(ctx, special, scale));
   for (const kind of BLOCKERS) {
-    paint(textures, `mm-obstacle-${kind}`, (ctx) => {
+    paint(textures, `mm-obstacle-${kind}`, scale, (ctx) => {
       switch (kind) {
         case 'ice': drawIce(ctx); break;
         case 'crate': drawWood(ctx, false); break;

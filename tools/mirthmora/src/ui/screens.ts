@@ -13,6 +13,8 @@ export const arcadeLink = () => import.meta.env.BASE_URL === '/games/mirthmora/'
   ? `<a class="btn btn--text" href="/games/">${icon('back')} Family Arcade</a>` : '';
 export const escape = (value: string | number) => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
 export const format = (number: number) => number.toLocaleString();
+/** Short visible counts for HUD chips (9,900 reads 9.9k); screen-reader text keeps the full number. */
+const shortCount = (number: number) => number < 1000 ? String(number) : `${Math.floor(number / 100) / 10}k`;
 
 export function button(action: string, text: string, options: ButtonOptions = {}): string {
   return `<button type="button" class="btn${options.tone ? ` btn--${options.tone}` : ''}${options.large ? ' btn--large' : ''}" data-action="${action}"${options.value !== undefined ? ` data-value="${escape(options.value)}"` : ''}${options.disabled ? ' disabled' : ''}>${options.graphic ? icon(options.graphic) : ''}<span>${escape(text)}</span></button>`;
@@ -57,11 +59,17 @@ function objectiveIcon(details: ReturnType<typeof describeObjective>): string {
   return `<span class="objective-orb"${details.color ? ` data-gem="${details.color}"` : ''}>${symbol}</span>`;
 }
 
-export function objectives(items: ObjectiveProgress[], id = ''): string {
-  return `<div class="objectives"${id ? ` data-testid="${id}" aria-live="polite"` : ''} role="list">${items.map(({ definition, progress }, index) => {
+export function objectives(items: ObjectiveProgress[], id = '', compact = false): string {
+  return `<div class="objectives${compact ? ' objectives--chips' : ''}"${id ? ` data-testid="${id}" aria-live="polite"` : ''} role="list">${items.map(({ definition, progress }, index) => {
     const details = describeObjective(definition);
     const done = progress >= definition.target;
     const count = Math.min(progress, definition.target);
+    if (compact) {
+      return `<div class="objective-card objective-chip" role="listitem" data-objective-index="${index}" data-complete="${done}">
+      ${objectiveIcon(details)}
+      <span class="progress-counter${done ? ' progress-counter--done' : ''}" aria-atomic="true"><span class="sr-only">${escape(details.title)}, ${format(count)} of ${format(definition.target)}${done ? ', complete' : ''}</span><span class="chip-count" aria-hidden="true">${done ? icon('check') : `${shortCount(count)}/${shortCount(definition.target)}`}</span></span>
+    </div>`;
+    }
     return `<div class="objective-card" role="listitem" data-objective-index="${index}" data-complete="${done}">
       ${objectiveIcon(details)}
       <div class="objective-name">${escape(details.title)}</div>
@@ -97,34 +105,71 @@ export function chrome(profile: PlayerProfile, screen: Screen): string {
     <div class="toast-stack" id="toast-stack" aria-live="polite"></div>`;
 }
 
-export function boardStats(levelLabel: string, data: BoardSnapshot, level: LevelDefinition, preview: boolean, activeGravity?: Direction): string {
-  const hasDelivery = data.objectives.some(item => item.definition.kind === 'deliver');
+const levelText = (levelLabel: string) => /^\d+$/.test(levelLabel) ? `Level ${Number(levelLabel)}` : levelLabel;
+
+function fallState(data: BoardSnapshot, level: LevelDefinition, activeGravity?: Direction) {
   const direction = activeGravity ?? data.queuedShift ?? level.normalGravity ?? 'down';
-  const shiftLabel = activeGravity ? 'This match falls' : data.queuedShift ? 'Next match falls' : level.normalGravity ? 'Current falls' : '';
-  const delivery = hasDelivery ? `<div class="delivery-note" data-fall-direction>
-    ${icon(direction)}<span>${shiftLabel || 'Current falls'} <strong>${direction}</strong></span>
+  const label = activeGravity ? 'This match falls' : data.queuedShift ? 'Next match falls' : level.normalGravity ? 'Current falls' : '';
+  return { direction, label, delivery: data.objectives.some(item => item.definition.kind === 'deliver') };
+}
+
+function deliveryNote(data: BoardSnapshot, level: LevelDefinition, activeGravity?: Direction): string {
+  const { direction, label, delivery } = fallState(data, level, activeGravity);
+  return delivery ? `<div class="delivery-note" data-fall-direction>
+    ${icon(direction)}<span>${label || 'Current falls'} <strong>${direction}</strong></span>
     ${icon('deliver')}<span>${level.exits?.length === 1 ? '1 marked exit' : `${level.exits?.length ?? 0} marked exits`}</span>
   </div>` : '';
-  return `<div class="board-meta"><span class="board-level">${escape(/^\d+$/.test(levelLabel) ? `Level ${Number(levelLabel)}` : levelLabel)}</span>
-    ${!preview && !hasDelivery ? `<span class="board-shift-label" data-board-shift${shiftLabel ? '' : ' hidden'}>${shiftLabel ? `${icon(direction)} ${shiftLabel} ${direction}` : ''}</span>` : ''}
+}
+
+function shiftNote(data: BoardSnapshot, level: LevelDefinition, activeGravity?: Direction): string {
+  const { direction, label, delivery } = fallState(data, level, activeGravity);
+  return delivery ? '' : `<span class="board-shift-label" data-board-shift${label ? '' : ' hidden'}>${label ? `${icon(direction)} ${label} ${direction}` : ''}</span>`;
+}
+
+function moveCount(data: BoardSnapshot): string {
+  return `<div class="move-count" data-move-count aria-live="polite" aria-atomic="true"><strong data-testid="moves" data-low="${data.movesRemaining <= 4}">${data.movesRemaining}</strong> <span class="move-unit">${data.movesRemaining === 1 ? 'move' : 'moves'}<span class="move-left"> left</span></span></div>`;
+}
+
+export function boardStats(levelLabel: string, data: BoardSnapshot, level: LevelDefinition, preview: boolean, activeGravity?: Direction): string {
+  return `<div class="board-meta"><span class="board-level">${escape(levelText(levelLabel))}</span>
+    ${preview ? '' : shiftNote(data, level, activeGravity)}
     </div>
-    <div class="move-count" data-move-count aria-live="polite" aria-atomic="true"><strong data-testid="moves" data-low="${data.movesRemaining <= 4}">${data.movesRemaining}</strong> ${data.movesRemaining === 1 ? 'move' : 'moves'} left</div>
+    ${moveCount(data)}
     ${preview ? iconButton('preview-play', 'Play preview level', 'play', 'board-pause') : iconButton('pause', 'Pause', 'pause', 'board-pause')}
-    ${delivery}`;
+    ${deliveryNote(data, level, activeGravity)}`;
+}
+
+/** The compact one-row HUD above the playing board. updateGame refreshes its parts from boardStats(). */
+function playHud(levelLabel: string, data: BoardSnapshot, level: LevelDefinition): string {
+  return `<div class="puzzle-hud hud" data-board-stats>
+    <div class="hud-bar">
+      ${iconButton('pause', 'Pause', 'pause', 'board-pause')}
+      ${moveCount(data)}
+      <div class="hud-goals" data-objectives>${objectives(data.objectives, 'objectives', true)}</div>
+      <div class="board-score hud-score" data-board-score>${boardScore(data, level)}</div>
+    </div>
+    <div class="hud-caption">
+      <span class="board-level">${escape(levelText(levelLabel))}</span>
+      ${shiftNote(data, level)}${deliveryNote(data, level)}
+    </div>
+  </div>`;
 }
 
 export function boardScore(data: BoardSnapshot, level: LevelDefinition): string {
-  const [, second, third] = level.starThresholds;
-  const rating = data.score >= third ? 3 : data.score >= second ? 2 : (data.phase === 'VICTORY' || data.score > 0 && data.score >= level.starThresholds[0]) ? 1 : 0;
-  const percent = Math.min(100, Math.max(0, data.score / Math.max(1, third) * 100));
+  const [first, second, third] = level.starThresholds;
+  const rating = data.score >= third ? 3 : data.score >= second ? 2 : (data.phase === 'VICTORY' || data.score > 0 && data.score >= first) ? 1 : 0;
+  const top = Math.max(1, third);
+  const percent = Math.min(100, Math.max(0, data.score / top * 100));
+  const at = (value: number) => Math.min(100, Math.max(0, value / top * 100));
+  const marks = [at(first), at(second), 100].map((position, index) => `<span class="star-mark" style="--at:${position}%">${icon('star', index < rating ? 'earned' : '')}</span>`).join('');
   return `<div class="score-line"><span class="score-label">Score</span><strong data-testid="score">${format(data.score)}</strong>${stars(rating)}</div>
-    <div class="thin-progress" aria-hidden="true"><span style="--progress:${percent}%"></span></div>`;
+    <div class="thin-progress star-meter" aria-hidden="true"><span style="--progress:${percent}%"></span>${marks}</div>`;
 }
 
 export function realmMeter(state: BoardSnapshot, level: LevelDefinition): string {
   const ready = state.energy >= 100 && Boolean(level.realmShift?.length);
   const energy = Math.min(100, state.energy);
-  return `<button class="realm" type="button" data-action="realm" data-ready="${ready}" aria-label="Realm Shift, ${energy} of 100 energy${state.queuedShift ? `, ${state.queuedShift} armed` : ''}">
+  return `<button class="realm" type="button" data-action="realm" data-ready="${ready}" data-armed="${state.queuedShift ?? ''}" style="--energy:${energy}%" aria-label="Realm Shift, ${energy} of 100 energy${state.queuedShift ? `, ${state.queuedShift} armed` : ''}">
       <span class="realm-glyph">${icon(state.queuedShift ?? 'spark')}</span>
       <span class="realm-copy"><span class="realm-top">Realm Shift <span class="realm-energy">${state.queuedShift ? `${state.queuedShift} armed` : ready ? 'Ready' : `${energy} / 100`}</span></span>
       <span class="thin-progress" style="display:block"><span style="--progress:${energy}%"></span></span></span>
@@ -136,11 +181,13 @@ export function boardControls(profile: PlayerProfile, state: BoardSnapshot, leve
     const count = profile.inventory[id];
     return `<button type="button" class="icon-button tool-button" data-action="${preview ? 'inventory' : 'booster'}" data-value="${id}" data-tool="${id}" data-empty="${count === 0}" data-active="${tool === id}" aria-label="${BOOSTERS[id].name}, ${count} available" title="${BOOSTERS[id].name}">${icon(id)}<span class="tool-count">${count}</span></button>`;
   }).join('');
-  return realmMeter(state, level) + (toolButtons ? `<div class="quick-tools">${toolButtons}${iconButton('inventory', 'Booster inventory', 'chest', 'tool-button')}</div>` : '');
+  // Hint and How to Play sit between Realm Shift and the boosters so the tab order follows the footer's visual rows.
+  const actions = preview ? '' : `<div class="puzzle-actions">${button('hint', 'Hint', { graphic: 'hint' })}${iconButton('how-to-play', 'How to Play', 'help', 'help-button')}</div>`;
+  return realmMeter(state, level) + actions + (toolButtons ? `<div class="quick-tools">${toolButtons}${iconButton('inventory', 'Booster inventory', 'chest', 'tool-button')}</div>` : '');
 }
 
 type TutorialOptions = { requireRight?: boolean; tutorialCanSkip?: boolean };
-type LayoutOptions = TutorialOptions & { worldName?: string; allowBoosters?: boolean; nextAdventure?: string };
+type LayoutOptions = TutorialOptions & { worldName?: string; allowBoosters?: boolean; nextAdventure?: string; intro?: boolean };
 
 export function lumiMessage(message: string, cosmetic: string, { requireRight, tutorialCanSkip }: TutorialOptions = {}): string {
   return `<div class="lumi-tip">
@@ -168,27 +215,49 @@ export function gameLayout(profile: PlayerProfile, state: BoardSnapshot, level: 
       </div>
       <div id="lumi-scene" class="hero-lumi" role="img" aria-label="Lumi the magical fox"><img data-cosmetic="${escape(profile.selectedCosmetic)}" src="${artUrl('lumi.webp')}" alt="" /></div>
     </section>`
-    : `<section class="story story--game">
-      <p class="kicker">${icon('leaf')} ${escape(worldName)}</p>
-      <h1 class="game-title">${escape(level.name)}</h1>
-    </section>`;
-  return `<div class="stage game-stage" data-world="${escape(level.worldId)}">${story}<section class="game-column" aria-label="${preview ? 'Preview board' : 'Game board'}">
+    : '';
+  const ratio = `--board-ratio:${level.cols} / ${level.rows}`;
+  if (!preview) {
+    // Board-first play screen: compact HUD, the board, a message dock for Lumi and notes, then the controls.
+    return `<div class="stage game-stage play-stage" data-world="${escape(level.worldId)}" style="${ratio}"><section class="game-column" aria-label="Game board">
+    <h1 class="sr-only">${escape(level.name)}</h1>
+    ${playHud(label, state, level)}
+    <div class="board-area">
+      <div class="board-slot">
+        <div class="board-frame">
+          <div id="board-host" class="board-host" style="${ratio}"></div>
+          ${options.intro ? levelIntro(worldName, level.name, levelText(label)) : ''}
+        </div>
+      </div>
+      <div class="board-dock">
+        <div class="lumi-guide" data-lumi-guide aria-live="polite">${tutorialMessage ? lumiMessage(tutorialMessage, profile.selectedCosmetic, options) : ''}</div>
+        <div class="input-note" data-input-note aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="puzzle-footer">
+      <div class="game-control-strip" data-board-tools>${boardControls(profile, state, level, preview, tool, options)}</div>
+    </div>
+  </section></div>`;
+  }
+  return `<div class="stage game-stage" data-world="${escape(level.worldId)}">${story}<section class="game-column" aria-label="Preview board">
     <div class="puzzle-hud">
       <div class="board-header" data-board-stats>${boardStats(label, state, level, preview)}</div>
-      <div data-objectives>${objectives(state.objectives, preview ? '' : 'objectives')}</div>
-      ${preview ? '' : `<div class="lumi-guide" data-lumi-guide aria-live="polite">${tutorialMessage ? lumiMessage(tutorialMessage, profile.selectedCosmetic, options) : ''}</div>`}
+      <div data-objectives>${objectives(state.objectives)}</div>
     </div>
     <div class="board-frame">
-      <div id="board-host" class="board-host" style="--board-ratio:${level.cols} / ${level.rows}"></div>
-      ${preview ? '<div class="board-preview"></div>' : ''}
+      <div id="board-host" class="board-host" style="${ratio}"></div>
+      <div class="board-preview"></div>
     </div>
-    ${preview ? '' : `<div class="puzzle-footer">
-      <div class="board-score" data-board-score>${boardScore(state, level)}</div>
-      <div class="puzzle-actions">${button('hint', 'Hint', { graphic: 'hint' })}${button('how-to-play', 'How to Play', { graphic: 'help' })}</div>
-      <div class="input-note" data-input-note aria-live="polite"></div>
-    </div>
-    <div class="game-control-strip" data-board-tools>${boardControls(profile, state, level, preview, tool, options)}</div>`}
   </section></div>`;
+}
+
+/** Level title card shown over the board for a moment when a level starts or resumes. */
+function levelIntro(world: string, name: string, number: string): string {
+  return `<div class="level-intro" aria-hidden="true">
+    <span class="level-intro__world">${icon('leaf')} ${escape(world)}</span>
+    <strong class="level-intro__name">${escape(name)}</strong>
+    <span class="level-intro__number">${escape(number)}</span>
+  </div>`;
 }
 
 export function howToPlayMarkup(): string {

@@ -57,6 +57,8 @@ class GameApp {
   private mapWorld: WorldId;
   private tutorialSkipped = false;
   private noteTimer?: ReturnType<typeof setTimeout>;
+  /** Set when a level starts or a saved run resumes, so other returns to the board skip the intro banner. */
+  private introPending = false;
   private busy = false;
   private updateReady = false;
   private readonly audio = new GameAudio();
@@ -217,12 +219,17 @@ class GameApp {
     const { challenge, engine } = active;
     const snapshot = engine.getSnapshot();
     const tutorial = this.tutorialMessage(snapshot);
+    const intro = this.introPending && snapshot.phase === 'WAITING_FOR_INPUT';
+    this.introPending = false;
     main.innerHTML = gameLayout(this.profile, snapshot, challenge.level, levelLabel(challenge), false, undefined, tutorial, {
       worldName: challenge.mode === 'trail' ? 'Endless Trail' : challenge.mode === 'daily' ? 'Daily Challenge'
         : challenge.mode === 'expedition' ? 'Expedition' : getWorld(challenge.level.worldId)?.name,
       requireRight: this.needsFirstShift(snapshot), tutorialCanSkip: Boolean(tutorial) && !this.needsFirstShift(snapshot),
-      allowBoosters: challenge.mode !== 'trail',
+      allowBoosters: challenge.mode !== 'trail', intro,
     });
+    // The intro banner waits for the board's first frame (ui/style.css), so it never plays over an empty board, then leaves.
+    const banner = intro ? main.querySelector('.level-intro') : null;
+    banner?.addEventListener('animationend', event => { if (event.target === banner) banner.remove(); });
     this.mountGameBoard(challenge, snapshot);
     if (snapshot.phase === 'PAUSED') this.showPause();
     else if (snapshot.phase === 'DEFEAT') this.showDefeat();
@@ -261,10 +268,20 @@ class GameApp {
     if (snapshot.turn === 1 && level.id === 'forest-01') return 'Those Ruby Hearts counted toward your goal. Keep collecting hearts!';
   }
 
-  private updateTutorial(snapshot: BoardSnapshot): void {
-    const guide = APP.querySelector('[data-lumi-guide]');
+  private updateTutorial(snapshot: BoardSnapshot, skipped = false): void {
+    const guide = APP.querySelector<HTMLElement>('[data-lumi-guide]');
     const message = this.tutorialMessage(snapshot);
     const requireRight = this.needsFirstShift(snapshot);
+    const dock = guide?.parentElement;
+    // Lumi's dock keeps the room her bubble took (see .board-dock[data-lumi-room]) unless the player skipped her.
+    if (dock && skipped) {
+      delete dock.dataset.lumiRoom;
+      dock.style.removeProperty('--lumi-room');
+    } else if (dock && guide.childElementCount) {
+      const room = Math.max(guide.getBoundingClientRect().height, Number.parseFloat(dock.style.getPropertyValue('--lumi-room')) || 0);
+      dock.style.setProperty('--lumi-room', `${room}px`);
+      dock.dataset.lumiRoom = '';
+    }
     if (guide) guide.innerHTML = message ? lumiMessage(message, this.profile.selectedCosmetic, {
       requireRight, tutorialCanSkip: !requireRight,
     }) : '';
@@ -309,7 +326,8 @@ class GameApp {
     const hint = bestHint(engine, challenge.level);
     if (!hint) return;
     this.board?.previewHint(hint.from, hint.to, hint.matches);
-    this.boardNote(hint.message, true);
+    // While Lumi talks the hint takes her bubble's place, so it times out and hands the bubble back.
+    this.boardNote(hint.message, !APP.querySelector('[data-lumi-guide] .lumi-tip'));
   }
 
   private mountHero(host: HTMLElement, worldId: WorldId): void {
@@ -421,6 +439,7 @@ class GameApp {
       this.tutorialSkipped = false;
       if (challenge.mode === 'campaign') this.mapWorld = challenge.level.worldId;
       this.active = { challenge, engine, run };
+      this.introPending = true;
       this.render('game');
       if (snapshot.phase === 'VICTORY') await this.presentVictory();
     } finally {
@@ -561,11 +580,16 @@ class GameApp {
         if (previous !== format(snapshot.score)) score.querySelector('[data-testid="score"]')?.classList.add('count-pop');
       }
     }
-    if (tools && settled) tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster, { allowBoosters: challenge.mode !== 'trail' });
+    if (tools && settled) {
+      // Hint and How to Play live in this strip too, so keyboard focus returns to the same control after the refresh.
+      const focus = document.activeElement instanceof HTMLElement && tools.contains(document.activeElement) ? document.activeElement.dataset : undefined;
+      tools.innerHTML = boardControls(this.profile, snapshot, challenge.level, false, this.targeting?.booster, { allowBoosters: challenge.mode !== 'trail' });
+      if (focus?.action) tools.querySelector<HTMLElement>(`[data-action="${focus.action}"]${focus.value ? `[data-value="${focus.value}"]` : ''}`)?.focus({ preventScroll: true });
+    }
     if (goals) {
       const previous = [...goals.querySelectorAll('.progress-counter')].map(counter => counter.textContent);
       const next = document.createElement('template');
-      next.innerHTML = objectives(snapshot.objectives, 'objectives');
+      next.innerHTML = objectives(snapshot.objectives, 'objectives', true);
       const current = goals.querySelectorAll('.objective-card');
       next.content.querySelectorAll('.objective-card').forEach((item, index) => {
         const counter = item.querySelector('.progress-counter');
@@ -718,6 +742,7 @@ class GameApp {
     try {
       await this.commit({ type: 'saveRun', run: next });
       this.active = { challenge: { ...challenge, index, level }, run: next, engine: after };
+      this.introPending = true;
       this.render('game');
     } finally { this.busy = false; }
   }
@@ -987,7 +1012,7 @@ class GameApp {
         if (!snapshot || this.needsFirstShift(snapshot)) break;
         this.tutorialSkipped = true;
         this.board?.clearHint();
-        this.updateTutorial(snapshot);
+        this.updateTutorial(snapshot, true);
         APP.querySelector<HTMLElement>('[data-action="hint"]')?.focus({ preventScroll: true });
         break;
       }
