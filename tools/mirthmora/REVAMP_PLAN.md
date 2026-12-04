@@ -118,3 +118,20 @@ Acceptance targets:
 1. **No level may get easier** than on the live Phase 1 build (commit 19985a9), on any board in any mode. Swipe-to-fire and chain reactions stay; the difficulty comes back by retuning level data (moves, targets, specials placed on the board), measured per board against 19985a9: the bots' win rate and moves left, the shortest win, the stars and the mastery goals.
 2. **Phase 3 is approved** and is built together with Phase 2 on the working branch. The finale's extra score must not make stars or score mastery easier: star thresholds and score targets are raised to match.
 Design choice (for the maintainer to confirm while playing): the Finale converts at most 12 gems into Arrows and fires them in one big wave; the snapshot keeps the moves the player had left, so "finish with N moves left" mastery is unchanged.
+
+### Balance result on the working branch (measured 2026-12-04 with `npm run difficulty`)
+Bots played every board on both builds (48 random, 12 greedy and 10 lookahead runs each); the live build is 19985a9. Per mode, nothing is easier on average:
+
+| mode | win % live → now | moves left on wins | 2★ share of wins | 3★ share of wins | mastery runs |
+|---|---|---|---|---|---|
+| campaign (90) | 67.2 → 65.2 | 10.45 → 9.42 | 93.9 → 92.5 | 74.8 → 71.2 | 50.5 → 44.3 |
+| daily (60) | 84.7 → 79.1 | 11.97 → 7.10 | 98.1 → 91.8 | 69.0 → 46.0 | - |
+| expeditions (72) | 83.9 → 79.1 | 11.64 → 6.92 | 96.1 → 87.0 | 68.9 → 45.5 | - |
+| trail (42) | 72.8 → 71.2 | 6.95 → 6.48 | 95.0 → 93.9 | 65.7 → 57.5 | - |
+
+Board by board, 180 of 264 boards pass every check. Still open, for the maintainer to judge while playing:
+- 12 campaign boards (forest-08, 22, 23, 25, 28, 30; frozen-34, 35, 38, 55; ocean-65, 79) and 8 Trail boards are easier to win for the smarter bots; cutting moves far enough to fix that makes them much harder for casual players first.
+- Daily and expedition boards share star thresholds across variants with different seeds, so some variants are easier on stars and others harder; on the whole these modes are now harder than live.
+- Level 1 keeps the live build's 100% win rate (12 moves, 11 Ruby Hearts); a player who follows Lumi finishes it faster than before because the lesson now makes an Arrow.
+- Where the live build's fast players never earned stars (efficient play scored low before the finale), star thresholds match the live build's share of stars across all players instead of per player style, with 2 stars at most 85% of 3 stars: forest-04, 05, 21, 23, 28, 29. Elsewhere stars match per player style.
+- A level won on the live build but not yet collected (the app closed during the win animation) is rated with the new thresholds when it reopens; the finale bonus it never had can cost it a star.
