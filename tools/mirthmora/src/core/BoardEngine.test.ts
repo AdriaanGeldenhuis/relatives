@@ -5,7 +5,7 @@ import { detectMatches } from './MatchDetector';
 import { adjacent, positionKey } from './rules';
 import { GEM_COLORS } from './types';
 import type {
-  Board, BoardEvent, Combo, Direction, Gem, GemColor, LevelDefinition, Special, StartingCell,
+  Board, BoardEvent, Combo, Direction, Gem, GemColor, LevelDefinition, Position, Special, StartingCell,
 } from './types';
 
 const level = (overrides: Partial<LevelDefinition> = {}): LevelDefinition => ({
@@ -384,5 +384,248 @@ describe('obstacles, objectives and boosters', () => {
     const free = engine.dispatch({ type: 'booster', booster: 'swap', at: swap.from, to: swap.to });
     expect(free.accepted).toBe(true);
     expect(free.snapshot.movesRemaining).toBe(first.movesRemaining);
+  });
+});
+
+describe('swiping an Arrow, Bomb or Butterfly fires it', () => {
+  type Planted = [row: number, col: number, special: Special, color: GemColor];
+  // Rows 0-4 follow the seeded pattern, so no match can involve row 2 or its neighbours unless a test plants one;
+  // rows 5-7 are generated, which gives the board an ordinary matching move for a legal start.
+  const fireBoard = (planted: Planted[], plain: [number, number, GemColor | null][] = []) => {
+    const startingBoard = makeSeededBoard().map((line, row) => row < 5 ? line : line.map(() => null));
+    for (const [row, col, special, color] of planted) startingBoard[row]![col] = { color, special };
+    for (const [row, col, color] of plain) startingBoard[row]![col] = color;
+    return startingBoard;
+  };
+  const steps = (events: BoardEvent[]) => events.map((event) => event.type === 'phase' ? event.phase : event.type);
+  const keys = (cells: Position[]) => cells.map(positionKey).sort();
+  const firstWave = (events: BoardEvent[]) => events.slice(0, events.findIndex(({ type }) => type === 'clear') + 1);
+  const matchesAfterSwap = (engine: BoardEngine, from: Position, to: Position) => {
+    const swapped = structuredClone(engine.getSnapshot().board);
+    [swapped[from.row]![from.col], swapped[to.row]![to.col]] = [swapped[to.row]![to.col]!, swapped[from.row]![from.col]!];
+    return detectMatches(swapped).cells;
+  };
+  const row = (index: number) => Array.from({ length: 8 }, (_, col) => ({ row: index, col }));
+  const column = (index: number) => Array.from({ length: 8 }, (_, row) => ({ row, col: index }));
+
+  it('fires a row Arrow along the row it moves into, with no match, for one move and one turn', () => {
+    const engine = new BoardEngine(level({
+      startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']], [[3, 4, null]]),
+      obstacles: [{ row: 3, col: 4, kind: 'crate' }],
+    }));
+    const before = engine.getSnapshot();
+    const arrow = before.board[2]![3]!;
+    const from = { row: 2, col: 3 };
+    const to = { row: 1, col: 3 };
+    expect(matchesAfterSwap(engine, from, to)).toEqual([]);
+    const result = engine.dispatch({ type: 'swap', from, to });
+    expect(result.accepted).toBe(true);
+    expect(result.snapshot.movesRemaining).toBe(before.movesRemaining - 1);
+    expect(result.snapshot.turn).toBe(before.turn + 1);
+    expect(steps(result.events).slice(0, 12)).toEqual([
+      'SWAPPING', 'swap', 'DETECTING_MATCHES', 'ACTIVATING_SPECIALS', 'effect', 'CLEARING', 'clear',
+      'APPLYING_GRAVITY', 'fall', 'REFILLING', 'refill', 'DETECTING_MATCHES',
+    ]);
+    expect(tagged(result.events, 'swap')).toEqual([{ type: 'swap', from, to, valid: true }]);
+    const [effect] = tagged(result.events, 'effect');
+    expect(effect).toMatchObject({ at: to, special: 'lightning-row' });
+    expect(effect!.combo).toBeUndefined();
+    expect(keys(effect!.targets)).toEqual(keys(row(1)));
+    const [clear] = tagged(result.events, 'clear');
+    expect(clear!.cascade).toBe(1);
+    expect(keys(clear!.tiles.map(({ at }) => at))).toEqual(keys(row(1)));
+    expect(clear!.tiles).toContainEqual({ at: to, tile: arrow });
+    // A swiped special is not a match, so the crate beside its new cell takes no adjacent damage.
+    expect(tagged(firstWave(result.events), 'obstacle')).toEqual([]);
+  });
+
+  it('fires a column Arrow down the column it moves into, whichever gem is swiped', () => {
+    const pairs: [Position, Position][] = [
+      [{ row: 2, col: 3 }, { row: 2, col: 4 }],
+      [{ row: 2, col: 4 }, { row: 2, col: 3 }],
+    ];
+    for (const [from, to] of pairs) {
+      const engine = new BoardEngine(level({ startingBoard: fireBoard([[2, 3, 'lightning-column', 'emerald']]) }));
+      expect(matchesAfterSwap(engine, from, to)).toEqual([]);
+      const result = engine.dispatch({ type: 'swap', from, to });
+      expect(result.accepted).toBe(true);
+      const [effect] = tagged(result.events, 'effect');
+      expect(effect).toMatchObject({ at: { row: 2, col: 4 }, special: 'lightning-column' });
+      expect(keys(tagged(result.events, 'clear')[0]!.tiles.map(({ at }) => at))).toEqual(keys(column(4)));
+    }
+  });
+
+  it('blasts the 5 x 5 area around the Bomb\'s new cell', () => {
+    const engine = new BoardEngine(level({ startingBoard: fireBoard([[2, 3, 'bomb', 'amber']]) }));
+    const from = { row: 2, col: 3 };
+    const to = { row: 3, col: 3 };
+    expect(matchesAfterSwap(engine, from, to)).toEqual([]);
+    const result = engine.dispatch({ type: 'swap', from, to });
+    const [effect] = tagged(result.events, 'effect');
+    expect(effect).toMatchObject({ at: to, special: 'bomb' });
+    const area = Array.from({ length: 25 }, (_, index) => ({ row: 1 + Math.floor(index / 5), col: 1 + index % 5 }));
+    expect(keys(effect!.targets)).toEqual(keys(area));
+    expect(keys(tagged(result.events, 'clear')[0]!.tiles.map(({ at }) => at))).toEqual(keys(area));
+  });
+
+  it('sends a swiped Butterfly to its goal tile and counts the activation', () => {
+    const engine = new BoardEngine(level({
+      startingBoard: fireBoard([[2, 3, 'butterfly', 'emerald']]),
+      obstacles: [{ row: 6, col: 6, kind: 'crate' }],
+      objectives: [{ kind: 'destroy', obstacle: 'crate', target: 1 }, { kind: 'activate', special: 'butterfly', target: 1 }],
+    }));
+    const from = { row: 2, col: 3 };
+    const to = { row: 2, col: 4 };
+    expect(matchesAfterSwap(engine, from, to)).toEqual([]);
+    const result = engine.dispatch({ type: 'swap', from, to });
+    const [effect] = tagged(result.events, 'effect');
+    expect(effect).toMatchObject({ at: to, special: 'butterfly', targets: [{ row: 6, col: 6 }] });
+    expect(effect!.progress?.objectives).toEqual([0, 1]);
+    expect(tagged(result.events, 'obstacle')[0]).toMatchObject({ at: { row: 6, col: 6 }, obstacle: null });
+    expect(result.snapshot.objectives.map(({ progress }) => progress)).toEqual([1, 1]);
+    expect(result.snapshot.phase).toBe('VICTORY');
+  });
+
+  it('counts a fired Arrow toward an activate objective', () => {
+    const engine = new BoardEngine(level({
+      startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']]),
+      objectives: [{ kind: 'activate', special: 'lightning', target: 5 }],
+    }));
+    const result = engine.dispatch({ type: 'swap', from: { row: 2, col: 3 }, to: { row: 2, col: 4 } });
+    expect(tagged(result.events, 'effect')[0]!.progress?.objectives).toEqual([1]);
+    expect(result.snapshot.objectives[0]!.progress).toBeGreaterThanOrEqual(1);
+  });
+
+  it('resolves a match made by the other gem in the same first wave as the fired special', () => {
+    // The amethyst gem swiped into the Arrow's cell lines up with the two amethysts above it.
+    const engine = new BoardEngine(level({
+      startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']], [[0, 3, 'amethyst'], [1, 3, 'amethyst']]),
+    }));
+    const from = { row: 2, col: 3 };
+    const to = { row: 2, col: 4 };
+    expect(keys(matchesAfterSwap(engine, from, to))).toEqual(keys([{ row: 0, col: 3 }, { row: 1, col: 3 }, from]));
+    const result = engine.dispatch({ type: 'swap', from, to });
+    expect(result.accepted).toBe(true);
+    expect(result.snapshot.movesRemaining).toBe(19);
+    const wave = firstWave(result.events);
+    expect(tagged(wave, 'effect')).toHaveLength(1);
+    expect(tagged(wave, 'effect')[0]).toMatchObject({ at: to, special: 'lightning-row' });
+    const cleared = keys(tagged(wave, 'clear')[0]!.tiles.map(({ at }) => at));
+    expect(cleared).toEqual(keys([{ row: 0, col: 3 }, { row: 1, col: 3 }, ...row(2)]));
+  });
+
+  it('spends a queued Realm Shift exactly like a matching move', () => {
+    const engine = new BoardEngine(level({
+      startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']]), realmShift: ['left'], initialEnergy: 100,
+    }));
+    engine.dispatch({ type: 'queue-shift', direction: 'left' });
+    const result = engine.dispatch({ type: 'swap', from: { row: 2, col: 3 }, to: { row: 2, col: 4 } });
+    expect(result.accepted).toBe(true);
+    expect(steps(result.events).slice(0, 5)).toEqual(['SWAPPING', 'swap', 'DETECTING_MATCHES', 'shift', 'ACTIVATING_SPECIALS']);
+    expect(tagged(result.events, 'shift')).toEqual([{ type: 'shift', direction: 'left' }]);
+    expect(tagged(result.events, 'refill').every(({ direction }) => direction === 'left')).toBe(true);
+    expect(result.snapshot.queuedShift).toBeNull();
+    expect(result.snapshot.energy).toBeLessThan(100);
+    expect(result.snapshot.movesRemaining).toBe(19);
+  });
+
+  it('keeps Rainbow and special-with-special swaps as combos', () => {
+    const cases: [Special, Special | undefined, Combo][] = [
+      ['rainbow', undefined, 'rainbow-color'],
+      ['lightning-row', 'bomb', 'lightning-bomb'],
+      ['butterfly', 'lightning-column', 'butterfly-lightning'],
+    ];
+    for (const [first, second, combo] of cases) {
+      const planted: Planted[] = [[2, 3, first, 'emerald']];
+      if (second) planted.push([2, 4, second, 'amber']);
+      const engine = new BoardEngine(level({ startingBoard: fireBoard(planted) }));
+      const result = engine.dispatch({ type: 'swap', from: { row: 2, col: 3 }, to: { row: 2, col: 4 } });
+      const effects = tagged(firstWave(result.events), 'effect');
+      expect(effects[0]?.combo).toBe(combo);
+      expect(effects.filter(({ at, special }) => special && (positionKey(at) === '2:3' || positionKey(at) === '2:4')))
+        .toEqual([]);
+      expect(result.snapshot.movesRemaining).toBe(19);
+    }
+  });
+
+  it('lets the Swap booster reposition a special without firing it', () => {
+    const engine = new BoardEngine(level({ startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']]), boosters: ['swap'] }));
+    const before = engine.getSnapshot();
+    const arrow = before.board[2]![3]!;
+    const result = engine.dispatch({ type: 'booster', booster: 'swap', at: { row: 2, col: 3 }, to: { row: 2, col: 4 } });
+    expect(result.accepted).toBe(true);
+    expect(tagged(result.events, 'effect')).toEqual([]);
+    expect(tagged(result.events, 'clear')).toEqual([]);
+    expect(result.snapshot.board[2]![4]).toEqual(arrow);
+    expect(result.snapshot.movesRemaining).toBe(before.movesRemaining);
+    expect(result.snapshot.turn).toBe(before.turn);
+  });
+
+  it('cannot swipe a special that a chain locks, and still rejects plain swaps without a match', () => {
+    const engine = new BoardEngine(level({
+      startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald']]),
+      obstacles: [{ row: 2, col: 3, kind: 'chain' }],
+    }));
+    const initial = engine.getSnapshot();
+    expect(engine.dispatch({ type: 'swap', from: { row: 2, col: 3 }, to: { row: 2, col: 4 } }).reason).toBe('invalid-swap');
+    expect(engine.legalSwaps().some(({ from, to }) => positionKey(from) === '2:3' || positionKey(to) === '2:3')).toBe(false);
+    const plain = engine.dispatch({ type: 'swap', from: { row: 0, col: 0 }, to: { row: 0, col: 1 } });
+    expect(plain.reason).toBe('no-match');
+    expect(tagged(plain.events, 'swap')[0]?.valid).toBe(false);
+    expect(plain.snapshot).toEqual(initial);
+  });
+
+  it('lists every swipe of a special among the legal moves', () => {
+    const engine = new BoardEngine(level({ startingBoard: fireBoard([[2, 3, 'bomb', 'amber']]) }));
+    const touching = engine.legalSwaps()
+      .filter(({ from, to }) => positionKey(from) === '2:3' || positionKey(to) === '2:3')
+      .map(({ from, to }) => positionKey(positionKey(from) === '2:3' ? to : from)).sort();
+    expect(touching).toEqual(['1:3', '2:2', '2:4', '3:3']);
+  });
+
+  it('does not shuffle a board whose only move is firing a special', () => {
+    // The seeded pattern has no matching move at all, so without a special the board must reshuffle.
+    const pattern = (special?: Special) => makeSeededBoard().map((line, row) => line.map((color, col): Gem => ({
+      kind: 'gem', id: row * 8 + col + 1, color: color as GemColor, ...special && row === 3 && col === 3 ? { special } : {},
+    })));
+    const definition = level();
+    const stuck = (special?: Special) => new BoardEngine(definition, {
+      ...new BoardEngine(definition).getSnapshot(), board: pattern(special), phase: 'DEFEAT', movesRemaining: 0, nextTileId: 65,
+    });
+    const control = stuck();
+    expect(control.legalSwaps()).toEqual([]);
+    expect(tagged(control.dispatch({ type: 'continue' }).events, 'shuffle')).toHaveLength(1);
+
+    const armed = stuck('bomb');
+    const resumed = armed.dispatch({ type: 'continue' });
+    expect(resumed.snapshot.phase).toBe('WAITING_FOR_INPUT');
+    expect(tagged(resumed.events, 'shuffle')).toEqual([]);
+    expect(resumed.snapshot.board).toEqual(pattern('bomb'));
+    const legal = armed.legalSwaps();
+    expect(legal).toHaveLength(4);
+    expect(legal.every(({ from, to }) => positionKey(from) === '3:3' || positionKey(to) === '3:3')).toBe(true);
+    expect(armed.dispatch({ type: 'swap', ...legal[0]! }).accepted).toBe(true);
+  });
+
+  it('replays swipes deterministically from the start and from a restored snapshot', () => {
+    const definition = level({
+      startingBoard: fireBoard([[2, 3, 'lightning-row', 'emerald'], [0, 6, 'bomb', 'amber'], [4, 0, 'butterfly', 'ruby']]),
+      objectives: [{ kind: 'activate', target: 50 }],
+    });
+    const play = (engine: BoardEngine, turns: number) => Array.from({ length: turns }, () => {
+      const legal = engine.legalSwaps();
+      const swipe = legal.find(({ from, to }) => [from, to].some((at) => {
+        const tile = engine.getSnapshot().board[at.row]![at.col];
+        return tile?.kind === 'gem' && tile.special;
+      })) ?? legal[0]!;
+      return engine.dispatch({ type: 'swap', ...swipe });
+    });
+    const first = play(new BoardEngine(definition), 8);
+    const second = play(new BoardEngine(definition), 8);
+    expect(first.every(({ accepted }) => accepted)).toBe(true);
+    expect(second).toEqual(first);
+    expect(first.some(({ events }) => tagged(events, 'effect').some(({ special, combo }) => special && !combo))).toBe(true);
+    const restored = play(new BoardEngine(definition, first[3]!.snapshot), 4);
+    expect(restored).toEqual(first.slice(4));
   });
 });

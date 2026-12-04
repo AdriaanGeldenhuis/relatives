@@ -22,6 +22,11 @@ export function comboFor(left: Tile, right: Tile): Combo | undefined {
   return 'lightning-bomb';
 }
 
+/** Arrows, Bombs and Butterflies fire when swiped into a plain gem; a Rainbow Orb needs a colour (a combo) instead. */
+export function firesOnSwipe(tile: Tile): boolean {
+  return tile.kind === 'gem' && Boolean(tile.special) && tile.special !== 'rainbow';
+}
+
 export function isLightning(gem: Gem): gem is Gem & { special: 'lightning-row' | 'lightning-column' } {
   return gem.special === 'lightning-row' || gem.special === 'lightning-column';
 }

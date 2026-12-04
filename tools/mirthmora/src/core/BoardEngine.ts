@@ -1,7 +1,7 @@
 import { BoardModel } from './BoardModel';
 import { CascadeEngine, RESOLUTION_LIMIT } from './CascadeEngine';
 import { detectMatches, hasMatchAt } from './MatchDetector';
-import { crossBlast, comboFor } from './SpecialGemEngine';
+import { crossBlast, comboFor, firesOnSwipe } from './SpecialGemEngine';
 import { adjacent, BALANCE, OBSTACLE_RULES } from './rules';
 import type {
   ActionResult, BoardEvent, BoardSnapshot, Combo, GameAction, Gem, LevelDefinition,
@@ -104,11 +104,17 @@ export class BoardEngine {
     const right = this.swappableGem(to);
     if (!left || !right || !adjacent(from, to)) return 'invalid-swap';
     const combo = comboFor(left, right);
+    // A move that swipes an Arrow, Bomb or Butterfly into a plain gem fires it from the cell it moves into.
+    // A free (booster) swap only repositions, so it fires a special only through a match, as before.
+    const fire = free || combo ? [] : [
+      ...firesOnSwipe(left) ? [{ ...to }] : [],
+      ...firesOnSwipe(right) ? [{ ...from }] : [],
+    ];
 
     model.phase('SWAPPING', events);
     model.swap(from, to);
     const matched = hasMatchAt(model.data.board, to) || hasMatchAt(model.data.board, from);
-    const accepted = Boolean(free || combo || matched);
+    const accepted = Boolean(free || combo || matched || fire.length);
     events.push({ type: 'swap', from: { ...from }, to: { ...to }, valid: accepted });
     model.phase('DETECTING_MATCHES', events);
     if (!accepted) {
@@ -132,8 +138,8 @@ export class BoardEngine {
     const resolver = new CascadeEngine(model, events, direction);
     if (combo) {
       resolver.resolve(resolver.combo(combo, [{ at: from, gem: right }, { at: to, gem: left }], to));
-    } else if (matched) {
-      resolver.resolve({ match: detectMatches(model.data.board, to) });
+    } else if (matched || fire.length) {
+      resolver.resolve({ match: matched ? detectMatches(model.data.board, to) : undefined, fire });
     }
     this.finish(events);
   }
@@ -217,7 +223,8 @@ export class BoardEngine {
     for (let attempt = 0; attempt < BALANCE.maxBoardAttempts; attempt++) {
       data.nextTileId = firstGeneratedId;
       for (const at of writable) model.place(at, null);
-      if (this.fillWithoutMatches(writable) && this.findSwaps(true).length > 0) {
+      // A starting board (and a shuffle) still needs a real match or combo, so seeded boards stay exactly as before.
+      if (this.fillWithoutMatches(writable) && this.findSwaps(true, false).length > 0) {
         data.phase = 'WAITING_FOR_INPUT';
         return;
       }
@@ -262,7 +269,7 @@ export class BoardEngine {
     if (positions.length < 2) return false;
     model.phase('SHUFFLING', events);
 
-    const valid = () => detectMatches(model.data.board).cells.length === 0 && this.findSwaps(true).length > 0;
+    const valid = () => detectMatches(model.data.board).cells.length === 0 && this.findSwaps(true, false).length > 0;
     const complete = () => {
       events.push({ type: 'shuffle', board: structuredClone(model.data.board) });
       return true;
@@ -291,7 +298,8 @@ export class BoardEngine {
     return tile?.kind === 'gem' ? tile : undefined;
   }
 
-  private findSwaps(firstOnly: boolean): Swap[] {
+  /** Legal moves in board order. `fires` counts swiping an Arrow, Bomb or Butterfly with no match as a move. */
+  private findSwaps(firstOnly: boolean, fires = true): Swap[] {
     const model = this.model;
     const swaps: Swap[] = [];
     for (const from of model.positions) {
@@ -301,10 +309,14 @@ export class BoardEngine {
         const second = this.swappableGem(to);
         if (!second) continue;
         const combo: Combo | undefined = comboFor(first, second);
+        const fired = fires && (firesOnSwipe(first) || firesOnSwipe(second));
         if (!combo && first.color === second.color && !first.special && !second.special) continue;
-        model.swap(from, to);
-        const accepted = combo || hasMatchAt(model.data.board, from) || hasMatchAt(model.data.board, to);
-        model.swap(from, to);
+        let accepted = Boolean(combo || fired);
+        if (!accepted) {
+          model.swap(from, to);
+          accepted = hasMatchAt(model.data.board, from) || hasMatchAt(model.data.board, to);
+          model.swap(from, to);
+        }
         if (!accepted) continue;
         swaps.push({ from: { ...from }, to });
         if (firstOnly) return swaps;

@@ -23,6 +23,8 @@ export interface StartingWave {
   effects?: Effect[];
   consumed?: { at: Position; gem: Gem }[];
   activation?: Special;
+  /** Specials swiped into a plain gem: each fires from its cell in the first wave, matched or not. */
+  fire?: Position[];
 }
 
 export class CascadeEngine {
@@ -115,7 +117,7 @@ export class CascadeEngine {
     return this.model.data.objectives.map(({ progress }) => progress);
   }
 
-  private resolveWave({ match, effects = [], consumed = [], activation }: StartingWave, cascade: number): void {
+  private resolveWave({ match, effects = [], consumed = [], activation, fire = [] }: StartingWave, cascade: number): void {
     const model = this.model;
     const keys = new Set<string>();
     const clears = new Map<number, LocatedTile>();
@@ -150,11 +152,13 @@ export class CascadeEngine {
       queue.push({ ...this.specialEffect(at, tile, keys), progress: { objectives: this.progressSince(before) } });
     };
 
-    if (match?.cells.length || queue.length) model.phase('ACTIVATING_SPECIALS', this.events);
+    if (match?.cells.length || queue.length || fire.length) model.phase('ACTIVATING_SPECIALS', this.events);
     const matchCells = match?.cells ?? [];
     for (const at of matchCells) keys.add(positionKey(at));
     this.damage(matchCells, true, updated);
     for (const at of matchCells) mark(at);
+    // A swiped special fires like a matched one, but its cell is not a match: no adjacent obstacle damage.
+    for (const at of fire) mark(at);
 
     for (let index = 0; index < queue.length; index++) {
       const effect = queue[index]!;
