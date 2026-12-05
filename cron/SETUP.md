@@ -28,6 +28,8 @@ Use the production PHP CLI binary with an absolute site path. Route output to a 
 
 Use the single Calendar and Schedule reminder entry. It includes birthdays, anniversaries, and calendar sync. Remove the old duplicate reminder entries during cutover. Remove the retired `tracking/jobs/wake_keepalive.php` cron entry. Sharing devices use Android tracking and its restart worker.
 
+Some hosts limit cron: xneelo's Cronjob Manager allows at most 10 jobs and none more often than once every two hours, so the every-minute lines cannot run there. Tracking does not depend on them. Family live sessions and Wake never use cron. A location alert is sent right after the upload that caused the crossing, and a send that failed is tried again after later phone uploads (`PushOutbox::drainAfterResponse` in `tracking/api/batch.php`), so `push-deliveries.php` is a backstop there, at whatever interval the host allows. `recompute_geofence_states.php` is optional: zone sides are recorded when a zone is saved and by every upload, and the job never sends an alert. Leaving it out brings the list to 10 lines. The reminder and weather jobs are only as punctual as their own schedule.
+
 Check `scheduled_job_status` for the push, weather, reminder, geofence, and maintenance jobs. The push job logs the age of the oldest due delivery. Review failed delivery states and distinguish provider acceptance from a device receipt.
 
 ## Notifications: behaviour and diagnosis

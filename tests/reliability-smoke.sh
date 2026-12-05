@@ -284,4 +284,23 @@ curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" | php 
     foreach ($r["data"] as $m) if ($m["user_id"] === 2)
         exit(is_int($m["seen_at_ms"]) && $m["seen_at_ms"] >= (time() - 10) * 1000 && $m["received_at_ms"] <= (time() - 500) * 1000 ? 0 : 1);
     exit(1);'
-printf 'Authenticated family live start, pulse, presence, leave and check-in checks passed.\n'
+# A push whose first send failed is tried again after the next upload, without the scheduled job.
+sql <<SQL
+SET time_zone = '+02:00';
+INSERT INTO notifications (user_id, from_user_id, type, category, title, message, action_url, data_json, created_at)
+    VALUES (2, 1, 'shopping', 'shopping', 'Fixture retry', 'Retry me', '/shopping/', '{}', NOW());
+INSERT INTO push_deliveries (notification_id, user_id, channel, device_id, receipt, attempts, next_at, expires_at)
+    SELECT LAST_INSERT_ID(), 2, 'fcm', MIN(id), REPEAT('a', 32), 1, NOW() - INTERVAL 5 SECOND, NOW() + INTERVAL 10 MINUTE
+    FROM fcm_tokens WHERE user_id = 2;
+SQL
+curl -fsS -o /dev/null -b "$smoke_root/recipient.cookie" -H 'Content-Type: application/json' \
+    --data "{\"locations\":[],\"check_in\":{\"device_id\":\"$phone\"}}" "$base/tracking/api/batch.php"
+retried=
+for wait_step in {1..10}; do
+    retried=$(sql -N -e "SET time_zone = '+02:00'; SELECT CONCAT(attempts, ':', state = 'pending' AND next_at > NOW())
+        FROM push_deliveries WHERE receipt = REPEAT('a', 32)")
+    if [[ $retried == 2:1 ]]; then break; fi
+    sleep 0.5
+done
+[[ $retried == 2:1 ]]
+printf 'Authenticated family live start, pulse, presence, leave, check-in and push retry checks passed.\n'

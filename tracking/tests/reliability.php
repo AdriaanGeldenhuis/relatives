@@ -510,3 +510,25 @@ check(SiteContext::fromSession($db) !== null && $daysLeft('fixture-sam') <= 25, 
 $db->exec("UPDATE sessions SET expires_at = NOW() - INTERVAL 1 MINUTE WHERE session_token = " . $db->quote(hash('sha256', 'fixture-sam')));
 check(SiteContext::fromSession($db) === null && $daysLeft('fixture-sam') <= 0, 'An ended sign-in stays ended');
 echo "Sign-in renewal checks passed.\n";
+
+// A push whose first send failed is tried again after an upload, without waiting for the scheduled job.
+$dueRows = static fn(): int => (int) $db->query("SELECT COUNT(*) FROM push_deliveries
+    WHERE state = 'pending' AND next_at <= NOW()")->fetchColumn();
+$lastPush = static fn(string $columns): array => $db->query("SELECT $columns FROM push_deliveries ORDER BY id DESC LIMIT 1")->fetch();
+$scheduledJob = new PDO($dsn, getenv('RELATIVES_TRACKING_TEST_USER') ?: 'root', getenv('RELATIVES_TRACKING_TEST_PASSWORD') ?: '',
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$scheduledJob->query("SELECT GET_LOCK('relatives:job:push-deliveries', 0)")->fetchColumn();
+check($dueRows() === 1 && PushOutbox::drainDue($db, 1500) === null && $dueRows() === 1,
+    'A retry after a response stands back while the scheduled push job runs');
+$scheduledJob->query("SELECT RELEASE_LOCK('relatives:job:push-deliveries')")->fetchColumn();
+$retried = PushOutbox::drainDue($db, 1500);
+$push = $lastPush('state, attempts, next_at > NOW() AS waits');
+check($retried !== null && $dueRows() === 0 && (int) $push['attempts'] === 1
+    && ($push['state'] !== 'pending' || (int) $push['waits'] === 1),
+    'A due push is tried again without the scheduled job, and waits before the next try when the send fails');
+check(PushOutbox::drainDue($db, 1500) === null, 'With nothing due, nothing is sent');
+$db->exec("UPDATE push_deliveries SET state = 'pending', next_at = NOW() - INTERVAL 1 SECOND, expires_at = NOW() - INTERVAL 1 SECOND
+    ORDER BY id DESC LIMIT 1");
+check(PushOutbox::drainDue($db, 1500) === 0 && $lastPush('state, reason') === ['state' => 'skipped', 'reason' => 'expired'],
+    'A push past its lifetime is closed, not sent');
+echo "Push retry without cron checks passed.\n";

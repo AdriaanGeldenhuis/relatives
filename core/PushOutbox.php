@@ -14,7 +14,12 @@ final class PushOutbox
             WHERE t.id = d.device_id AND t.user_id = d.user_id AND t.session_hash = ?))
     )";
 
+    /** The scheduled push job's lock: a retry after a response never runs beside it. */
+    private const JOB_LOCK = 'relatives:job:push-deliveries';
+
     private static ?WeakMap $availability = null;
+    /** Whether this request already sent its own new alerts after the response. */
+    private static bool $sentAfterResponse = false;
     private array $immediate = [];
 
     public function __construct(private PDO $db) {}
@@ -129,6 +134,7 @@ final class PushOutbox
                         $budget = 5000;
                     }
                     ignore_user_abort(true);
+                    self::$sentAfterResponse = true;
                     $this->dispatch($budget, array_keys($this->immediate));
                 } catch (Throwable) {
                     error_log('Push delivery could not run after the response');
@@ -136,6 +142,67 @@ final class PushOutbox
             });
         }
         $this->immediate[$notification] = true;
+    }
+
+    /**
+     * Retry due deliveries once this request has answered.
+     *
+     * A push gets one send right after the request that created it. Every later try was left to
+     * the scheduled push job, so on a host that runs cron every two hours at most, a push whose
+     * first send failed stayed unsent until it had expired. A busy endpoint calls this, and the
+     * retry then waits for the next request, not for cron. A request that has just sent its own
+     * alerts leaves the retries to a later one.
+     */
+    public static function drainAfterResponse(PDO $db): void
+    {
+        if (PHP_SAPI === 'cli' || ($_ENV['PUSH_OUTBOX_ENABLED'] ?? '1') === '0') {
+            return;
+        }
+        register_shutdown_function(static function () use ($db): void {
+            if (self::$sentAfterResponse || $db->inTransaction()) {
+                return;
+            }
+            try {
+                $budget = 2000;
+                if (function_exists('fastcgi_finish_request')) {
+                    fastcgi_finish_request();
+                    $budget = 5000;
+                } elseif (function_exists('litespeed_finish_request')) {
+                    litespeed_finish_request();
+                    $budget = 5000;
+                }
+                ignore_user_abort(true);
+                self::drainDue($db, $budget);
+            } catch (Throwable) {
+                error_log('Push retry could not run after the response');
+            }
+        });
+    }
+
+    /**
+     * Send what is due now: one worker at a time, and never beside the scheduled push job.
+     * Returns how many pushes the provider accepted, or null when nothing was due or another
+     * worker holds the job.
+     */
+    public static function drainDue(PDO $db, int $timeoutMs): ?int
+    {
+        if (!self::available($db) || !$db->query("SELECT 1 FROM push_deliveries WHERE state = 'pending' AND next_at <= NOW()
+                AND (lease_until IS NULL OR lease_until <= NOW()) LIMIT 1")->fetchColumn()) {
+            return null;
+        }
+        $lock = $db->prepare('SELECT GET_LOCK(?, 0)');
+        $lock->execute([self::JOB_LOCK]);
+        if ((int) $lock->fetchColumn() !== 1) {
+            return null;
+        }
+        try {
+            // As in the scheduled job: a push past its lifetime is closed, not sent.
+            $db->exec("UPDATE push_deliveries SET state = 'skipped', reason = 'expired', lease_id = NULL, lease_until = NULL
+                WHERE state = 'pending' AND expires_at <= NOW() AND (lease_until IS NULL OR lease_until <= NOW()) LIMIT 2000");
+            return (new self($db))->dispatch($timeoutMs);
+        } finally {
+            $db->prepare('SELECT RELEASE_LOCK(?)')->execute([self::JOB_LOCK]);
+        }
     }
 
     public function dispatch(int $timeoutMs, array $only = []): int

@@ -33,6 +33,10 @@ if (!is_array($points) || ($points === [] && $live === null && $checkIn === null
     Response::error('locations array is required', 422);
 }
 $trackingCache = new TrackingCache($cache);
-LocationIngest::respond((new LocationIngest($db, $trackingCache))->process(
+$batch = (new LocationIngest($db, $trackingCache))->process(
     $ctx, array_values(array_slice($points, 0, 100)), $live, $checkIn
-), false);
+);
+// An alert push whose first send failed is tried again after an upload: a moving phone sends one
+// every few seconds, so the retry does not depend on how often the host runs cron.
+PushOutbox::drainAfterResponse($db);
+LocationIngest::respond($batch, false);
