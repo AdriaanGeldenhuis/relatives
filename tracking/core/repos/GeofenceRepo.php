@@ -88,13 +88,6 @@ class GeofenceRepo
         // one — the edit form omits it, so `?? 1` silently re-armed geofences
         // an admin had deactivated every time they were edited.
         $versioned = TrackingPolicy::hasColumn($this->db, 'tracking_geofences', 'revision_ms');
-        $revision = $versioned ? ', revision_ms = GREATEST(COALESCE(revision_ms, 0) + 1, ?)' : '';
-        $stmt = $this->db->prepare("
-            UPDATE tracking_geofences
-            SET name = ?, type = ?, center_lat = ?, center_lng = ?, radius_m = ?,
-                polygon_json = ?, active = COALESCE(?, active)$revision
-            WHERE id = ? AND family_id = ?
-        ");
         $params = [
             $data['name'],
             $data['type'],
@@ -104,10 +97,35 @@ class GeofenceRepo
             $data['polygon_json'],
             $data['active'] ?? null,
         ];
-        if ($versioned) $params[] = Time::nowMs();
+        $revision = '';
+        if ($versioned) {
+            $lookup = $this->db->prepare('SELECT type, center_lat, center_lng, radius_m, polygon_json, active,
+                    COALESCE(revision_ms, UNIX_TIMESTAMP(COALESCE(updated_at, created_at)) * 1000) AS definition_ms
+                FROM tracking_geofences WHERE id = ? AND family_id = ?');
+            $lookup->execute([$id, $familyId]);
+            $current = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
+                return false;
+            }
+            // Members' confirmed sides stay valid unless the boundary itself moved or was switched
+            // on or off. A rename keeps its definition time, so the next crossing still alerts.
+            if (self::redrawn($current, $data)) {
+                $revision = ', revision_ms = GREATEST(COALESCE(revision_ms, 0) + 1, ?)';
+                $params[] = Time::nowMs();
+            } else {
+                $revision = ', revision_ms = ?';
+                $params[] = (int) $current['definition_ms'];
+            }
+        }
+        $stmt = $this->db->prepare("
+            UPDATE tracking_geofences
+            SET name = ?, type = ?, center_lat = ?, center_lng = ?, radius_m = ?,
+                polygon_json = ?, active = COALESCE(?, active)$revision
+            WHERE id = ? AND family_id = ?
+        ");
         $stmt->execute([...$params, $id, $familyId]);
-        $found = $stmt->rowCount() > 0;
-        if (!$found && !$versioned) {
+        $found = $versioned || $stmt->rowCount() > 0;
+        if (!$found) {
             $lookup = $this->db->prepare('SELECT 1 FROM tracking_geofences WHERE family_id = ? AND id = ?');
             $lookup->execute([$familyId, $id]);
             $found = (bool) $lookup->fetchColumn();
@@ -115,6 +133,19 @@ class GeofenceRepo
 
         $this->cache->deleteGeofences($familyId);
         return $found;
+    }
+
+    /** Whether an edit changes where the boundary is or whether it is active. */
+    private static function redrawn(array $current, array $data): bool
+    {
+        $number = static fn($value): ?float => $value === null ? null : round((float) $value, 7);
+        $shape = static fn($value): mixed => is_string($value) ? json_decode($value, true) : $value;
+        return $current['type'] !== $data['type']
+            || $number($current['center_lat']) !== $number($data['center_lat'])
+            || $number($current['center_lng']) !== $number($data['center_lng'])
+            || $number($current['radius_m']) !== $number($data['radius_m'])
+            || $shape($current['polygon_json']) != $shape($data['polygon_json'])
+            || (isset($data['active']) && (int) $data['active'] !== (int) $current['active']);
     }
 
     /**

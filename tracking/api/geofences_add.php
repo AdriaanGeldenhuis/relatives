@@ -29,5 +29,7 @@ $trackingCache = new TrackingCache($cache);
 $repo = new GeofenceRepo($db, $trackingCache);
 
 $id = $repo->create($ctx->familyId, $ctx->userId, $data);
+// Take each member's side of the new boundary from their pin now, so their first crossing alerts.
+GeofenceEngine::baseline($db, $trackingCache, $ctx->familyId);
 
 Response::success(['id' => $id], 'Geofence created');

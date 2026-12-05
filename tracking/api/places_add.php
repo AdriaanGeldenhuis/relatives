@@ -22,5 +22,7 @@ $trackingCache = new TrackingCache($cache);
 $repo = new PlacesRepo($db, $trackingCache);
 
 $id = $repo->create($ctx->familyId, $ctx->userId, $data);
+// Take each member's side of the new place from their pin now, so their first crossing alerts.
+GeofenceEngine::baseline($db, $trackingCache, $ctx->familyId);
 
 Response::success(['id' => $id], 'Place created');

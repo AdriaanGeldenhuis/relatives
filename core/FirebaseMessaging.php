@@ -219,6 +219,7 @@ class FirebaseMessaging {
         $results = array_fill_keys(array_keys($jobs), ['state' => 'temporary', 'retry_after' => 0]);
         $remaining = (int) (($deadline - microtime(true)) * 1000);
         if ($remaining < 1) {
+            self::logFailures($results);
             return $results;
         }
 
@@ -276,6 +277,7 @@ class FirebaseMessaging {
                     $results[$request['key']] = [
                         'state' => self::resultState($http, $body),
                         'retry_after' => $request['retry_after'],
+                        'error' => $http === 200 ? '' : self::errorLabel($http, $body),
                     ];
                     curl_multi_remove_handle($multi, $handle);
                     unset($requests[spl_object_id($handle)]);
@@ -294,7 +296,46 @@ class FirebaseMessaging {
             }
             curl_multi_close($multi);
         }
+        self::logFailures($results);
         return $results;
+    }
+
+    /**
+     * One line per batch names why sends were not accepted, so a stale token, an expired APNs key
+     * or a host that cannot reach Firebase in time can be told apart. Tokens are never logged.
+     */
+    private static function logFailures(array $results): void {
+        $reasons = [];
+        foreach ($results as $result) {
+            if ($result['state'] !== 'accepted') {
+                $reason = $result['error'] ?? 'no reply within the time budget';
+                $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
+            }
+        }
+        if ($reasons) {
+            $parts = [];
+            foreach ($reasons as $reason => $count) {
+                $parts[] = "$reason x$count";
+            }
+            error_log('FCM: ' . array_sum($reasons) . ' of ' . count($results) . ' sends not accepted (' . implode(', ', $parts) . ')');
+        }
+    }
+
+    /** The HTTP status with Firebase's own error code, e.g. "HTTP 404 UNREGISTERED". */
+    private static function errorLabel(int $http, string $body): string {
+        $response = json_decode($body, true);
+        $code = '';
+        foreach (is_array($response) ? ($response['error']['details'] ?? []) : [] as $detail) {
+            if (is_array($detail) && isset($detail['errorCode']) && is_string($detail['errorCode'])) {
+                $code = $detail['errorCode'];
+                break;
+            }
+        }
+        if ($code === '' && is_array($response) && is_string($response['error']['status'] ?? null)) {
+            $code = $response['error']['status'];
+        }
+        $code = substr(preg_replace('/[^A-Z0-9_]/', '', strtoupper($code)), 0, 40);
+        return $http === 0 ? 'no connection' : trim("HTTP $http $code");
     }
 
     /**

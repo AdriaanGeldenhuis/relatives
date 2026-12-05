@@ -5,7 +5,12 @@ require_once __DIR__ . '/../../../core/NotificationManager.php';
 
 final class AlertsEngine
 {
-    private const PUSH_WINDOW_SECONDS = 180;
+    /**
+     * How long the push is kept for a recipient whose phone cannot be reached. Three minutes lost the
+     * alert for anyone in a lift, a parking garage or a patch without signal; the notice text carries
+     * the crossing's own time, so one that arrives a few minutes later is still right.
+     */
+    private const PUSH_WINDOW_SECONDS = 900;
     /** A crossing that reaches the server late still notifies; the text carries its real time. */
     private const LATE_CROSSING_MS = 600000;
 

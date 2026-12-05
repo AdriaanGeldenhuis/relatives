@@ -13,6 +13,9 @@ class SiteContext
     public string $name;
     public bool $locationSharing;
     private string $sessionHash;
+    /** The sign-in lifetime in core/Session.php, and how much of it must be left before it is renewed. */
+    private const SESSION_DAYS = 30;
+    private const RENEW_BELOW_DAYS = 23;
 
     private function __construct(array $user, string $sessionHash)
     {
@@ -36,7 +39,8 @@ class SiteContext
 
         $stmt = $db->prepare("
             SELECT u.id, u.family_id, u.role, u.full_name AS name,
-                   u.location_sharing, u.status
+                   u.location_sharing, u.status,
+                   s.expires_at < NOW() + INTERVAL " . self::RENEW_BELOW_DAYS . " DAY AS renew
             FROM users u
             JOIN sessions s ON s.user_id = u.id AND s.session_token = ? AND s.expires_at > NOW()
             WHERE u.id = ? AND u.status = 'active'
@@ -49,8 +53,26 @@ class SiteContext
         if (!$user) {
             return null;
         }
+        if ((int) $user['renew'] === 1) {
+            self::renew($db, (int) $user['id'], $sessionHash);
+        }
 
         return new self($user, $sessionHash);
+    }
+
+    /**
+     * A phone that shares its location in the background only ever calls the tracking endpoints.
+     * Those kept checking the sign-in without renewing it, so after 30 days the phone was signed
+     * out and stopped sharing. Using the sign-in here keeps it alive: about one write a week.
+     */
+    private static function renew(PDO $db, int $userId, string $sessionHash): void
+    {
+        try {
+            $db->prepare('UPDATE sessions SET expires_at = NOW() + INTERVAL ' . self::SESSION_DAYS . ' DAY
+                WHERE user_id = ? AND session_token = ? AND expires_at > NOW()')->execute([$userId, $sessionHash]);
+        } catch (Throwable $error) {
+            error_log('Tracking: sign-in renewal failed: ' . $error->getMessage());
+        }
     }
 
     /**

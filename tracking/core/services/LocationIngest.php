@@ -121,7 +121,8 @@ final class LocationIngest
                         $current['secondary_fix_json'] = json_encode($fix, JSON_THROW_ON_ERROR);
                     }
                     if (($newer || ($quality && $sameSource && $sameConsent && $selection === 'out_of_order'))
-                        && isset($fix['accuracy_m']) && $fix['accuracy_m'] > 0 && $fix['accuracy_m'] <= $policy['min_accuracy_m']) {
+                        && isset($fix['accuracy_m']) && $fix['accuracy_m'] > 0
+                        && $fix['accuracy_m'] <= GeofenceEngine::accuracyLimit($policy)) {
                         $geofences->observe($ctx->familyId, $ctx->userId, $ctx->name, $fix, $cutoff, $newer);
                     }
                     if ($newer) {

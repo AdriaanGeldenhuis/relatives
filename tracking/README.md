@@ -96,6 +96,7 @@ Native apps use the same session-based authentication as the web app:
 1. User logs in via web or app (creates PHP session)
 2. Session cookie (`RELATIVES_SESSION`) is stored and sent with all requests
 3. No separate API tokens for tracking
+4. A sign-in ends after 30 days without use. Every tracking request counts as use: when fewer than 23 days are left the server extends the sign-in to 30 days, so a phone that only shares in the background stays signed in. The browser cookie lasts a year and is sent again on page loads; the `sessions` row decides when a sign-in ends, not the cookie.
 
 ### Location Payload
 
@@ -157,6 +158,8 @@ The signed-in viewer sends `client_request_id`, `mode` (`manual` or `automatic`)
 Silent pushes (`wake_tracking`, `family_live_start`) carry an APNs background block for iPhone tokens. iOS allows an app only a few background pushes an hour, so the server sends at most one silent push per iPhone installation every `TRACKING_IOS_SILENT_GAP` seconds (default 1200, range 300-3600). A Wake a person tapped (`mode: "manual"`) is always sent. A held iPhone stays a target and picks the request up from `pending_wake` or `family_live` in its next upload reply. Android is not rationed.
 
 Migration 004 adds evidence timestamps and boundary versions. An upload near an uncertain edge holds the last confirmed side, and the repair job only seeds unknown state. An ordered delayed crossing may appear in Events after the push delivery window has elapsed. Confirmed live alerts persist their event and outbox entries in the location transaction.
+
+Saving a zone or place takes each sharing member's side from their current pin, so their first crossing afterwards alerts. A pin is used when its phone made contact in the last 30 minutes, the position was at most 10 minutes old when it arrived, and it is clear of the edge. Renaming a zone keeps its definition and every confirmed side; moving, resizing or switching it off and on starts a new one. A fix decides a side when its accuracy is 100 m or better (or the family's Min Accuracy, if that is larger); the family setting cannot switch alerts off. A crossing captured up to 10 minutes before it reaches the server notifies, and its push is kept for 15 minutes for a phone that cannot be reached.
 
 ### Verification
 

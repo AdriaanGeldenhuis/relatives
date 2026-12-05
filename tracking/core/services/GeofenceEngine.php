@@ -5,6 +5,10 @@ final class GeofenceEngine
 {
     private const LIVE_MS = 120000;
     private const MAX_REPLAY_MS = 86400000;
+    /** A pin counts as where the member is now when their phone was in contact this recently... */
+    private const SEED_CONTACT_MS = 1800000;
+    /** ...and the position was no older than this when it arrived (a late backlog says where they were). */
+    private const SEED_ARRIVAL_MS = 600000;
     private array $definitions = [];
 
     public function __construct(
@@ -20,6 +24,121 @@ final class GeofenceEngine
         foreach (['tracking_geofence_state', 'tracking_place_state'] as $table) {
             $this->db->prepare("DELETE FROM $table WHERE family_id = ? AND user_id = ?")->execute([$family, $user]);
         }
+    }
+
+    /**
+     * A boundary that was just created or redrawn has no confirmed side for anyone, so a member's
+     * next crossing would only set the baseline and alert nobody. This takes each sharing member's
+     * side from their current pin straight away. Failure is logged and never fails the save.
+     */
+    public static function baseline(PDO $db, TrackingCache $cache, int $family): int
+    {
+        if (!TrackingPolicy::geofenceEvidence($db) || $db->inTransaction()) {
+            return 0;
+        }
+        try {
+            $db->beginTransaction();
+            // The write lock waits for uploads in flight and holds new ones back until the commit.
+            $settings = (new SettingsRepo($db, $cache))->lockForTracking($family, true);
+            $seeded = 0;
+            if ((int) $settings['mode'] !== 0) {
+                $engine = new self(
+                    $db, new GeofenceRepo($db, $cache), new PlacesRepo($db, $cache),
+                    new EventsRepo($db), new AlertsEngine($db, new AlertsRepo($db, $cache))
+                );
+                $seeded = $engine->seed($family, self::accuracyLimit(TrackingPolicy::native($settings, true)));
+            }
+            $db->commit();
+            return $seeded;
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('Tracking: boundary baseline failed: ' . $error->getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * The coarsest fix that may decide a side. The family's display setting cannot switch boundary
+     * alerts off: the uncertainty margin already grows with the fix's own accuracy.
+     */
+    public static function accuracyLimit(array $policy): float
+    {
+        return (float) max(100, (int) $policy['min_accuracy_m']);
+    }
+
+    /**
+     * Give every unknown boundary state of the family a side from the member's pin. Only a pin
+     * whose phone made contact in the last 30 minutes is used (a still phone checks in without a
+     * new position), only when the position was fresh when it arrived, and only when it is clear
+     * of the edge. Known states are left alone, and no event or alert is ever produced here.
+     * The caller holds the family's tracking lock for writing.
+     */
+    public function seed(int $family, float $accuracyLimit): int
+    {
+        $boundaries = [
+            [$this->geofences->listActive($family, false), true],
+            [$this->places->listAll($family, false), false],
+        ];
+        if (!$boundaries[0][0] && !$boundaries[1][0]) {
+            return 0;
+        }
+        $now = Time::nowMs();
+        $column = fn(string $name): string => TrackingPolicy::hasColumn($this->db, 'tracking_current', $name)
+            ? "tc.$name" : 'NULL';
+        $stmt = $this->db->prepare("SELECT tc.user_id, tc.lat, tc.lng, tc.accuracy_m, tc.recorded_at,
+                {$column('recorded_ms')} AS recorded_ms, {$column('seen_ms')} AS seen_ms,
+                {$column('pending_fix_json')} AS pending_fix_json, UNIX_TIMESTAMP(tc.updated_at) * 1000 AS received_ms
+            FROM tracking_current tc
+            JOIN users u ON u.id = tc.user_id AND u.family_id = tc.family_id
+            WHERE tc.family_id = ? AND u.status = 'active' AND u.location_sharing = 1");
+        $stmt->execute([$family]);
+        $seeded = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $pin) {
+            $user = (int) $pin['user_id'];
+            $accuracy = (float) $pin['accuracy_m'];
+            $taken = LocationQuality::capture($pin['recorded_ms'] === null
+                ? ['recorded_at' => $pin['recorded_at']] : ['recorded_ms' => $pin['recorded_ms']]);
+            $contact = max((int) $pin['received_ms'], (int) $pin['seen_ms']);
+            $cutoff = TrackingPolicy::cutoff($this->db, $family, $user);
+            // A held newer fix means the pin itself is in doubt; the next accepted fix decides.
+            if ($accuracy <= 0 || $accuracy > $accuracyLimit || $now - $contact > self::SEED_CONTACT_MS
+                || (int) $pin['received_ms'] - $taken > self::SEED_ARRIVAL_MS
+                || $taken < $cutoff || $pin['pending_fix_json'] !== null) {
+                continue;
+            }
+            $margin = max(8.0, $accuracy);
+            foreach ($boundaries as [$list, $geofence]) {
+                if (!$list) {
+                    continue;
+                }
+                $table = $geofence ? 'tracking_geofence_state' : 'tracking_place_state';
+                $key = $geofence ? 'geofence_id' : 'place_id';
+                $states = $this->db->prepare("SELECT $key, definition_hash, observed_ms FROM $table WHERE family_id = ? AND user_id = ?");
+                $states->execute([$family, $user]);
+                $states = array_column($states->fetchAll(PDO::FETCH_ASSOC), null, $key);
+                foreach ($list as $boundary) {
+                    $id = (int) $boundary['id'];
+                    $revision = (int) ($boundary['definition_ms'] ?? 0);
+                    $hash = self::fingerprint($boundary, $revision);
+                    $state = $states[$id] ?? null;
+                    if ($state !== null && (int) $state['observed_ms'] >= max($cutoff, $revision)
+                        && $hash === $state['definition_hash']) {
+                        continue;
+                    }
+                    $distance = self::signedDistance((float) $pin['lat'], (float) $pin['lng'], $boundary);
+                    if ($distance === null || abs($distance) <= $margin) {
+                        continue;
+                    }
+                    // Stamped with the definition's own time: a fix captured after it is compared
+                    // with this side, and one captured before it is ignored as it always was.
+                    $this->save($table, $key, $family, $id, $user, $distance > 0, max($revision, $taken), $hash, false, true);
+                    $seeded++;
+                }
+            }
+        }
+        return $seeded;
     }
 
     /**
@@ -67,10 +186,7 @@ final class GeofenceEngine
             $id = (int) $boundary['id'];
             $revision = (int) ($boundary['definition_ms'] ?? 0);
             $state = $states[$id] ?? null;
-            $hash = hash('sha256', json_encode([
-                $revision, $boundary['type'] ?? 'circle', $boundary['center_lat'] ?? $boundary['lat'] ?? null,
-                $boundary['center_lng'] ?? $boundary['lng'] ?? null, $boundary['radius_m'], $boundary['polygon_json'] ?? null,
-            ], JSON_THROW_ON_ERROR));
+            $hash = self::fingerprint($boundary, $revision);
             $known = $state !== null && (int) $state['observed_ms'] >= max($cutoff, $revision)
                 && (!$evidence || $hash === $state['definition_hash']);
             if ($capture < $revision || (!$known && !$advancing)
@@ -126,6 +242,15 @@ final class GeofenceEngine
         $params = [$family, $id, $user, (int) $inside, $crossed && $inside ? $seconds : null,
             $crossed && !$inside ? $seconds : null];
         $stmt->execute($evidence ? [...$params, $capture, $hash] : $params);
+    }
+
+    /** State recorded for one definition of a boundary is not carried over to another. */
+    private static function fingerprint(array $boundary, int $revision): string
+    {
+        return hash('sha256', json_encode([
+            $revision, $boundary['type'] ?? 'circle', $boundary['center_lat'] ?? $boundary['lat'] ?? null,
+            $boundary['center_lng'] ?? $boundary['lng'] ?? null, $boundary['radius_m'], $boundary['polygon_json'] ?? null,
+        ], JSON_THROW_ON_ERROR));
     }
 
     /** Distance to the boundary in metres, positive inside. */

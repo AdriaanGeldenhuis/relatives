@@ -10,6 +10,13 @@ declare(strict_types=1);
 class Session {
     private PDO $db;
     private const SESSION_LIFETIME = 30 * 24 * 3600; // 30 days
+    /**
+     * The browser keeps the cookie for a year; the sessions row above stays the authority and
+     * still ends a sign-in that goes unused for 30 days. A phone that shares its location in the
+     * background keeps its row alive without the app being opened, so a 30-day cookie signed it
+     * out the next time the app was opened, which also switched location sharing off.
+     */
+    private const COOKIE_LIFETIME = 365 * 24 * 3600;
     
     public function __construct(PDO $db) {
         $this->db = $db;
@@ -26,7 +33,7 @@ class Session {
             session_write_close();
 
             ini_set('session.gc_maxlifetime', (string)self::SESSION_LIFETIME);
-            ini_set('session.cookie_lifetime', (string)self::SESSION_LIFETIME);
+            ini_set('session.cookie_lifetime', (string)self::COOKIE_LIFETIME);
             ini_set('session.cookie_httponly', '1');
             ini_set('session.cookie_secure', '1');
             ini_set('session.cookie_samesite', 'Lax');
@@ -40,7 +47,7 @@ class Session {
             }
         } elseif (session_status() === PHP_SESSION_NONE) {
             ini_set('session.gc_maxlifetime', (string)self::SESSION_LIFETIME);
-            ini_set('session.cookie_lifetime', (string)self::SESSION_LIFETIME);
+            ini_set('session.cookie_lifetime', (string)self::COOKIE_LIFETIME);
             ini_set('session.cookie_httponly', '1');
             ini_set('session.cookie_secure', '1');
             ini_set('session.cookie_samesite', 'Lax');
@@ -72,6 +79,7 @@ class Session {
         $_SESSION['session_token'] = $sessionToken;
         $_SESSION['csrf_token'] = $csrfToken;
         $_SESSION['created_at'] = time();
+        $_SESSION['cookie_sent_at'] = time();
         
         // Force session write and restart
         session_write_close();
@@ -117,7 +125,7 @@ class Session {
             session_name(),
             session_id(),
             [
-                'expires' => time() + self::SESSION_LIFETIME,
+                'expires' => time() + self::COOKIE_LIFETIME,
                 'path' => '/',
                 'domain' => '',
                 'secure' => true,
@@ -188,6 +196,7 @@ class Session {
         if ($age > (7 * 24 * 3600)) {
             $this->extendSession();
         }
+        $this->renewCookie();
         
         return [
             'id' => $session['id'],
@@ -221,6 +230,36 @@ class Session {
         }
     }
     
+    /**
+     * Keep the browser cookie alive while the sign-in is in use.
+     *
+     * The cookie was only ever sent at login, so it ran out a fixed time later however often the
+     * app was opened, although the session row itself is extended. The person then had to sign in
+     * again, and a new sign-in also switches location sharing off on their phone until they
+     * re-enable it. A page load now sends the same cookie again with its full lifetime, at most
+     * once a day. Background requests are left alone: only a page navigation asks for HTML.
+     */
+    private function renewCookie(): void {
+        if (PHP_SAPI === 'cli' || headers_sent()
+            || time() - (int) ($_SESSION['cookie_sent_at'] ?? 0) < 86400
+            || !str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html')) {
+            return;
+        }
+        setcookie(
+            session_name(),
+            session_id(),
+            [
+                'expires' => time() + self::COOKIE_LIFETIME,
+                'path' => '/',
+                'domain' => '',
+                'secure' => true,
+                'httponly' => true,
+                'samesite' => 'Lax'
+            ]
+        );
+        $_SESSION['cookie_sent_at'] = time();
+    }
+
     /**
      * Destroy session
      */

@@ -423,8 +423,90 @@ $trackingNotices = static fn(): int => (int) $db->query("SELECT COUNT(*) FROM no
 $noticesBefore = $trackingNotices();
 $alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 300000);
 $pushExpiry = (int) $db->query('SELECT UNIX_TIMESTAMP(expires_at) FROM push_deliveries ORDER BY id DESC LIMIT 1')->fetchColumn();
-check($trackingNotices() === $noticesBefore + 1 && $pushExpiry >= time() + 150,
-    'A crossing that reaches the server 5 minutes late still notifies, with a full push lifetime');
+check($trackingNotices() === $noticesBefore + 1 && $pushExpiry >= time() + 840 && $pushExpiry <= time() + 900,
+    'A crossing that reaches the server 5 minutes late still notifies, and its push waits 15 minutes for an unreachable phone');
 $alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 660000);
 check($trackingNotices() === $noticesBefore + 1, 'A crossing more than 10 minutes old is recorded without a notification');
 echo "Real-time history, check-in, carried phone and late alert checks passed.\n";
+
+// Boundary baseline on save: a zone created or redrawn while a member rests inside it must not
+// swallow that member's first crossing, and a rename keeps what the phones already proved.
+$db->exec("INSERT INTO families (id, name) VALUES (3, 'Zone family')");
+$db->exec("INSERT INTO users (id, family_id, status, location_sharing, role, full_name, email, password_hash)
+    VALUES (4,3,'active',1,'owner','Zoe','zoe@example.invalid',''), (5,3,'active',1,'member','Sam','sam@example.invalid','')");
+$sam = account($db, 5, 'fixture-sam');
+$settings->get(3);
+$samPhone = TrackingWake::newId();
+$home = ['lat' => -29.1, 'lng' => 26.2, 'accuracy_m' => 12, 'speed_mps' => 0, 'device_id' => $samPhone, 'platform' => 'android'];
+$away = ['lat' => -29.11, 'speed_mps' => 8] + $home;
+$ingest->process($sam, [['client_event_id' => 'sam-rest', 'recorded_at_ms' => Time::nowMs() - 60000] + $home]);
+$zoneEvents = static fn(): array => array_column(
+    $db->query('SELECT event_type FROM tracking_events WHERE family_id = 3 ORDER BY id')->fetchAll(), 'event_type');
+$seenBy = static function (array $fix) use ($db, $cache): void {
+    $engine = new GeofenceEngine($db, new GeofenceRepo($db, $cache), new PlacesRepo($db, $cache), new EventsRepo($db),
+        new AlertsEngine($db, new AlertsRepo($db, $cache)));
+    $db->beginTransaction();
+    $engine->observe(3, 5, 'Sam', ['recorded_ms' => Time::nowMs()] + $fix, 0);
+    $db->commit();
+};
+$circle = ['name' => 'Home', 'type' => 'circle', 'center_lat' => -29.1, 'center_lng' => 26.2, 'radius_m' => 150, 'polygon_json' => null];
+$zoneId = $geo->create(3, 4, $circle);
+$definition = static fn(): int => (int) $db->query("SELECT COALESCE(revision_ms, UNIX_TIMESTAMP(COALESCE(updated_at, created_at)) * 1000)
+    FROM tracking_geofences WHERE id = $zoneId")->fetchColumn();
+check(GeofenceEngine::baseline($db, $cache, 3) === 1 && GeofenceEngine::baseline($db, $cache, 3) === 0
+    && $zoneEvents() === [], 'Saving a zone records the side of a member resting in it, once and without an alert');
+usleep(5000);
+$left = $ingest->process($sam, [['client_event_id' => 'sam-leaves', 'recorded_at_ms' => Time::nowMs()] + $away]);
+check($left['results'][0]['advanced_current'] && $zoneEvents() === ['exit_geofence']
+    && (int) $db->query("SELECT COUNT(*) FROM notifications WHERE type = 'tracking' AND user_id = 4")->fetchColumn() === 1,
+    'The first crossing after a zone is saved alerts the family instead of only setting a baseline');
+
+$created = $definition();
+check($geo->update(3, $zoneId, ['name' => 'Home base'] + $circle) && $definition() === $created
+    && $geo->update(3, $zoneId, ['name' => 'Home base'] + $circle), 'Renaming a zone keeps its definition, and an unchanged save succeeds');
+usleep(5000);
+$seenBy($home);
+check($zoneEvents() === ['exit_geofence', 'enter_geofence'], 'A renamed zone still alerts on the next crossing');
+
+$db->exec('UPDATE tracking_current SET lat = -29.1, recorded_ms = ' . Time::nowMs() . ' WHERE user_id = 5');
+usleep(5000);
+check($geo->update(3, $zoneId, ['radius_m' => 300] + $circle) && $definition() > $created, 'Redrawing a zone starts a new definition');
+check(GeofenceEngine::baseline($db, $cache, 3) === 1, "A redrawn zone takes each member's side from their pin");
+usleep(5000);
+$seenBy($away);
+check($zoneEvents() === ['exit_geofence', 'enter_geofence', 'exit_geofence'], 'The first crossing after a zone is redrawn alerts');
+
+$db->exec('UPDATE tracking_current SET updated_at = NOW() - INTERVAL 2 HOUR, seen_ms = NULL WHERE user_id = 5');
+$geo->update(3, $zoneId, $circle);
+check(GeofenceEngine::baseline($db, $cache, 3) === 0, 'A pin whose phone has been silent for hours sets no side');
+$db->exec('UPDATE tracking_current SET updated_at = NOW(), recorded_ms = ' . (Time::nowMs() - 10800000) . ' WHERE user_id = 5');
+check(GeofenceEngine::baseline($db, $cache, 3) === 0, 'A position that was already hours old when it arrived sets no side');
+$db->exec('UPDATE tracking_current SET updated_at = NOW() - INTERVAL 2 HOUR, recorded_ms = ' . (Time::nowMs() - 7230000)
+    . ', seen_ms = ' . Time::nowMs() . ' WHERE user_id = 5');
+check(GeofenceEngine::baseline($db, $cache, 3) === 1, 'A still phone that checked in recently does');
+$db->exec('UPDATE users SET location_sharing = 0 WHERE id = 5');
+$geo->update(3, $zoneId, ['radius_m' => 250] + $circle);
+check(GeofenceEngine::baseline($db, $cache, 3) === 0, 'A member who stopped sharing is never placed');
+$db->exec('UPDATE users SET location_sharing = 1 WHERE id = 5');
+check(GeofenceEngine::baseline($db, $cache, 3) === 1, 'Sharing members are placed again');
+
+// The family's Min Accuracy display setting cannot switch boundary alerts off.
+$db->exec('UPDATE tracking_family_settings SET min_accuracy_m = 20 WHERE family_id = 3');
+$db->exec('UPDATE tracking_current SET updated_at = updated_at, recorded_ms = ' . (Time::nowMs() - 600000) . ' WHERE user_id = 5');
+usleep(5000);
+$coarse = $ingest->process($sam, [['client_event_id' => 'sam-coarse', 'recorded_at_ms' => Time::nowMs(), 'accuracy_m' => 30] + $away]);
+check($coarse['results'][0]['advanced_current'] && $coarse['server_settings']['min_accuracy_m'] === 20
+    && $zoneEvents() === ['exit_geofence', 'enter_geofence', 'exit_geofence', 'exit_geofence'],
+    'A 30 m fix still decides a crossing when the family asks for 20 m accuracy on the map');
+echo "Boundary baseline on save and accuracy limit checks passed.\n";
+
+// A phone that only talks to the tracking endpoints keeps its sign-in alive.
+$daysLeft = static fn(string $token): int => (int) $db->query('SELECT TIMESTAMPDIFF(DAY, NOW() - INTERVAL 1 MINUTE, expires_at)
+    FROM sessions WHERE session_token = ' . $db->quote(hash('sha256', $token)))->fetchColumn();
+check($daysLeft('fixture-sam') >= 29, 'Tracking traffic renews a sign-in that is running out');
+$db->exec("UPDATE sessions SET expires_at = NOW() + INTERVAL 25 DAY WHERE session_token = " . $db->quote(hash('sha256', 'fixture-sam')));
+$_SESSION = ['user_id' => 5, 'session_token' => 'fixture-sam'];
+check(SiteContext::fromSession($db) !== null && $daysLeft('fixture-sam') <= 25, 'A sign-in with weeks left is not rewritten on every request');
+$db->exec("UPDATE sessions SET expires_at = NOW() - INTERVAL 1 MINUTE WHERE session_token = " . $db->quote(hash('sha256', 'fixture-sam')));
+check(SiteContext::fromSession($db) === null && $daysLeft('fixture-sam') <= 0, 'An ended sign-in stays ended');
+echo "Sign-in renewal checks passed.\n";

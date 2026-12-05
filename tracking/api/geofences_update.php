@@ -40,5 +40,7 @@ $updated = $repo->update($ctx->familyId, $id, $data);
 if (!$updated) {
     Response::error('geofence_not_found', 404);
 }
+// A redrawn boundary has no confirmed side for anyone: take it from each member's pin now.
+GeofenceEngine::baseline($db, $trackingCache, $ctx->familyId);
 
 Response::success(['id' => $id], 'Geofence updated');
