@@ -1,6 +1,16 @@
 # Snake Arcade
 
-Relatives' Snake game with ranked Classic, wraparound Zen practice, a 60-second Daily Sprint, offline play, and Family and Global leaderboards. Each game mode keeps its own personal best. Sprint gets a seeded fruit route and a new local best at midnight in South Africa.
+Relatives' Snake game with ranked Classic, wraparound Zen practice, a 60-second Daily Sprint, an 8-stage Adventure, offline play, and Family and Global leaderboards. Each game mode keeps its own personal best. Sprint gets a seeded fruit route, including its golden fruit, and a new local best at midnight in South Africa.
+
+Highlights:
+
+- Smooth, animated snake with eyes that follow the fruit, blinking, a tongue flick and swallow bulges.
+- Six arena themes: Neon, Meadow, Candy, Ocean, Lava and LCD. Each has its own snake skin, fruit glow, walls and ambient effects.
+- Six fruit kinds worth 10 points, plus a timed golden fruit worth 50.
+- Adventure: 8 named stages with walls and wraparound edges. Eat 10 fruit to clear a stage for a 50-point bonus.
+- Countdown, streak sounds, particles, screen shake, callouts and a crash replay before the result screen.
+- Optional generated music, vibration on supported phones, and 16 local trophies with lifetime stats.
+- On phones in portrait, the board turns upright so it fills the screen. Controls follow what you see.
 
 ## Folder Structure
 
@@ -15,9 +25,11 @@ games/snake/
     ├── css/
     │   └── snake.css      # Responsive cabinet and controls
     └── js/
-        ├── snake.js       # Game loop, controls, sound, and interface
-        ├── engine.js      # Turns, collisions, fruit, pace, and win conditions
-        ├── renderer.js    # Canvas rendering and theme palettes
+        ├── snake.js       # Game loop, controls, and interface
+        ├── engine.js      # Turns, collisions, fruit, golden fruit, stages, pace, and win conditions
+        ├── renderer.js    # Canvas graphics, effects, fruit art, and theme palettes
+        ├── audio.js       # Synthesized sound effects and optional music
+        ├── progress.js    # Local trophies and lifetime stats
         ├── storage.js     # Local storage management
         └── api.js         # Server communication layer
 
@@ -92,6 +104,8 @@ After the first signed-in online visit, the service worker caches the game and i
 - [ ] No layout issues in portrait orientation
 - [ ] No layout issues in landscape orientation
 - [ ] Focus view fits the arena, score, and controls
+- [ ] In portrait on a phone the board stands upright and swipes and the D-pad follow the screen
+- [ ] Vibration works on Android and the Vibration switch turns it off
 
 ### Gameplay Testing
 
@@ -106,12 +120,18 @@ node --test tests/snake.test.cjs
 - [ ] Swipe controls change direction correctly
 - [ ] Cannot reverse direction instantly (180-degree turn blocked)
 - [ ] Eating food increases score by 10
+- [ ] Golden fruit appears after a few fruit, blinks before it expires, and gives 50 points without growing the snake
 - [ ] Snake grows when eating food
 - [ ] Speed increases after eating multiple foods
 - [ ] Wall collision ends game
 - [ ] Zen wraps through the arena edges and keeps a local personal best
 - [ ] Daily Sprint counts 60 seconds of play and pauses its timer while paused
 - [ ] Self collision ends game
+- [ ] Crash shows the replay, then the result screen with fruit, golden fruit, length and time
+- [ ] Adventure shows the stage meter, clears a stage after 10 fruit, and moves to the next stage with new walls
+- [ ] Trophies unlock with a toast and appear in the Trophy case
+- [ ] Each theme in Customize changes the arena, snake and preview
+- [ ] Music plays only when switched on and stops on pause and game over
 - [ ] Pause/Resume works correctly
 - [ ] Restart works correctly
 
@@ -224,11 +244,19 @@ Get leaderboard data.
 
 ### Adjusting Game Speed
 
-The starting interval is defined in `engine.js`. Classic starts at 150 ms per move and Sprint starts at 130 ms. Both get 5 ms faster after every third fruit, down to a 65 ms interval. Zen keeps a steady 190 ms interval.
+The starting interval is defined in `engine.js`. Classic starts at 150 ms per move and Sprint starts at 130 ms. Both get 5 ms faster after every third fruit, down to a 65 ms interval. Golden fruit does not change the pace. Zen keeps a steady 190 ms interval. Adventure starts at 160 ms and gets 8 ms faster each stage, down to 96 ms.
+
+### Adventure Stages
+
+Stage maps are the `STAGES` strings in `engine.js`: 25 characters by 16 rows, with `#` for a wall. Keep row 8 open from column 4 to 15 for the starting lane. The tests check that every open cell can be reached.
+
+### Score Checks
+
+`submit_score.php` flags Classic scores that arrive faster than the game allows. Golden fruit adds 50 points at once, so the checks allow up to 3.5 ten-point units per second and 0.2 seconds per unit.
 
 ### Changing Grid Size
 
-The arena has 25 columns and 16 rows. The engine dimensions, CSS aspect ratio, and grid spacing should agree.
+The arena has 25 columns and 16 rows. The engine dimensions and the CSS aspect ratios (25 / 16, and 16 / 25 for the upright phone board) should agree.
 
 ### Styling
 

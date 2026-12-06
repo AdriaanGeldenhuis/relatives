@@ -110,10 +110,11 @@ if ($durationSeconds < 1) {
 }
 
 // Check 2: Score vs duration sanity check
-// Each food gives 10 points, minimum ~0.5 seconds per food with speed increases
-// Max realistic: about 2 foods per second at top speed
+// Fruit gives 10 points and is spaced at least 7 moves from the head, so even at
+// top speed it takes about 0.45 seconds. Golden fruit (50 points) appears after
+// every 6 to 9 fruit, so 10-point units can arrive up to about twice as fast.
 $foodsEaten = $score / 10;
-$maxFoodsPerSecond = 2.5;
+$maxFoodsPerSecond = 3.5;
 
 if ($foodsEaten > 0 && $durationSeconds > 0) {
     $foodsPerSecond = $foodsEaten / $durationSeconds;
@@ -125,7 +126,7 @@ if ($foodsEaten > 0 && $durationSeconds > 0) {
 
 // Check 3: Minimum duration for score
 // First few foods are slower, need at least 3 seconds to reasonably get 10 points
-$minDurationForScore = max(3, ($foodsEaten - 1) * 0.3);
+$minDurationForScore = max(3, ($foodsEaten - 1) * 0.2);
 if ($score > 0 && $durationSeconds < $minDurationForScore) {
     $flagReason = 'Duration too short for score';
 }
