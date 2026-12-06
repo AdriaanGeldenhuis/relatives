@@ -15,9 +15,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/../core/bootstrap.php';
 require_once __DIR__ . '/../core/TimedJobs.php';
 
-// bootstrap starts a session for every request: drop it, a scheduler keeps no cookies.
+// bootstrap starts a session for every request. Drop the empty one a scheduler gets; a signed-in
+// visitor who opens this URL keeps theirs.
 if (session_status() === PHP_SESSION_ACTIVE) {
-    session_destroy();
+    empty($_SESSION) ? session_destroy() : session_write_close();
 }
 header_remove('Set-Cookie');
 header('Cache-Control: no-store');

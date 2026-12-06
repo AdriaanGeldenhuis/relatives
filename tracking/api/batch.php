@@ -37,6 +37,6 @@ $batch = (new LocationIngest($db, $trackingCache))->process(
     $ctx, array_values(array_slice($points, 0, 100)), $live, $checkIn
 );
 // An alert push whose first send failed is tried again after an upload: a moving phone sends one
-// every few seconds, so the retry does not depend on how often the host runs cron.
+// every few seconds, so the retry does not wait for the minute jobs. Only where PHP can answer first.
 PushOutbox::drainAfterResponse($db);
 LocationIngest::respond($batch, false);

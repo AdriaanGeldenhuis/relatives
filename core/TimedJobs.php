@@ -264,12 +264,15 @@ final class TimedJobs
         if (!self::claim($db)) {
             return false;
         }
-        @set_time_limit(120);
+        if (function_exists('set_time_limit')) { // Some hosts disable it.
+            @set_time_limit(120);
+        }
         ob_start();
         try {
-            ScheduledJobs::run($db, 'push-deliveries', static fn () => self::pushDeliveries($db, 15));
+            // Push last, so it also sends what the reminder and weather jobs have just queued.
             ScheduledJobs::run($db, 'calendar-reminders', static fn () => self::calendarReminders($db));
             ScheduledJobs::run($db, 'weather-notifications', static fn () => self::weather($db, $cache, 30));
+            ScheduledJobs::run($db, 'push-deliveries', static fn () => self::pushDeliveries($db, 15));
             ScheduledJobs::mark($db, 'minute-tick-' . $source);
         } finally {
             ob_end_clean();

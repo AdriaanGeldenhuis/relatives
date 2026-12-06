@@ -317,6 +317,9 @@ add_reminder() {
 add_reminder 11
 [[ $(tick '') == 404 && $(tick '?key=wrong') == 404 && $(tick "?key=${tick_key}x") == 404 && $(reminded 11) == 0 ]]
 [[ -z $(curl -sS -D - -o /dev/null "$base/cron/tick.php?key=$tick_key" | grep -i '^set-cookie') ]]
+# A signed-in person who opens the URL stays signed in.
+[[ $(curl -sS -b "$smoke_root/recipient.cookie" -o /dev/null -w '%{http_code}' "$base/cron/tick.php") == 404 ]]
+curl -fsS -b "$smoke_root/recipient.cookie" "$base/messages/api/fetch.php?typing=1" >/dev/null
 [[ $(reminded 11) == 1 ]]
 add_reminder 12
 sql -e "UPDATE scheduled_job_status SET last_started_at = last_started_at - INTERVAL 30 SECOND WHERE job_name = 'minute-tick'"

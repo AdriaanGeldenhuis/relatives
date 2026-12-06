@@ -8,8 +8,8 @@
 --   * CREATE TABLE IF NOT EXISTS for tables the site uses
 --   * ADD COLUMN / ADD INDEX IF NOT EXISTS on existing tables
 -- It never drops, empties or rewrites a table and changes no rows.
--- The last statement lists anything still missing: an empty result
--- means the database matches what the site needs.
+-- The last statement checks the tables and key columns the site needs
+-- (including those the deploy adds): no rows means all are present.
 -- =====================================================================
 
 SET NAMES utf8mb4;
@@ -620,6 +620,11 @@ ALTER TABLE `fcm_tokens`
 ALTER TABLE `subscriptions`
     ADD INDEX IF NOT EXISTS `idx_sub_provider_token` (`provider`,`store_purchase_token`);
 
+-- Voice assistant log: the code writes the spoken reply (migrations/suzi-voice-v6-migration.sql
+-- defines it as VARCHAR(500); TEXT so a long reply is never rejected).
+ALTER TABLE `voice_command_log`
+    ADD COLUMN IF NOT EXISTS `response_text` TEXT DEFAULT NULL;
+
 -- Chat attachments: allow long attachment lists (only changes a column that is still VARCHAR).
 SET @relatives_ddl := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
     AND TABLE_NAME = 'messages' AND COLUMN_NAME = 'media_path' AND DATA_TYPE <> 'text'),
@@ -716,6 +721,7 @@ FROM (SELECT CAST(NULL AS CHAR(64)) AS t, CAST(NULL AS CHAR(64)) AS c
     UNION ALL SELECT 'notes', 'image_path'
     UNION ALL SELECT 'users', 'profile_picture'
     UNION ALL SELECT 'subscriptions', 'store_purchase_token'
+    UNION ALL SELECT 'voice_command_log', 'response_text'
     UNION ALL SELECT 'tracking_current', 'pending_fix_json'
     UNION ALL SELECT 'tracking_current', 'consent_scope'
     UNION ALL SELECT 'tracking_current', 'seen_ms'

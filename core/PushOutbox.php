@@ -123,6 +123,10 @@ final class PushOutbox
                 if ($this->db->inTransaction()) {
                     return;
                 }
+                // Take this round's ids: a notification created later in the same process (a minute
+                // job after the response) then registers its own send instead of waiting for none.
+                $ids = array_keys($this->immediate);
+                $this->immediate = [];
                 try {
                     // A scheduled job has no visitor waiting, so it can wait for Firebase sign-in.
                     $budget = PHP_SAPI === 'cli' ? 15000 : 2000;
@@ -135,7 +139,7 @@ final class PushOutbox
                     }
                     ignore_user_abort(true);
                     self::$sentAfterResponse = true;
-                    $this->dispatch($budget, array_keys($this->immediate));
+                    $this->dispatch($budget, $ids);
                 } catch (Throwable) {
                     error_log('Push delivery could not run after the response');
                 }

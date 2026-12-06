@@ -11,7 +11,8 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__ . '/../core/bootstrap.php';
 require_once __DIR__ . '/../core/TimedJobs.php';
 
-$failed = ScheduledJobs::run($db, 'push-deliveries', static fn () => TimedJobs::pushDeliveries($db));
-$failed |= ScheduledJobs::run($db, 'calendar-reminders', static fn () => TimedJobs::calendarReminders($db));
+// Push last, so it also sends what the reminder and weather jobs have just queued.
+$failed = ScheduledJobs::run($db, 'calendar-reminders', static fn () => TimedJobs::calendarReminders($db));
 $failed |= ScheduledJobs::run($db, 'weather-notifications', static fn () => TimedJobs::weather($db, $cache));
+$failed |= ScheduledJobs::run($db, 'push-deliveries', static fn () => TimedJobs::pushDeliveries($db));
 exit($failed);
