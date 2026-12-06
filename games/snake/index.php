@@ -16,7 +16,7 @@ header('Cache-Control: private, no-store');
 header('CDN-Cache-Control: no-store');
 
 $assets = '/games/snake/assets';
-$version = '4.1';
+$version = '5.0';
 
 function snakeIcon(string $name): string
 {
@@ -44,10 +44,39 @@ function snakeIcon(string $name): string
         'trophy' => '<path d="M8 21h8m-4-4v4m-5-6a5 5 0 0 0 10 0V4H7v11Zm0-9H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4"/>',
         'keyboard' => '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 14h.01M10 14h4m4 0h.01"/>',
         'close' => '<path d="m6 6 12 12M6 18 18 6"/>',
+        'apple' => '<path d="M12 7.5c-1.6-1.1-5.2-1.4-6.6 1.7-1.3 2.9-.2 8 2.3 10.3 1.3 1.2 2.7.9 4.3.2 1.6.7 3 1 4.3-.2 2.5-2.3 3.6-7.4 2.3-10.3-1.4-3.1-5-2.8-6.6-1.7Z"/><path d="M12 7.5c0-2.1.9-3.6 2.7-4.5"/>',
+        'star' => '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/>',
+        'map' => '<path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13m6-10.5v13"/>',
+        'crown' => '<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8Z"/>',
+        'basket' => '<path d="M4 10h16l-1.5 9h-13L4 10Zm3 0 3-6m7 6-3-6M9 14v2m6-2v2"/>',
+        'repeat' => '<path d="m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3m13-3v2a4 4 0 0 1-4 4H4"/>',
+        'lock' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        'music' => '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+        'vibrate' => '<rect x="8" y="3" width="8" height="18" rx="2"/><path d="M4 8v8m16-8v8M1.5 10v4m21-4v4"/>',
+        'medal' => '<circle cx="12" cy="15" r="6"/><path d="m8 3 2.5 6M16 3l-2.5 6M12 12.5l.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3.9-1.8Z"/>',
     ];
 
     return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths[$name] . '</svg>';
 }
+
+$achievements = [
+    'first-bite' => ['First bite', 'Eat your first fruit.', 'apple'],
+    'growing' => ['Growing up', 'Reach a length of 15.', 'length'],
+    'serpent' => ['Serpent', 'Reach a length of 40.', 'length'],
+    'century' => ['Century', 'Score 100 in one run.', 'score'],
+    'high-roller' => ['High roller', 'Score 300 in one run.', 'score'],
+    'golden-touch' => ['Golden touch', 'Eat a golden fruit.', 'star'],
+    'gold-rush' => ['Gold rush', 'Eat 3 golden fruit in one run.', 'star'],
+    'top-speed' => ['Top speed', 'Reach full speed in Classic.', 'speed'],
+    'zen-master' => ['Zen master', 'Eat 50 fruit in one Zen run.', 'wrap'],
+    'sprinter' => ['Sprinter', 'Score 150 in a Daily Sprint.', 'timer'],
+    'explorer' => ['Explorer', 'Clear 3 Adventure stages in one run.', 'map'],
+    'legend' => ['Legend', 'Clear all 8 Adventure stages.', 'crown'],
+    'marathon' => ['Marathon', 'Survive 3 minutes in one run.', 'timer'],
+    'collector' => ['Collector', 'Eat 500 fruit in total.', 'basket'],
+    'regular' => ['Regular', 'Finish 25 runs.', 'repeat'],
+    'perfect' => ['Perfect arena', 'Fill every tile in Classic or Zen.', 'trophy'],
+];
 ?>
 <!doctype html>
 <html lang="en">
@@ -57,7 +86,7 @@ function snakeIcon(string $name): string
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#0b1010">
-    <meta name="description" content="Play Snake at the Relatives arcade. Chase a personal best or climb the Family and Global rankings.">
+    <meta name="description" content="Play Snake at the Relatives arcade. Chase golden fruit, clear Adventure stages and climb the Family and Global rankings.">
     <title>Snake Arcade · Relatives</title>
     <link rel="icon" href="<?= $assets ?>/img/snake-192.png" type="image/png">
     <link rel="apple-touch-icon" href="<?= $assets ?>/img/snake-192.png">
@@ -65,6 +94,8 @@ function snakeIcon(string $name): string
     <link rel="stylesheet" href="<?= $assets ?>/css/snake.css?v=<?= $version ?>">
     <script defer src="<?= $assets ?>/js/storage.js?v=<?= $version ?>"></script>
     <script defer src="<?= $assets ?>/js/api.js?v=<?= $version ?>"></script>
+    <script defer src="<?= $assets ?>/js/audio.js?v=<?= $version ?>"></script>
+    <script defer src="<?= $assets ?>/js/progress.js?v=<?= $version ?>"></script>
     <script defer src="<?= $assets ?>/js/engine.js?v=<?= $version ?>"></script>
     <script defer src="<?= $assets ?>/js/renderer.js?v=<?= $version ?>"></script>
     <script defer src="<?= $assets ?>/js/snake.js?v=<?= $version ?>"></script>
@@ -105,6 +136,10 @@ function snakeIcon(string $name): string
                     <span id="sprint-clock" class="sprint-clock" role="timer" aria-label="Sprint time remaining" hidden>
                         <?= snakeIcon('timer') ?><span id="sprint-time">1:00</span>
                     </span>
+                    <span id="stage-meter" class="stage-meter" hidden>
+                        <?= snakeIcon('map') ?><span>Stage <strong id="stage-number">1</strong>/8</span>
+                        <span class="stage-fruit" aria-label="Fruit eaten this stage"><span id="stage-fruit">0</span>/10</span>
+                    </span>
                     <button id="focus-btn" class="icon-button focus-button" type="button" aria-label="Focus view" aria-pressed="false" aria-keyshortcuts="F" title="Focus view (F)">
                         <span data-enter-focus><?= snakeIcon('expand') ?></span>
                         <span data-exit-focus hidden><?= snakeIcon('shrink') ?></span>
@@ -113,7 +148,7 @@ function snakeIcon(string $name): string
                 </div>
             </div>
 
-            <div class="playfield" id="playfield" data-theme="neon" data-mode="classic">
+            <div class="playfield" id="playfield" data-theme="neon" data-mode="classic" data-orient="landscape">
                 <canvas id="game-canvas" width="750" height="480" tabindex="-1" aria-label="Snake playfield" aria-describedby="game-controls">
                     Use a browser with Canvas support to play Snake.
                 </canvas>
@@ -124,6 +159,10 @@ function snakeIcon(string $name): string
                         <p class="cover-kicker"><span></span> <span id="cover-mode">Classic mode</span></p>
                         <p class="cover-title" aria-hidden="true">SNAKE<span>.</span></p>
                         <p id="cover-description" class="cover-description">Eat. Grow. Stay alive.</p>
+                        <ul class="cover-legend" aria-label="Scoring">
+                            <li><span class="legend-fruit" aria-hidden="true"></span>Fruit <strong>+10</strong></li>
+                            <li><span class="legend-golden" aria-hidden="true"></span>Golden <strong>+50</strong></li>
+                        </ul>
                         <button id="start-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play Snake</button>
                         <p class="start-key keyboard-hint">Press <kbd>Space</kbd> to start</p>
                     </div>
@@ -134,6 +173,8 @@ function snakeIcon(string $name): string
                 <div id="ready-screen" class="ready-screen" aria-hidden="true" hidden>
                     <span id="ready-label">Get ready</span>
                 </div>
+
+                <div id="toast-stack" class="toast-stack" aria-hidden="true"></div>
 
                 <section id="pause-screen" class="arena-overlay" aria-labelledby="paused-title" hidden>
                     <p class="overlay-icon"><?= snakeIcon('pause') ?></p>
@@ -150,6 +191,14 @@ function snakeIcon(string $name): string
                     <h2 id="result-title">Run complete</h2>
                     <p id="result-detail" class="result-detail"></p>
                     <p id="final-score" class="final-score" aria-label="Final score">000</p>
+                    <dl class="result-stats">
+                        <div><dt>Fruit</dt><dd id="result-fruit">0</dd></div>
+                        <div><dt>Golden</dt><dd id="result-golden">0</dd></div>
+                        <div><dt>Length</dt><dd id="result-length">3</dd></div>
+                        <div><dt>Time</dt><dd id="result-time">0:00</dd></div>
+                        <div id="result-stage-row" hidden><dt>Stage</dt><dd id="result-stage">1</dd></div>
+                    </dl>
+                    <ul id="result-trophies" class="result-trophies" aria-label="Trophies unlocked this run" hidden></ul>
                     <p id="score-status" class="score-status" role="status"></p>
                     <div class="overlay-actions result-actions">
                         <button id="playagain-btn" type="button" class="primary-button"><?= snakeIcon('play') ?> Play again</button>
@@ -222,7 +271,11 @@ function snakeIcon(string $name): string
                 </button>
                 <button class="mode-button" type="button" data-mode="sprint" aria-pressed="false">
                     <span class="mode-icon"><?= snakeIcon('timer') ?></span>
-                    <span><strong>Daily Sprint</strong><small>60 seconds · Daily fruit route</small></span>
+                    <span><strong>Daily Sprint</strong><small>60 seconds · Daily route</small></span>
+                </button>
+                <button class="mode-button" type="button" data-mode="adventure" aria-pressed="false">
+                    <span class="mode-icon"><?= snakeIcon('map') ?></span>
+                    <span><strong>Adventure</strong><small>8 stages · Walls &amp; portals</small></span>
                 </button>
             </div>
         </section>
@@ -245,10 +298,35 @@ function snakeIcon(string $name): string
             <p id="rank-message" class="rank-message" role="status">Loading scores…</p>
             <ol id="rank-list" class="rank-list" aria-label="Top scores" hidden></ol>
         </section>
+
+        <section class="trophy-panel panel" aria-labelledby="trophy-title">
+            <div class="trophy-header">
+                <h2 id="trophy-title" class="section-label"><?= snakeIcon('medal') ?> Trophy case</h2>
+                <p class="trophy-count"><strong id="trophy-count">0</strong> of <?= count($achievements) ?> unlocked</p>
+            </div>
+            <dl class="lifetime-stats">
+                <div><dt>Runs</dt><dd id="life-runs">0</dd></div>
+                <div><dt>Fruit eaten</dt><dd id="life-fruit">0</dd></div>
+                <div><dt>Golden fruit</dt><dd id="life-golden">0</dd></div>
+                <div><dt>Longest snake</dt><dd id="life-longest">0</dd></div>
+            </dl>
+            <ul id="trophy-list" class="trophy-list">
+                <?php foreach ($achievements as $id => [$name, $description, $icon]): ?>
+                <li data-achievement="<?= htmlspecialchars($id, ENT_QUOTES) ?>" data-unlocked="false">
+                    <span class="trophy-icon"><?= snakeIcon($icon) ?><span class="trophy-lock"><?= snakeIcon('lock') ?></span></span>
+                    <span class="trophy-text">
+                        <strong><?= htmlspecialchars($name, ENT_QUOTES) ?></strong>
+                        <small><?= htmlspecialchars($description, ENT_QUOTES) ?></small>
+                    </span>
+                    <span class="sr-only trophy-state">Locked</span>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
     </main>
 
     <footer class="site-footer">
-        <p>+10 points per fruit<span></span>Classic speeds up after every third fruit</p>
+        <p>+10 points per fruit<span></span>Golden fruit +50<span></span>Classic speeds up after every third fruit</p>
     </footer>
 
     <dialog id="customize-dialog" class="customize-dialog" aria-labelledby="customize-title">
@@ -263,8 +341,10 @@ function snakeIcon(string $name): string
                 <legend>Arena theme</legend>
                 <div id="theme-options" class="theme-options">
                     <button type="button" data-theme="neon" aria-pressed="true"><span></span> Neon</button>
-                    <button type="button" data-theme="realistic" aria-pressed="false"><span></span> Nature</button>
-                    <button type="button" data-theme="casual" aria-pressed="false"><span></span> Casual</button>
+                    <button type="button" data-theme="realistic" aria-pressed="false"><span></span> Meadow</button>
+                    <button type="button" data-theme="casual" aria-pressed="false"><span></span> Candy</button>
+                    <button type="button" data-theme="ocean" aria-pressed="false"><span></span> Ocean</button>
+                    <button type="button" data-theme="lava" aria-pressed="false"><span></span> Lava</button>
                     <button type="button" data-theme="classic" aria-pressed="false"><span></span> LCD</button>
                 </div>
             </fieldset>
@@ -290,6 +370,17 @@ function snakeIcon(string $name): string
             <div id="preview-wrap" class="skin-preview" data-theme="neon">
                 <canvas id="skin-preview" width="480" height="120" aria-label="Snake appearance preview"></canvas>
             </div>
+            <fieldset>
+                <legend>Sound and feel</legend>
+                <label class="switch-row">
+                    <span class="switch-label"><?= snakeIcon('music') ?> Music while playing</span>
+                    <input id="music-toggle" type="checkbox" role="switch">
+                </label>
+                <label id="haptics-row" class="switch-row">
+                    <span class="switch-label"><?= snakeIcon('vibrate') ?> Vibration</span>
+                    <input id="haptics-toggle" type="checkbox" role="switch">
+                </label>
+            </fieldset>
         </div>
         <form method="dialog" class="dialog-actions">
             <button class="primary-button" value="done">Done</button>

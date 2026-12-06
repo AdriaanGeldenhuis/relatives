@@ -42,7 +42,7 @@ $games = [
     ],
     'snake' => [
         'name' => 'Snake Arcade', 'path' => 'snake', 'type' => 'Arcade · Offline', 'modes' => 'solo offline',
-        'copy' => 'Chase your best in Classic, Zen or the 60-second Daily Sprint.',
+        'copy' => 'Chase golden fruit in Classic, Zen, the Daily Sprint or 8-stage Adventure.',
         'art' => '/games/snake/assets/img/snake-cabinet-v1.webp', 'size' => [1440, 960]
     ],
     'neon' => [

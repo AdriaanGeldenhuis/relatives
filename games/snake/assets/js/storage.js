@@ -123,6 +123,14 @@ const SnakeStorage = (() => {
         return parse(profileKey('ranks_' + range), null);
     }
 
+    function getProfile(key, fallback) {
+        return parse(profileKey(key), fallback);
+    }
+
+    function setProfile(key, value) {
+        write(profileKey(key), JSON.stringify(value));
+    }
+
     function getSnakeColors() {
         const colors = parse('snake_custom_colors', []);
         return Array.isArray(colors) ? colors.filter(color => /^#[0-9a-f]{6}$/i.test(color)).slice(0, 24) : [];
@@ -130,6 +138,6 @@ const SnakeStorage = (() => {
 
     return {
         init, read, write, getBestScore, saveBestScore, createScoreRecord, enqueue, queuedScores, removeQueuedScore,
-        cacheLeaderboards, getCachedLeaderboards, getSnakeColors
+        cacheLeaderboards, getCachedLeaderboards, getSnakeColors, getProfile, setProfile
     };
 })();

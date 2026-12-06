@@ -1,11 +1,13 @@
 const GAME = '/games/snake/';
-const VERSION = '4.1';
+const VERSION = '5.0';
 const CACHE = 'snake-arcade-' + VERSION;
 const OFFLINE_SHELL = GAME + '?offline=1';
 const ASSETS = [
     'assets/css/snake.css?v=' + VERSION,
     'assets/js/storage.js?v=' + VERSION,
     'assets/js/api.js?v=' + VERSION,
+    'assets/js/audio.js?v=' + VERSION,
+    'assets/js/progress.js?v=' + VERSION,
     'assets/js/engine.js?v=' + VERSION,
     'assets/js/renderer.js?v=' + VERSION,
     'assets/js/snake.js?v=' + VERSION,

@@ -1,7 +1,7 @@
 {
     "name": "Snake Arcade",
     "short_name": "Snake",
-    "description": "Play ranked Classic, practise in Zen or race the 60-second Daily Sprint.",
+    "description": "Chase golden fruit in ranked Classic, practise in Zen, race the 60-second Daily Sprint or explore 8 Adventure stages.",
     "id": "/games/snake/",
     "start_url": "/games/snake/",
     "scope": "/games/snake/",
