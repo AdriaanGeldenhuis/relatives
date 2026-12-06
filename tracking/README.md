@@ -96,7 +96,7 @@ Native apps use the same session-based authentication as the web app:
 1. User logs in via web or app (creates PHP session)
 2. Session cookie (`RELATIVES_SESSION`) is stored and sent with all requests
 3. No separate API tokens for tracking
-4. A sign-in ends after 30 days without use. Every tracking request counts as use: when fewer than 23 days are left the server extends the sign-in to 30 days, so a phone that only shares in the background stays signed in. The browser cookie lasts a year and is sent again on page loads; the `sessions` row decides when a sign-in ends, not the cookie.
+4. A sign-in ends after 30 days without use. Every tracking request counts as use: when fewer than 23 days are left the server extends the sign-in to 30 days, so a phone that only shares in the background stays signed in. The browser cookie lasts a year and is sent again on page loads. For the tracking endpoints and other requests that check the `sessions` row, that row decides when a sign-in ends, not the cookie; older endpoints that read only the PHP session rely on its 30-day lifetime and do not see a revoked row.
 
 ### Location Payload
 

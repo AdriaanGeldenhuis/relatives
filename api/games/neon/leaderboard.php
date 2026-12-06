@@ -8,7 +8,7 @@
 require_once __DIR__ . '/../../../core/session_boot.php';
 
 header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+header('Cache-Control: private, max-age=30'); // Per-player: personal best and family board.
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     http_response_code(405);

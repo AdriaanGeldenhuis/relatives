@@ -189,6 +189,17 @@ final class GeofenceEngine
             $hash = self::fingerprint($boundary, $revision);
             $known = $state !== null && (int) $state['observed_ms'] >= max($cutoff, $revision)
                 && (!$evidence || $hash === $state['definition_hash']);
+            if ($capture < $revision && $known && $evidence && $advancing && !$baselineOnly
+                && (int) $state['observed_ms'] === $revision) {
+                // Only a side seeded at the save is still known to a fix captured before it. This fix
+                // is newer than the pin that side came from, so it says where the member really was
+                // when the boundary was saved: take its side without a crossing.
+                $distance = self::signedDistance((float) $fix['lat'], (float) $fix['lng'], $boundary);
+                if ($distance !== null && abs($distance) > $margin) {
+                    $this->save($table, $key, $family, $id, $user, $distance > 0, $revision, $hash, false, true);
+                }
+                continue;
+            }
             if ($capture < $revision || (!$known && !$advancing)
                 || ($known && ($baselineOnly || ($evidence && $capture <= $state['observed_ms'])))) {
                 continue;

@@ -26,7 +26,7 @@ if (!function_exists('relatives_session_start')) {
     function relatives_session_ini(): void
     {
         ini_set('session.gc_maxlifetime', '2592000');  // 30 days
-        ini_set('session.cookie_lifetime', '31536000'); // 1 year, as in core/Session.php: the sessions row ends a sign-in, not the cookie
+        ini_set('session.cookie_lifetime', '31536000'); // 1 year, as in core/Session.php; session.gc_maxlifetime still ends an unused session
         ini_set('session.cookie_httponly', '1');
         ini_set('session.cookie_secure', '1');
         ini_set('session.cookie_samesite', 'Lax');

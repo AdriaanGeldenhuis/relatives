@@ -498,6 +498,20 @@ $coarse = $ingest->process($sam, [['client_event_id' => 'sam-coarse', 'recorded_
 check($coarse['results'][0]['advanced_current'] && $coarse['server_settings']['min_accuracy_m'] === 20
     && $zoneEvents() === ['exit_geofence', 'enter_geofence', 'exit_geofence', 'exit_geofence'],
     'A 30 m fix still decides a crossing when the family asks for 20 m accuracy on the map');
+// A fix the phone queued before the save is newer than the pin the side was taken from: it corrects
+// that side silently, so a member who had already left is not reported as leaving after the save.
+$db->exec('UPDATE tracking_current SET lat = -29.1, accuracy_m = 12, seen_ms = NULL, updated_at = NOW() - INTERVAL 20 MINUTE, recorded_ms = '
+    . (Time::nowMs() - 1200000) . ' WHERE user_id = 5');
+$geo->update(3, $zoneId, ['radius_m' => 200] + $circle);
+check(GeofenceEngine::baseline($db, $cache, 3) === 1, 'A pin 20 minutes old still sets a side');
+usleep(5000);
+$eventsBefore = $zoneEvents();
+$backlog = $ingest->process($sam, [['client_event_id' => 'sam-queued', 'recorded_at_ms' => Time::nowMs() - 900000] + $away,
+    ['client_event_id' => 'sam-reconnected', 'recorded_at_ms' => Time::nowMs()] + $away]);
+check(array_column($backlog['results'], 'advanced_current') === [true, true] && $zoneEvents() === $eventsBefore,
+    'A member who had already left before the save is not reported as leaving after it');
+$seenBy($home);
+check($zoneEvents() === [...$eventsBefore, 'enter_geofence'], 'The corrected side still alerts on the next real crossing');
 echo "Boundary baseline on save and accuracy limit checks passed.\n";
 
 // A phone that only talks to the tracking endpoints keeps its sign-in alive.

@@ -11,8 +11,10 @@ class Session {
     private PDO $db;
     private const SESSION_LIFETIME = 30 * 24 * 3600; // 30 days
     /**
-     * The browser keeps the cookie for a year; the sessions row above stays the authority and
-     * still ends a sign-in that goes unused for 30 days. A phone that shares its location in the
+     * The browser keeps the cookie for a year. Requests checked by validate() (and the tracking
+     * endpoints) also need a live sessions row, which ends a sign-in unused for 30 days; endpoints
+     * that read only $_SESSION['user_id'] rely on the 30-day session file lifetime instead (see
+     * core/session_boot.php) and do not see a revoked row. A phone that shares its location in the
      * background keeps its row alive without the app being opened, so a 30-day cookie signed it
      * out the next time the app was opened, which also switched location sharing off.
      */
@@ -244,6 +246,12 @@ class Session {
             || time() - (int) ($_SESSION['cookie_sent_at'] ?? 0) < 86400
             || !str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html')) {
             return;
+        }
+        foreach (headers_list() as $header) {
+            // Never put the sign-in cookie on a response that a shared cache may keep.
+            if (preg_match('/^cache-control:.*\b(public|s-maxage)\b/i', $header)) {
+                return;
+            }
         }
         setcookie(
             session_name(),
