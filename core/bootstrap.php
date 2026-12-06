@@ -206,6 +206,11 @@ try {
     ');
 }
 
+// Push retries, calendar reminders and the daily weather update run within a minute of their
+// time: after a response has been sent, once a minute at most (see core/TimedJobs.php).
+require_once __DIR__ . '/TimedJobs.php';
+TimedJobs::afterResponse($db, $cache);
+
 define('APP_URL', $_ENV['APP_URL'] ?? 'http://localhost');
 define('APP_ENV', $_ENV['APP_ENV'] ?? 'production');
 define('IS_PRODUCTION', APP_ENV === 'production');

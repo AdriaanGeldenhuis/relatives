@@ -74,6 +74,10 @@ CREATE TABLE events (
     title VARCHAR(255), starts_at DATETIME NOT NULL, status VARCHAR(16) DEFAULT 'pending', kind VARCHAR(16),
     recurrence_parent_id BIGINT UNSIGNED, reminder_minutes INT, reminder_sent_at DATETIME, updated_at DATETIME
 ) ENGINE=InnoDB;
+CREATE TABLE weather_notification_schedule (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL UNIQUE, enabled TINYINT(1) NOT NULL DEFAULT 1,
+    notification_time TIME NOT NULL DEFAULT '07:00:00', include_forecast TINYINT(1) NOT NULL DEFAULT 1, last_sent DATETIME
+) ENGINE=InnoDB;
 CREATE TABLE event_reminders (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, event_id BIGINT UNSIGNED, trigger_type VARCHAR(16),
     trigger_offset INT, snooze_until DATETIME, next_trigger_at DATETIME, is_sent TINYINT DEFAULT 0, sent_at DATETIME

@@ -25,6 +25,12 @@ final class ScheduledJobs
         }
     }
 
+    /** Record that something happened now under $name, for scheduled_job_status readers. */
+    public static function mark(PDO $db, string $name): void
+    {
+        self::stamp($db, $name, 'last_success_at');
+    }
+
     private static function stamp(PDO $db, string $name, string $column): void
     {
         $db->prepare("INSERT INTO scheduled_job_status (job_name, $column) VALUES (?, NOW())

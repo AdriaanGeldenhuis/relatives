@@ -3,6 +3,10 @@
  * NOTIFICATION CLEANUP CRON
  * Runs daily to clean old read notifications
  */
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
 
 require_once __DIR__ . '/../core/bootstrap.php';
 require_once __DIR__ . '/../core/NotificationManager.php';

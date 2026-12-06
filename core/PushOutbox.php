@@ -152,10 +152,17 @@ final class PushOutbox
      * first send failed stayed unsent until it had expired. A busy endpoint calls this, and the
      * retry then waits for the next request, not for cron. A request that has just sent its own
      * alerts leaves the retries to a later one.
+     *
+     * Only where PHP can send the reply first (PHP-FPM, LiteSpeed; also the built-in test server):
+     * elsewhere the phone would wait for the retry, so the minute jobs (cron/tick.php) send it.
+     * PUSH_RETRY_AFTER_UPLOAD=0 turns this off alone.
      */
     public static function drainAfterResponse(PDO $db): void
     {
-        if (PHP_SAPI === 'cli' || ($_ENV['PUSH_OUTBOX_ENABLED'] ?? '1') === '0') {
+        if (PHP_SAPI === 'cli' || ($_ENV['PUSH_OUTBOX_ENABLED'] ?? '1') === '0'
+            || ($_ENV['PUSH_RETRY_AFTER_UPLOAD'] ?? '1') === '0'
+            || (PHP_SAPI !== 'cli-server' && !function_exists('fastcgi_finish_request')
+                && !function_exists('litespeed_finish_request'))) {
             return;
         }
         register_shutdown_function(static function () use ($db): void {

@@ -44,6 +44,7 @@ DB_USER=root
 DB_PASS=release-fixture
 APP_URL=http://localhost:8098
 APP_ENV=development
+CRON_TICK_KEY=fixture-tick-key-0123456789abcdef0123456789
 ENV
 php -S 127.0.0.1:8098 -t "$smoke_root" >"$smoke_root/server.log" 2>&1 &
 smoke_server=$!
@@ -304,3 +305,27 @@ for wait_step in {1..10}; do
 done
 [[ $retried == 2:1 ]]
 printf 'Authenticated family live start, pulse, presence, leave, check-in and push retry checks passed.\n'
+
+# Where cron cannot run every minute, cron/tick.php runs the minute jobs, at most once a minute.
+tick_key=fixture-tick-key-0123456789abcdef0123456789
+tick() { curl -sS -o /dev/null -w '%{http_code}' "$base/cron/tick.php$1"; }
+reminded() { sql -Nse "SELECT reminder_sent_at IS NOT NULL FROM events WHERE id = $1"; }
+add_reminder() {
+    sql -e "SET time_zone = '+02:00'; INSERT INTO events (id,family_id,user_id,title,starts_at,kind,reminder_minutes)
+        VALUES ($1,1,2,'Fixture tick reminder',NOW()+INTERVAL 20 MINUTE,'event',30)"
+}
+add_reminder 11
+[[ $(tick '') == 404 && $(tick '?key=wrong') == 404 && $(tick "?key=${tick_key}x") == 404 && $(reminded 11) == 0 ]]
+[[ -z $(curl -sS -D - -o /dev/null "$base/cron/tick.php?key=$tick_key" | grep -i '^set-cookie') ]]
+[[ $(reminded 11) == 1 ]]
+add_reminder 12
+sql -e "UPDATE scheduled_job_status SET last_started_at = last_started_at - INTERVAL 30 SECOND WHERE job_name = 'minute-tick'"
+[[ $(tick "?key=$tick_key") == 204 && $(reminded 12) == 0 ]]
+sql -e "UPDATE scheduled_job_status SET last_started_at = last_started_at - INTERVAL 2 MINUTE WHERE job_name = 'minute-tick'"
+[[ $(tick "?key=$tick_key") == 204 && $(reminded 12) == 1 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM scheduled_job_status WHERE last_success_at >= last_started_at
+    AND job_name IN ('push-deliveries', 'calendar-reminders', 'weather-notifications')") == 3 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM scheduled_job_status WHERE job_name = 'minute-tick-url' AND last_success_at IS NOT NULL") == 1 ]]
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE user_id = 2 AND type = 'calendar'") == 3 ]]
+php "$smoke_root/cron/minute-jobs.php" >/dev/null
+printf 'Minute job URL, key, once-a-minute and single cron line checks passed.\n'

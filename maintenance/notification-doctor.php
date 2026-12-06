@@ -71,20 +71,24 @@ $line('Server time', $now->format('Y-m-d H:i:s T') . ' (family time zone)');
 
 $heading('Scheduled jobs');
 $jobs = $db->query("SELECT job_name, last_started_at, last_success_at, last_failure_at FROM scheduled_job_status
-    WHERE job_name IN ('weather-notifications', 'push-deliveries')")->fetchAll();
+    WHERE job_name IN ('weather-notifications', 'push-deliveries', 'calendar-reminders',
+        'minute-tick-url', 'minute-tick-traffic')")->fetchAll();
 $byName = array_column($jobs, null, 'job_name');
-foreach (['weather-notifications', 'push-deliveries'] as $name) {
+// The minute jobs run from an every-minute crontab line, the cron/tick.php URL, or after site traffic.
+$line('Tick from URL', $byName['minute-tick-url']['last_success_at'] ?? 'never (cron/tick.php not called)');
+$line('Tick from traffic', $byName['minute-tick-traffic']['last_success_at'] ?? 'never');
+foreach (['weather-notifications', 'calendar-reminders', 'push-deliveries'] as $name) {
     $job = $byName[$name] ?? null;
     if (!$job) {
         $line($name, 'NEVER RAN');
-        $problems[] = "The $name cron job has never run. Add it to the crontab (see cron/SETUP.md).";
+        $problems[] = "The $name job has never run. Set up the once-a-minute call to cron/tick.php or the crontab (see cron/SETUP.md).";
         continue;
     }
     $line($name, sprintf('started %s, success %s, failure %s', $job['last_started_at'] ?? '-',
         $job['last_success_at'] ?? '-', $job['last_failure_at'] ?? '-'));
     $started = $job['last_started_at'] ? strtotime($job['last_started_at']) : 0;
     if ($started < time() - 300) {
-        $problems[] = "The $name job has not started in the last 5 minutes. Check that its every-minute crontab line is installed.";
+        $problems[] = "The $name job has not started in the last 5 minutes. Check the once-a-minute call to cron/tick.php (or an every-minute crontab line where the host allows one), see cron/SETUP.md.";
     }
     if ($job['last_failure_at'] && $job['last_failure_at'] >= ($job['last_success_at'] ?? '')) {
         $problems[] = "The $name job's latest run failed. The PHP error log (logs/php_errors.log) has the reason.";
