@@ -69,7 +69,11 @@ require_once __DIR__ . '/../../shared/components/header.php';
             <dt>Location sharing</dt><dd id="trackingHealthLocation"></dd>
             <dt>Background geofence detection</dt><dd id="trackingHealthBackground"></dd>
             <dt>Phone geofence alerts</dt><dd id="trackingHealthAlerts"></dd>
+            <div id="trackingHealthAutoJoinRow" hidden>
+                <dt>Joins when family open the map</dt><dd id="trackingHealthAutoJoin"></dd>
+            </div>
         </dl>
+        <button type="button" class="tracking-add-btn" id="trackingHealthAppSettings" hidden>Open phone settings</button>
         <a href="/profile/notifications.php">Notification preferences</a>
     </section>
     <script>
@@ -98,7 +102,22 @@ require_once __DIR__ . '/../../shared/components/header.php';
             ? 'Android background detection available' : 'Requires Precise location, Allow all the time, and Google Play services';
         document.getElementById('trackingHealthAlerts').textContent = status.geofenceAlerts ? 'Available' : 'Blocked in Android settings';
 <?php endif; ?>
+        // Android only: whether this phone can join the live map while Relatives is closed.
+        var autoJoinLabels = {
+            ready: 'Yes, even when Relatives is closed',
+            background_location: 'Only while Relatives is open. Set Location to Allow all the time',
+            battery: 'Can be late or missed. Set Battery to Unrestricted',
+            off: 'Turn on location sharing first',
+        };
+        var autoJoin = autoJoinLabels[status.autoJoin];
+        document.getElementById('trackingHealthAutoJoinRow').hidden = !autoJoin;
+        document.getElementById('trackingHealthAutoJoin').textContent = autoJoin || '';
+        document.getElementById('trackingHealthAppSettings').hidden =
+            !(status.autoJoin === 'background_location' || status.autoJoin === 'battery');
         document.getElementById('trackingDeviceHealth').hidden = false;
+    });
+    document.getElementById('trackingHealthAppSettings').addEventListener('click', function() {
+        window.TrackingBridge?.openAppSettings?.();
     });
     function refreshTrackingHealth() {
         if (!document.hidden) window.TrackingBridge?.requestTrackingHealth?.();

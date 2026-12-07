@@ -107,11 +107,19 @@ internal object LocationUploader {
             ) return@withLock UploadOutcome(UploadResult.BLOCKED)
 
             val store = TrackingStore(context)
-            store.expireWake(TrackingClock.now())
-            val fixes = when (mode) {
-                is UploadMode.All -> store.getUnsentLocations(consent.scope, mode.limit)
-                is UploadMode.ById -> listOfNotNull(store.getUnsentLocation(consent.scope, mode.id))
-                UploadMode.Newest -> listOfNotNull(store.newestUnsent(consent.scope))
+            // A full or damaged database must not reach the service's coroutine scope, which would kill the app.
+            val fixes = try {
+                store.expireWake(TrackingClock.now())
+                when (mode) {
+                    is UploadMode.All -> store.getUnsentLocations(consent.scope, mode.limit)
+                    is UploadMode.ById -> listOfNotNull(store.getUnsentLocation(consent.scope, mode.id))
+                    UploadMode.Newest -> listOfNotNull(store.newestUnsent(consent.scope))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("LocationUploader", "Could not read the location queue", error)
+                return@withLock UploadOutcome(UploadResult.RETRY)
             }
             if (fixes.isEmpty() && liveSessionId == null) return@withLock UploadOutcome(UploadResult.EMPTY)
             if (prefs.trackingConsent()?.scope != consent.scope) return@withLock UploadOutcome(UploadResult.BLOCKED)

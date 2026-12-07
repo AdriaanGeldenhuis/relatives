@@ -71,7 +71,7 @@ class RelativesFirebaseService : FirebaseMessagingService() {
         Log.d(TAG, "Message received: type=$type")
 
         when (type) {
-            "wake_tracking" -> FamilyWake.receive(this, data)
+            "wake_tracking" -> FamilyWake.receive(this, data, message.priority == RemoteMessage.PRIORITY_HIGH)
             "family_live_start" -> handleFamilyLive(message, data)
             else -> handleVisibleNotification(type, data, message.notification)
         }
@@ -84,17 +84,29 @@ class RelativesFirebaseService : FirebaseMessagingService() {
         if (data["installation_id"] != prefs.deviceUuid || prefs.trackingConsent() == null) return
         // A lowered priority means Android will not let this push start the service in the background.
         Log.i(TAG, "Live start push priority=${message.priority} original=${message.originalPriority}")
-        if (TrackingService.wakeCapability(this) != "silent_ready") return
+        val capability = TrackingService.wakeCapability(this)
+        // Sharing paused on purpose: nothing to ask. Any other state that stops this phone joining (Location
+        // off, notifications blocked) is reported below, so the map says why the phone is missing.
+        if (capability == "paused") return
         // The session id is enough: the first upload reply confirms or ends the short provisional lease,
         // so a phone whose clock disagrees with the server's expiry still joins.
         val running = TrackingService.isRunning
         val starting = TrackingService.joinFamilyLive(this, message.priority == RemoteMessage.PRIORITY_HIGH, id)
         if (starting && running) return
-        // When a cold start succeeds, the service cancels this prompt once the server confirms the phone.
 
         if (!starting) {
-            WakeReceiptWorker.enqueue(this, id, "open_required", maxOf(expiry, TrackingClock.now() + 60_000), live = true)
+            WakeReceiptWorker.enqueue(this, id, "open_required", maxOf(expiry, TrackingClock.now() + 60_000), live = true, urgent = true)
+            val text = when {
+                capability == "permission" && TrackingService.hasLocationPermission(this) -> R.string.tracking_live_join_location_off
+                capability == "silent_ready" && !TrackingService.hasBackgroundLocation(this) -> R.string.tracking_live_join_background
+                else -> R.string.tracking_live_join
+            }
+            // Heard and shown (the tracking channel is silent), so the person opens Relatives while the family still watches.
+            TrackingService.postSharingRequest(this, TrackingService.LIVE_JOIN_NOTIFICATION_ID, getString(R.string.tracking_live_notification),
+                getString(text), "https://www.relatives.co.za/tracking/app/", TrackingService.LIVE_JOIN_TAG)
+            return
         }
+        // A cold start is under way: a quiet note that the service cancels once the server confirms the phone.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -115,7 +127,7 @@ class RelativesFirebaseService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setTimeoutAfter(5 * 60_000L)
             .build()
-        runCatching { NotificationManagerCompat.from(this).notify(TrackingService.LIVE_JOIN_NOTIFICATION_ID, notification) }
+        runCatching { NotificationManagerCompat.from(this).notify(TrackingService.LIVE_JOIN_TAG, TrackingService.LIVE_JOIN_NOTIFICATION_ID, notification) }
     }
 
     // ------------------------------------------------------------------ //

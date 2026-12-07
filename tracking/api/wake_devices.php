@@ -76,8 +76,11 @@ if ((int) $lock->fetchColumn() === 1) {
                     'recipient_user_id' => (string) $device['user_id'],
                     'installation_id' => $device['installation_id'], 'expires_at_ms' => $expires,
                 ],
+                // A Wake a person pressed goes at high priority: it reaches a dozing phone and lets it
+                // start sharing while Relatives is closed. Automatic wakes repeat and stay normal, so
+                // Firebase does not lower this app's high-priority pushes (they show nothing).
                 'android' => ['ttl' => (int) ceil($remaining / 1000) . 's',
-                    'collapse_key' => 'wake_tracking', 'priority' => 'normal'],
+                    'collapse_key' => 'wake_tracking', 'priority' => $mode === 'manual' ? 'high' : 'normal'],
                 'apns' => FirebaseMessaging::apnsSilent(intdiv($expires, 1000), 'wake_tracking'),
             ];
         }

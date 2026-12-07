@@ -111,6 +111,9 @@ class TrackingService : Service() {
         private const val CHANNEL_ID = "tracking_channel"
         private const val NOTIFICATION_ID = 9001
         internal const val LIVE_JOIN_NOTIFICATION_ID = 9002
+        /** The join prompt is tagged, so the start-up clean-up of old untagged 9002 alerts leaves it alone. */
+        internal const val LIVE_JOIN_TAG = "live_join"
+        private const val REQUEST_CHANNEL_ID = "relatives_sharing_requests"
         private const val PAUSED_NOTIFICATION_ID = 9004
 
         private const val GEOFENCE_RADIUS_M = 200f
@@ -166,7 +169,7 @@ class TrackingService : Service() {
             }
         }
 
-        internal fun startFamilyWake(context: Context, wake: FamilyWake): Boolean {
+        internal fun startFamilyWake(context: Context, wake: FamilyWake, highPriorityPush: Boolean = false): Boolean {
             if (PreferencesManager(context).trackingConsent()?.scope != wake.scope) return false
             val service = activeService
             if (isRunning && service != null) {
@@ -174,8 +177,21 @@ class TrackingService : Service() {
                     if (activeService === service && isRunning) service.captureFamilyWake(wake)
                 }
             }
-            return appVisible && safeStart(context, ACTION_FAMILY_WAKE, wake)
+            return (appVisible || backgroundStartAllowed(context, highPriorityPush)) &&
+                safeStart(context, ACTION_FAMILY_WAKE, wake)
         }
+
+        /**
+         * Whether Android lets a push or alarm start the location service while Relatives is not on
+         * screen. Android 10+ needs location "Allow all the time"; Android 12+ also needs the start to
+         * come from a high-priority push, or battery use set to Unrestricted for Relatives.
+         */
+        internal fun backgroundStartAllowed(context: Context, highPriorityPush: Boolean): Boolean =
+            hasBackgroundLocation(context) &&
+                (highPriorityPush || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ignoresBatteryOptimizations(context))
+
+        fun ignoresBatteryOptimizations(context: Context): Boolean =
+            context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
         /**
          * Join or re-check the family live session. With [sessionId] (from a start push) the phone
@@ -194,7 +210,7 @@ class TrackingService : Service() {
                     else service.serviceScope.launch { refreshServerPolicy(service, consent.sessionCookie) }
                 }
             }
-            return (appVisible || (highPriorityPush && hasBackgroundLocation(context))) &&
+            return (appVisible || backgroundStartAllowed(context, highPriorityPush)) &&
                 safeStart(context, ACTION_FAMILY_LIVE, liveSessionId = id)
         }
 
@@ -222,9 +238,48 @@ class TrackingService : Service() {
                 ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.let { it in 0..19 } == true
 
         internal fun signInRequired(context: Context) {
+            val wasSharing = isTrackingEnabled(context)
             stop(context)
             PreferencesManager(context).clearSession()
             NetworkClient.clearCookies()
+            // Without this the phone stops sharing in silence and the family only sees it go stale.
+            if (wasSharing && !appVisible) postSharingRequest(context, PAUSED_NOTIFICATION_ID,
+                context.getString(R.string.tracking_signed_out_title), context.getString(R.string.tracking_signed_out_body), null)
+        }
+
+        /** Channel for prompts that need the person to act: heard and shown, unlike the quiet tracking channel. */
+        internal fun ensureSharingRequestChannel(context: Context): String {
+            val channel = NotificationChannel(
+                REQUEST_CHANNEL_ID, context.getString(R.string.channel_sharing_requests_name), NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = context.getString(R.string.channel_sharing_requests_desc) }
+            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+            return REQUEST_CHANNEL_ID
+        }
+
+        /** Post a prompt that opens Relatives (the family map when [url] is given). */
+        internal fun postSharingRequest(context: Context, id: Int, title: String, text: String, url: String?, tag: String? = null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (url != null) putExtra("action_url", url)
+            }
+            val open = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val notification = NotificationCompat.Builder(context, ensureSharingRequestChannel(context))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setContentIntent(open)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .apply { if (url != null) setTimeoutAfter(5 * 60_000L) }
+                .build()
+            runCatching { NotificationManagerCompat.from(context).notify(tag, id, notification) }
         }
 
         internal fun accountSharingDisabled(context: Context, cookie: String) {
@@ -321,7 +376,11 @@ class TrackingService : Service() {
                         PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_MUTABLE)?.cancel()
                 }
             }
-            context.stopService(Intent(context, TrackingService::class.java))
+            val service = activeService ?: return
+            // Never stopService(): if a startForegroundService() call is still waiting for onStartCommand,
+            // stopping the service kills the app. A service that is not yet in the foreground has a start
+            // on its way, which promotes it, sees that sharing is off and shuts it down.
+            service.handler.post { if (activeService === service && service.isForeground) service.doStop() }
         }
 
         private fun disableTracking(context: Context) {
@@ -427,8 +486,8 @@ class TrackingService : Service() {
             if (boundaryLocation != null) intent.putExtra(EXTRA_BOUNDARY_LOCATION, boundaryLocation)
             if (onFoot) intent.putExtra(EXTRA_ON_FOOT, true)
             return try {
-                context.startForegroundService(intent)
-                true
+                // null: the system refused without throwing, so callers report the phone as needing to be opened.
+                context.startForegroundService(intent) != null
             } catch (e: Exception) {
                 Log.w(TAG, "Unable to start service for $action", e)
                 false
@@ -757,7 +816,10 @@ class TrackingService : Service() {
 
     private fun promoteToForeground(hasPermission: Boolean): Boolean {
         if (!hasPermission) return false
-        if (isForeground) return true
+        // Android can demote the service on its own (battery set to Restricted); the type then reads 0
+        // and startForeground must be called again, or the next start kills the app.
+        if (isForeground && (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                foregroundServiceType != 0)) return true
         return try {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -771,6 +833,13 @@ class TrackingService : Service() {
             Log.w(TAG, "Location foreground service was not allowed", error)
             false
         }
+    }
+
+    /** The join prompt, tagged since this release, and the untagged one older releases posted. */
+    private fun cancelJoinPrompt() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.cancel(LIVE_JOIN_TAG, LIVE_JOIN_NOTIFICATION_ID)
+        manager.cancel(LIVE_JOIN_NOTIFICATION_ID)
     }
 
     /** Stop cleanly without touching the persisted enabled flag. */
@@ -863,7 +932,9 @@ class TrackingService : Service() {
                 when (LocationUploader.send(this@TrackingService, activeConsent)) {
                     UploadResult.RETRY -> LocationUploadWorker.enqueue(this@TrackingService)
                     // WorkManager holds its own wake lock for rows left over.
-                    UploadResult.SENT -> if (store.unsentCount(activeConsent.scope) > 0) LocationUploadWorker.enqueue(this@TrackingService)
+                    UploadResult.SENT -> if ((runCatching { store.unsentCount(activeConsent.scope) }.getOrNull() ?: 1) > 0) {
+                        LocationUploadWorker.enqueue(this@TrackingService)
+                    }
                     else -> Unit
                 }
                 releaseUploadLockIfIdle()
@@ -1210,7 +1281,7 @@ class TrackingService : Service() {
         holdLiveWakeLock()
         // The live lock covers uploads from here on.
         releaseUploadLock()
-        getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
+        cancelJoinPrompt()
         updateTrackingNotification()
         if (sampling) {
             requireFirstFix = true
@@ -1271,7 +1342,7 @@ class TrackingService : Service() {
                             lastAccepted = SystemClock.elapsedRealtime()
                             if (!joinPromptCleared) {
                                 // The server confirmed this phone: any "open to join" prompt is stale.
-                                getSystemService(NotificationManager::class.java)?.cancel(LIVE_JOIN_NOTIFICATION_ID)
+                                cancelJoinPrompt()
                                 joinPromptCleared = true
                             }
                             val current = lease.id

@@ -356,6 +356,16 @@ class MainActivity : ComponentActivity() {
         else -> "disabled"
     }
 
+    /** Whether this phone can join the family map by itself while Relatives is closed. */
+    fun autoJoinState(): String = when {
+        !TrackingService.isTrackingEnabled(this) -> "off"
+        !TrackingService.hasBackgroundLocation(this) -> "background_location"
+        !TrackingService.ignoresBatteryOptimizations(this) -> "battery"
+        else -> "ready"
+    }
+
+    fun openAppSettings() = permissionGate.openAppSettings()
+
     fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

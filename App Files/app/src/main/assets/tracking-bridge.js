@@ -87,6 +87,7 @@
         hasRemoteWake: function () { return snapshot.remoteWake; },
         claimFamilyPolling: function () { send('web_family_polling'); },
         requestTrackingHealth: function () { send('tracking_health'); },
+        openAppSettings: function () { send('app_settings'); },
         refreshTrackingPolicy: function () { send('refresh_tracking_policy'); },
         onTrackingScreenVisible: function () { send('map_visible'); },
         onTrackingScreenHidden: function () { send('map_hidden'); },

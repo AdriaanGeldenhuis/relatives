@@ -154,6 +154,19 @@ $age->execute([150000, $secondDevice]);
 check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A silent phone is invited every 3 minutes');
 $live->uninvite(1, 2, $secondDevice);
 check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A push that was not accepted is retried at the next renewal');
+$snapshot = $db->prepare('SELECT * FROM tracking_live_phones WHERE device_id = ?');
+$snapshot->execute([$secondDevice]);
+$starting = $snapshot->fetch(PDO::FETCH_ASSOC);
+$live->forgetUnreachable(1, 2, $secondDevice);
+$snapshot->execute([$secondDevice]);
+check($starting['state'] === 'starting' && $snapshot->fetch() === false, 'A phone whose push token is dead is no longer shown as starting');
+$db->prepare('INSERT INTO tracking_live_phones (' . implode(', ', array_keys($starting)) . ') VALUES ('
+    . implode(', ', array_fill(0, count($starting), '?')) . ')')->execute(array_values($starting));
+$db->prepare("UPDATE tracking_live_phones SET state = 'live' WHERE device_id = ?")->execute([$secondDevice]);
+$live->forgetUnreachable(1, 2, $secondDevice);
+$snapshot->execute([$secondDevice]);
+check(($snapshot->fetch()['state'] ?? null) === 'live', 'A phone that is live keeps its place when its old token is dropped');
+$db->prepare("UPDATE tracking_live_phones SET state = 'starting' WHERE device_id = ?")->execute([$secondDevice]);
 $db->prepare('UPDATE tracking_live_phones SET last_seen_ms = ?, invited_ms = NULL WHERE device_id = ?')
     ->execute([Time::nowMs() - 61000, $deviceId]);
 $stale = $live->view($sender, $viewerA, true);

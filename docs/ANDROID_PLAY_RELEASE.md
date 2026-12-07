@@ -1,6 +1,6 @@
 # Relatives Android release checks
 
-The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.6, version code 16, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
+The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.7, version code 17, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
 
 ## Build and deploy
 
@@ -47,6 +47,23 @@ Use two accounts and at least two Android phones. Include a Huawei or Honor devi
 5. Replay at least 100 known circle and polygon crossings and repeat representative routes with phones locked. For supported, well-observed crossings require 99% detection and zero duplicates. For phones online and actively tracking, aim for 95% of alerts within 45 seconds. Record OS-only delays separately. Verify quick re-entry, boundary jitter, small zones, edits, delayed uploads and muted preferences. Tap a notification to open the exact event.
 6. Run three matched battery tests per phone against sharing off and the previous build. Use a median budget of one additional percentage point over eight stationary hours and two points per moving hour. Record GPS active time and retries. Widen the Android rollout once these phone checks pass.
 7. To pause specific changes, set `TRACKING_SILENT_WAKE=0`, `TRACKING_LOCATION_QUALITY=0`, `TRACKING_DRIVING_ACCURACY=0`, or `TRACKING_GEOFENCE_DELIVERY=0` independently. The silent Wake switch pauses remote refreshes. Leave the additive columns in place.
+
+## Crash reports and joining while closed (1.9.7)
+
+Deploy the website first (a push to `main`; the deploy creates `app_crash_reports`), then build and release 1.9.7.
+
+- **Crash reports.** The app records every crash with its stack trace, and on Android 11+ the freezes (ANRs) and native crashes Android kept, including those from the two weeks before the update. It sends them to `api/app/crash-report.php` the next time it runs while signed in. Read them in phpMyAdmin: `SELECT created_at, app_version, sdk_int, device, kind, description, LEFT(trace, 2000) FROM app_crash_reports ORDER BY id DESC LIMIT 50;`. Declare "Crash logs" (App info and performance, collected, not shared, for app functionality and analytics) in Play's Data safety form.
+- **Joining while closed.** A phone whose location is set to "Allow all the time" now starts sharing from a start push whenever Android allows it: a high-priority push, Android 11 or older, or battery use set to Unrestricted. The Wake button now sends at high priority. Turning sharing on offers to open the phone's settings to set battery use to Unrestricted, and Tracking > Settings shows "Joins when family open the map" with a button to fix it.
+- **When a phone cannot join**, it no longer drops the start push in silence. Location off, blocked tracking notifications or missing "Allow all the time" are reported to the map ("Open the app on this phone to join"), and the phone shows a heads-up prompt on the new "Family map requests" channel saying what to fix. That prompt is no longer cleared when the app process restarts.
+- **Signed out on the server**: the phone now says "Location sharing stopped. Sign in…" instead of stopping silently.
+
+Phone checks for 1.9.7, on a Samsung and one other brand:
+
+1. Location "Allow all the time", battery Optimized, app swiped away, screen off for 10 minutes: open Tracking on another phone. The phone joins within about 15 seconds, or shows the join prompt with sound and the map says why.
+2. Same with battery Unrestricted: the phone joins every time.
+3. Location set to "Only while using the app": the prompt asks for Allow all the time; Tracking > Settings shows "Only while Relatives is open".
+4. Location switched off in Quick Settings: the prompt says to turn Location on, and the map shows the phone as needing to be opened.
+5. A day later, `app_crash_reports` holds no new rows for 1.9.7.
 
 ## Family live tracking (1.9.6)
 

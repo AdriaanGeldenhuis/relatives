@@ -50,7 +50,10 @@ internal class TrackingBridge(private val activity: MainActivity) {
                 sendReply(reply, JSONObject().put("type", command)
                     .put("location", activity.getTrackingMode())
                     .put("background", FamilyBoundaryMonitor.eligible(activity))
-                    .put("geofenceAlerts", NotificationHelper.canShowLocationAlerts(activity)))
+                    .put("geofenceAlerts", NotificationHelper.canShowLocationAlerts(activity))
+                    .put("autoJoin", activity.autoJoinState()))
+            } else if (path == "/tracking/app/settings.php" && command == "app_settings") {
+                activity.openAppSettings()
             } else if (activity.isTrackingMap(view.url)) {
                 handleTrackingCommand(command, reply)
             }

@@ -2,12 +2,14 @@ package za.co.relatives.app.tracking
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -31,7 +33,7 @@ internal data class FamilyWake(val id: String, val scope: String, val expiresAtM
             return FamilyWake(id, scope, intent.getLongExtra(EXPIRES, 0))
         }
 
-        fun receive(context: Context, data: Map<String, String>) {
+        fun receive(context: Context, data: Map<String, String>, highPriorityPush: Boolean = false) {
             val prefs = PreferencesManager(context)
             val id = data["request_id"]?.takeIf(idPattern::matches) ?: return
             if (data["installation_id"] != prefs.deviceUuid) return
@@ -43,7 +45,7 @@ internal data class FamilyWake(val id: String, val scope: String, val expiresAtM
                 WakeReceiptWorker.enqueue(context, id, state, expiry)
                 return
             }
-            if (!TrackingService.startFamilyWake(context, FamilyWake(id, consent.scope, expiry))) {
+            if (!TrackingService.startFamilyWake(context, FamilyWake(id, consent.scope, expiry), highPriorityPush)) {
                 WakeReceiptWorker.enqueue(context, id, "open_required", expiry)
             }
         }
@@ -78,13 +80,17 @@ internal data class FamilyWake(val id: String, val scope: String, val expiresAtM
 
 class WakeReceiptWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     companion object {
-        internal fun enqueue(context: Context, id: String, state: String, expiresAtMs: Long, live: Boolean = false) {
+        /** [urgent]: sent from a push, so the viewer learns at once; expedited where JobScheduler supports it (12+). */
+        internal fun enqueue(context: Context, id: String, state: String, expiresAtMs: Long, live: Boolean = false, urgent: Boolean = false) {
             val prefs = PreferencesManager(context)
             val binding = prefs.sessionBinding() ?: return
             val builder = OneTimeWorkRequestBuilder<WakeReceiptWorker>()
                 .setInputData(workDataOf("id" to id, "state" to state, "expires" to expiresAtMs, "binding" to binding, "live" to live))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+            if (urgent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
             WorkManager.getInstance(context).enqueueUniqueWork("wake_receipt_$id", ExistingWorkPolicy.KEEP, builder.build())
         }
     }

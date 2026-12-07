@@ -96,6 +96,7 @@ if ($lease !== null && $result['targets']) {
             if ($state === 'invalid_token') {
                 $db->prepare('DELETE FROM fcm_tokens WHERE id = ? AND BINARY token = BINARY ?')
                     ->execute([$target['token_id'], $target['token']]);
+                $live->forgetUnreachable($ctx->familyId, (int) $target['user_id'], $target['installation_id']);
             } elseif ($anyAccepted && $state === 'temporary' && (int) ($dispatch[$index]['retry_after'] ?? 0) === 0) {
                 // Only a plain transient failure is retried at the next renewal. Throttling, rejection
                 // and configuration errors keep the normal invitation cadence.

@@ -3,6 +3,7 @@ package za.co.relatives.app.tracking
 import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -143,7 +144,39 @@ class PermissionGate(private val activity: ComponentActivity) {
     }
 
     private fun finishTracking() {
-        finish(hasForegroundLocation() && TrackingService.canShowTrackingNotification(activity))
+        val allowed = hasForegroundLocation() && TrackingService.canShowTrackingNotification(activity)
+        // Optimised battery use lets Android hold back or refuse the start when family open the map
+        // while Relatives is closed (and Samsung puts unused apps to sleep). Without "Allow all the time"
+        // the phone cannot be started in the background anyway, so there is nothing to gain.
+        if (allowed && TrackingService.hasBackgroundLocation(activity) &&
+            !TrackingService.ignoresBatteryOptimizations(activity)
+        ) {
+            offerBatterySettings()
+            return
+        }
+        finish(allowed)
+    }
+
+    private fun offerBatterySettings() {
+        dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.battery_dialog_title)
+            .setMessage(R.string.battery_dialog_message)
+            .setPositiveButton(R.string.battery_dialog_open) { _, _ ->
+                finish(true)
+                openAppSettings()
+            }
+            .setNegativeButton(R.string.dialog_not_now) { _, _ -> finish(true) }
+            .setOnCancelListener { finish(true) }
+            .show()
+    }
+
+    /** The app's page in Android settings, with Battery and Permissions > Location. */
+    fun openAppSettings() {
+        runCatching {
+            activity.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)),
+            )
+        }
     }
 
     private fun finish(allowed: Boolean) {

@@ -18,8 +18,8 @@ android {
         applicationId = "za.co.relatives.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.9.6"
+        versionCode = 17
+        versionName = "1.9.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

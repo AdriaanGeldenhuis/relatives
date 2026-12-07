@@ -182,6 +182,13 @@ final class FamilyLive
     }
 
     /** A start push that was not accepted is retried at the next viewer renewal. */
+    /** Firebase says the phone's push token is dead: a phone that never answered is no longer "starting". */
+    public function forgetUnreachable(int $family, int $user, string $device): void
+    {
+        $this->db->prepare("DELETE FROM tracking_live_phones
+            WHERE family_id = ? AND user_id = ? AND device_id = ? AND state = 'starting'")->execute([$family, $user, $device]);
+    }
+
     public function uninvite(int $family, int $user, string $device): void
     {
         if (!$this->invitesAvailable()) {

@@ -53,7 +53,7 @@ class CrashReportWorker(context: Context, parameters: WorkerParameters) : Corout
             addProperty("version_code", BuildConfig.VERSION_CODE)
             addProperty("sdk", Build.VERSION.SDK_INT)
             addProperty("device", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
-            add("reports", JsonArray().apply { reports.forEach(::add) })
+            add("reports", JsonArray().apply { reports.forEach { add(it) } })
         }
         return try {
             val status = ApiClient(context).sendCrashReports(body, cookie)

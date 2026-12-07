@@ -48,6 +48,15 @@
     <string name="channel_tracking_desc">Keeps location tracking running in the background</string>
     <string name="tracking_live_notification">Family tracking is live</string>
     <string name="tracking_live_join">Open Relatives to join.</string>
+    <string name="tracking_live_join_location_off">Turn on Location, then open Relatives to share with your family.</string>
+    <string name="tracking_live_join_background">Open Relatives to join. Choose Allow all the time for location so this phone joins by itself.</string>
+    <string name="channel_sharing_requests_name">Family map requests</string>
+    <string name="channel_sharing_requests_desc">When family open the map and this phone needs you to open Relatives or sign in</string>
+    <string name="tracking_signed_out_title">Location sharing stopped</string>
+    <string name="tracking_signed_out_body">You were signed out. Sign in to Relatives and turn sharing back on so your family can see you.</string>
+    <string name="battery_dialog_title">Let your family find you</string>
+    <string name="battery_dialog_message">So this phone can share its location when your family opens the map, even while Relatives is closed, set its battery use to Unrestricted: tap Battery, then Unrestricted. Relatives only uses GPS often while someone is looking at the map.</string>
+    <string name="battery_dialog_open">Open settings</string>
     <string name="tracking_paused_title">Location sharing paused</string>
     <string name="tracking_paused_body">Tap to resume sharing with your family.</string>
     <string name="channel_alerts_name">Alerts &amp; Messages</string>
