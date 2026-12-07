@@ -13,6 +13,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.math.abs
 import kotlin.system.exitProcess
+import za.co.relatives.app.BuildConfig
 
 /**
  * Records why the app died, so the cause reaches the server (api/app/crash-report.php) the next
@@ -28,7 +29,9 @@ object CrashReporter {
     private const val PREFERENCES = "crash_reporter"
     private const val KEY_EXITS_SEEN = "exits_seen_ms"
     private const val KEY_LAST_CHECK = "last_check_ms"
+    private const val KEY_DEFERRED = "deferred_ms"
     private const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+    private const val RETRY_INTERVAL_MS = 60 * 60 * 1000L
     private const val FIRST_LOOK_BACK_MS = 14 * 24 * 60 * 60 * 1000L
 
     @Volatile private var installed = false
@@ -38,6 +41,14 @@ object CrashReporter {
         if (installed) return
         installed = true
         val app = context.applicationContext
+        // Android 11+ keeps this with the exit record, so a crash can be put down to the version that had it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                app.getSystemService(ActivityManager::class.java)
+                    ?.setProcessStateSummary("${BuildConfig.VERSION_NAME}|${BuildConfig.VERSION_CODE}".toByteArray(Charsets.UTF_8))
+            } catch (_: Exception) {
+            }
+        }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -54,13 +65,26 @@ object CrashReporter {
         }
     }
 
-    /** Send waiting crash reports, and look at the system's exit records every few hours. */
+    /**
+     * Send waiting crash reports, and look at the system's exit records every few hours. After an
+     * upload the server would not take (signed out elsewhere, offline for good), wait an hour, so a
+     * phone that starts the app often does not ask again at every start.
+     */
     fun scheduleUpload(context: Context) {
-        val last = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getLong(KEY_LAST_CHECK, 0L)
-        val elapsed = System.currentTimeMillis() - last
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val sinceDeferred = now - preferences.getLong(KEY_DEFERRED, 0L)
+        if (sinceDeferred in 0 until RETRY_INTERVAL_MS) return
+        val sinceCheck = now - preferences.getLong(KEY_LAST_CHECK, 0L)
         val due = pendingFiles(context).isNotEmpty() ||
-            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (elapsed < 0 || elapsed >= CHECK_INTERVAL_MS))
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (sinceCheck < 0 || sinceCheck >= CHECK_INTERVAL_MS))
         if (due) CrashReportWorker.enqueue(context)
+    }
+
+    /** The upload did not go through and will not soon: try again at a start an hour or more from now. */
+    internal fun deferUploads(context: Context) {
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_DEFERRED, System.currentTimeMillis()).apply()
     }
 
     private fun record(context: Context, thread: Thread, error: Throwable) {
@@ -74,6 +98,8 @@ object CrashReporter {
             addProperty("occurred_ms", now)
             addProperty("description", "[${thread.name}] $error".take(500))
             addProperty("trace", trace.take(MAX_TRACE_CHARS))
+            addProperty("app_version", BuildConfig.VERSION_NAME)
+            addProperty("version_code", BuildConfig.VERSION_CODE)
         }
         File(directory, "$now-${Process.myPid()}.json").writeText(report.toString())
     }
@@ -109,6 +135,13 @@ object CrashReporter {
         } catch (_: Exception) {
             return emptyList<JsonObject>() to seen
         }
+        // Records from before this version was installed, and without the summary install() leaves, came from an older one.
+        val updatedAt = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        } catch (_: Exception) {
+            0L
+        }
         var newest = seen
         val reports = exits.filter { it.timestamp > seen }.sortedBy { it.timestamp }.mapNotNull { exit ->
             newest = maxOf(newest, exit.timestamp)
@@ -126,9 +159,30 @@ object CrashReporter {
                 // importance 100 = on screen, 125 = foreground service, 400 = cached in the background.
                 addProperty("description", "${exit.description.orEmpty()} (process ${exit.processName}, importance ${exit.importance})".trim().take(500))
                 if (kind == "anr") readTrace(exit)?.let { addProperty("trace", it) }
+                val version = exitVersion(exit)
+                when {
+                    version != null -> {
+                        addProperty("app_version", version.first)
+                        addProperty("version_code", version.second)
+                    }
+                    exit.timestamp < updatedAt -> {
+                        addProperty("app_version", "older")
+                        addProperty("version_code", 0)
+                    }
+                }
             }
         }
         return reports to newest
+    }
+
+    /** The version name and code install() left with the process, if it had the chance. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun exitVersion(exit: ApplicationExitInfo): Pair<String, Int>? = try {
+        val parts = exit.processStateSummary?.toString(Charsets.UTF_8)?.split('|')
+        val code = parts?.getOrNull(1)?.toIntOrNull()
+        if (parts == null || code == null || parts[0].isBlank()) null else parts[0].take(32) to code
+    } catch (_: Exception) {
+        null
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -147,11 +201,15 @@ object CrashReporter {
         null
     }
 
-    /** Remember that exit records up to [newest] were handled and when the last look was. */
-    internal fun markChecked(context: Context, newest: Long) {
+    /**
+     * Remember that exit records up to [newest] were handled. When [complete] is false more are
+     * waiting, so the next start looks again rather than in a few hours.
+     */
+    internal fun markChecked(context: Context, newest: Long, complete: Boolean = true) {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        preferences.edit()
-            .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+        val editor = preferences.edit()
+        if (complete) editor.putLong(KEY_LAST_CHECK, System.currentTimeMillis()) else editor.remove(KEY_LAST_CHECK)
+        editor.remove(KEY_DEFERRED)
             .putLong(KEY_EXITS_SEEN, maxOf(newest, preferences.getLong(KEY_EXITS_SEEN, 0L)))
             .apply()
     }

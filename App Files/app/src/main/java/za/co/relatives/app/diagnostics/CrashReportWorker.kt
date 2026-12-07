@@ -42,7 +42,12 @@ class CrashReportWorker(context: Context, parameters: WorkerParameters) : Corout
         }
         val times = crashes.mapNotNull { (_, report) -> runCatching { report.get("occurred_ms").asLong }.getOrNull() }
         val (system, newest) = CrashReporter.systemReports(context, times)
-        val reports = crashes.map { it.second } + system.takeLast(CrashReporter.MAX_REPORTS - crashes.size)
+        // Oldest first: what does not fit waits for the next start, so nothing is skipped.
+        val room = CrashReporter.MAX_REPORTS - crashes.size
+        val included = system.take(room)
+        val complete = system.size <= room
+        val handled = if (complete) newest else included.lastOrNull()?.get("occurred_ms")?.asLong ?: 0L
+        val reports = crashes.map { it.second } + included
         if (reports.isEmpty()) {
             CrashReporter.markChecked(context, newest)
             return Result.success()
@@ -61,17 +66,22 @@ class CrashReportWorker(context: Context, parameters: WorkerParameters) : Corout
                 // Stored, or refused for good (invalid, too many today): either way these are done.
                 status == 204 || (status in 400..499 && status != 401 && status != 404 && status != 408) -> {
                     crashes.forEach { (file, _) -> file.delete() }
-                    CrashReporter.markChecked(context, newest)
+                    CrashReporter.markChecked(context, handled, complete)
                     Result.success()
                 }
-                status == 401 || status == 404 -> Result.success()
-                runAttemptCount < 3 -> Result.retry()
-                else -> Result.success()
+                runAttemptCount < 3 && status != 401 && status != 404 -> Result.retry()
+                else -> giveUp(context)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (runAttemptCount < 3) Result.retry() else Result.success()
+            if (runAttemptCount < 3) Result.retry() else giveUp(context)
         }
+    }
+
+    /** Keep the reports for a start an hour or more from now. */
+    private fun giveUp(context: Context): Result {
+        CrashReporter.deferUploads(context)
+        return Result.success()
     }
 }

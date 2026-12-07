@@ -256,8 +256,13 @@ class TrackingService : Service() {
             return REQUEST_CHANNEL_ID
         }
 
-        /** Post a prompt that opens Relatives (the family map when [url] is given). */
-        internal fun postSharingRequest(context: Context, id: Int, title: String, text: String, url: String?, tag: String? = null) {
+        /**
+         * Post a prompt that opens Relatives (the family map when [url] is given). A [silent] prompt is
+         * put back in the shade without sound, for a repeat the person has already been alerted to.
+         */
+        internal fun postSharingRequest(
+            context: Context, id: Int, title: String, text: String, url: String?, tag: String? = null, silent: Boolean = false,
+        ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
@@ -276,8 +281,10 @@ class TrackingService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
+                .setSilent(silent)
                 .setAutoCancel(true)
-                .apply { if (url != null) setTimeoutAfter(5 * 60_000L) }
+                // Outlives the server's 5-minute re-invite, so a repeat updates the prompt still showing.
+                .apply { if (url != null) setTimeoutAfter(10 * 60_000L) }
                 .build()
             runCatching { NotificationManagerCompat.from(context).notify(tag, id, notification) }
         }

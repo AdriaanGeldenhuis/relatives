@@ -181,7 +181,6 @@ final class FamilyLive
         return $now - (int) $phone['invited_ms'] >= $interval - self::RENEWAL_SLACK_MS;
     }
 
-    /** A start push that was not accepted is retried at the next viewer renewal. */
     /** Firebase says the phone's push token is dead: a phone that never answered is no longer "starting". */
     public function forgetUnreachable(int $family, int $user, string $device): void
     {
@@ -189,6 +188,7 @@ final class FamilyLive
             WHERE family_id = ? AND user_id = ? AND device_id = ? AND state = 'starting'")->execute([$family, $user, $device]);
     }
 
+    /** A start push that was not accepted is retried at the next viewer renewal. */
     public function uninvite(int $family, int $user, string $device): void
     {
         if (!$this->invitesAvailable()) {

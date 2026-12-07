@@ -2,6 +2,7 @@ package za.co.relatives.app.services
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -36,6 +37,8 @@ class RelativesFirebaseService : FirebaseMessagingService() {
     companion object {
         private const val TAG = "RelativesFCM"
         private val LIVE_ID = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+        private const val JOIN_PROMPTS = "family_live_prompts"
+        private const val KEY_JOIN_PROMPT_SESSION = "last_session_id"
     }
 
     // ------------------------------------------------------------------ //
@@ -102,8 +105,12 @@ class RelativesFirebaseService : FirebaseMessagingService() {
                 else -> R.string.tracking_live_join
             }
             // Heard and shown (the tracking channel is silent), so the person opens Relatives while the family still watches.
+            // The server asks again about every 5 minutes while the map stays open: only the first ask of a session makes a sound.
+            val prompts = getSharedPreferences(JOIN_PROMPTS, Context.MODE_PRIVATE)
+            val repeat = prompts.getString(KEY_JOIN_PROMPT_SESSION, null) == id
+            prompts.edit().putString(KEY_JOIN_PROMPT_SESSION, id).apply()
             TrackingService.postSharingRequest(this, TrackingService.LIVE_JOIN_NOTIFICATION_ID, getString(R.string.tracking_live_notification),
-                getString(text), "https://www.relatives.co.za/tracking/app/", TrackingService.LIVE_JOIN_TAG)
+                getString(text), "https://www.relatives.co.za/tracking/app/", TrackingService.LIVE_JOIN_TAG, silent = repeat)
             return
         }
         // A cold start is under way: a quiet note that the service cancels once the server confirms the phone.

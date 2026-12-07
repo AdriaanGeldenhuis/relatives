@@ -8,10 +8,15 @@ declare(strict_types=1);
  *   { "installation_id": "...", "app_version": "1.9.7", "version_code": 17, "sdk": 34,
  *     "device": "samsung SM-S918B",
  *     "reports": [ { "kind": "crash|anr|native|init", "occurred_ms": 1765000000000,
- *                    "description": "...", "trace": "..." } ] }
+ *                    "description": "...", "trace": "...",
+ *                    "app_version": "1.9.6", "version_code": 16 } ] }
  *
- * Answers 204 when stored (repeats of the same report are ignored), 429 once a person has sent
- * 200 reports in a day. Rows are kept 90 days (maintenance/cleanup.php).
+ * A report's own app_version and version_code (optional) name the version that crashed, which can
+ * be older than the version sending it ("older" and 0 when the phone cannot tell which). Reports
+ * that are not valid are skipped.
+ *
+ * Answers 204 when stored (repeats of the same report are ignored), 422 when no report is valid,
+ * 429 once a person has sent 200 reports in a day. Rows are kept 90 days (maintenance/cleanup.php).
  */
 
 require_once __DIR__ . '/../../core/bootstrap.php';
@@ -68,16 +73,24 @@ $device = $text($data['device'] ?? null, 120);
 $nowMs = (int) floor(microtime(true) * 1000);
 $reports = [];
 foreach ($data['reports'] as $report) {
+    // One bad report (a phone clock far off, say) must not cost the others in the batch.
     if (!is_array($report) || !in_array($report['kind'] ?? null, ['crash', 'anr', 'native', 'init'], true)) {
-        Response::error('invalid_report', 422);
+        continue;
     }
     $occurred = $report['occurred_ms'] ?? null;
     // From 2024 to a day ahead of the server clock (phone clocks drift).
     if (!is_int($occurred) || $occurred < 1704067200000 || $occurred > $nowMs + 86400000) {
-        Response::error('invalid_report', 422);
+        continue;
     }
     $trace = $text($report['trace'] ?? null, CRASH_REPORT_MAX_TRACE);
-    $reports[] = [$report['kind'], $occurred, $text($report['description'] ?? null, 500), $trace === '' ? null : $trace];
+    $reportVersion = $text($report['app_version'] ?? null, 32);
+    // A report that names its version brings its own code (0 when the phone could not tell which older version).
+    $version = $reportVersion !== '' ? [$reportVersion, $number($report['version_code'] ?? null, 2147483647)]
+        : [$appVersion, $versionCode];
+    $reports[] = [$report['kind'], $occurred, $text($report['description'] ?? null, 500), $trace === '' ? null : $trace, ...$version];
+}
+if (!$reports) {
+    Response::error('invalid_report', 422);
 }
 
 $userId = (int) $user['id'];
@@ -90,8 +103,8 @@ try {
     $insert = $db->prepare('INSERT IGNORE INTO app_crash_reports
         (user_id, family_id, installation_id, app_version, version_code, sdk_int, device, kind, occurred_ms, description, trace)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    foreach ($reports as [$kind, $occurred, $description, $trace]) {
-        $insert->execute([$userId, (int) $user['family_id'], $installation, $appVersion, $versionCode, $sdk, $device,
+    foreach ($reports as [$kind, $occurred, $description, $trace, $reportVersion, $reportCode]) {
+        $insert->execute([$userId, (int) $user['family_id'], $installation, $reportVersion, $reportCode, $sdk, $device,
             $kind, $occurred, $description, $trace]);
     }
 } catch (Throwable $error) {

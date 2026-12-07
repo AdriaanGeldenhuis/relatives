@@ -7,10 +7,12 @@
 -- One row per crash, ANR or native crash the Android app recorded, sent by
 -- api/app/crash-report.php when the app next starts. kind is crash, anr,
 -- native or init; trace is the Java stack trace (crash) or the start of the
--- ANR thread dump, capped at 32 KB. maintenance/cleanup.php keeps 90 days.
+-- ANR thread dump, capped at 32 KB. app_version is the version that crashed
+-- ("older", code 0, when the phone could not tell which version before the
+-- one that sent it). maintenance/cleanup.php keeps 90 days.
 --
 -- Latest problems, newest first:
---   SELECT created_at, app_version, sdk_int, device, kind, description, LEFT(trace, 2000)
+--   SELECT created_at, app_version, version_code, sdk_int, device, kind, description, LEFT(trace, 2000)
 --   FROM app_crash_reports ORDER BY id DESC LIMIT 50;
 
 CREATE TABLE IF NOT EXISTS app_crash_reports (

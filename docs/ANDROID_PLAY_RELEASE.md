@@ -52,9 +52,9 @@ Use two accounts and at least two Android phones. Include a Huawei or Honor devi
 
 Deploy the website first (a push to `main`; the deploy creates `app_crash_reports`), then build and release 1.9.7.
 
-- **Crash reports.** The app records every crash with its stack trace, and on Android 11+ the freezes (ANRs) and native crashes Android kept, including those from the two weeks before the update. It sends them to `api/app/crash-report.php` the next time it runs while signed in. Read them in phpMyAdmin: `SELECT created_at, app_version, sdk_int, device, kind, description, LEFT(trace, 2000) FROM app_crash_reports ORDER BY id DESC LIMIT 50;`. Declare "Crash logs" (App info and performance, collected, not shared, for app functionality and analytics) in Play's Data safety form.
+- **Crash reports.** The app records every crash with its stack trace, and on Android 11+ the freezes (ANRs) and native crashes Android kept, including those from the two weeks before the update. It sends them to `api/app/crash-report.php` the next time it runs while signed in. Each row names the version that crashed: `older` with code 0 means a version before 1.9.7 (Android keeps no stack trace for those Java crashes; Play Console's Android vitals has them). Read them in phpMyAdmin: `SELECT created_at, app_version, version_code, sdk_int, device, kind, description, LEFT(trace, 2000) FROM app_crash_reports ORDER BY id DESC LIMIT 50;`. Declare "Crash logs" (App info and performance, collected, not shared, for app functionality and analytics) in Play's Data safety form.
 - **Joining while closed.** A phone whose location is set to "Allow all the time" now starts sharing from a start push whenever Android allows it: a high-priority push, Android 11 or older, or battery use set to Unrestricted. The Wake button now sends at high priority. Turning sharing on offers to open the phone's settings to set battery use to Unrestricted, and Tracking > Settings shows "Joins when family open the map" with a button to fix it.
-- **When a phone cannot join**, it no longer drops the start push in silence. Location off, blocked tracking notifications or missing "Allow all the time" are reported to the map ("Open the app on this phone to join"), and the phone shows a heads-up prompt on the new "Family map requests" channel saying what to fix. That prompt is no longer cleared when the app process restarts.
+- **When a phone cannot join**, it no longer drops the start push in silence. Location off, blocked tracking notifications or missing "Allow all the time" are reported to the map ("Open the app on this phone to join"), and the phone shows a heads-up prompt on the new "Family map requests" channel saying what to fix. Only the first prompt of a map session makes a sound; the server's repeat about every 5 minutes updates it quietly. That prompt is no longer cleared when the app process restarts.
 - **Signed out on the server**: the phone now says "Location sharing stopped. Sign in…" instead of stopping silently.
 
 Phone checks for 1.9.7, on a Samsung and one other brand:
@@ -63,7 +63,7 @@ Phone checks for 1.9.7, on a Samsung and one other brand:
 2. Same with battery Unrestricted: the phone joins every time.
 3. Location set to "Only while using the app": the prompt asks for Allow all the time; Tracking > Settings shows "Only while Relatives is open".
 4. Location switched off in Quick Settings: the prompt says to turn Location on, and the map shows the phone as needing to be opened.
-5. A day later, `app_crash_reports` holds no new rows for 1.9.7.
+5. A day later, `app_crash_reports` holds no new rows with `version_code` 17 (rows marked `older` are crashes from before the update).
 
 ## Family live tracking (1.9.6)
 

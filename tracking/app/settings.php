@@ -66,9 +66,9 @@ require_once __DIR__ . '/../../shared/components/header.php';
     <section class="settings-card" id="trackingDeviceHealth" hidden>
         <h2 class="settings-card-title">This phone</h2>
         <dl>
-            <dt>Location sharing</dt><dd id="trackingHealthLocation"></dd>
-            <dt>Background geofence detection</dt><dd id="trackingHealthBackground"></dd>
-            <dt>Phone geofence alerts</dt><dd id="trackingHealthAlerts"></dd>
+            <div><dt>Location sharing</dt><dd id="trackingHealthLocation"></dd></div>
+            <div><dt>Background geofence detection</dt><dd id="trackingHealthBackground"></dd></div>
+            <div><dt>Phone geofence alerts</dt><dd id="trackingHealthAlerts"></dd></div>
             <div id="trackingHealthAutoJoinRow" hidden>
                 <dt>Joins when family open the map</dt><dd id="trackingHealthAutoJoin"></dd>
             </div>

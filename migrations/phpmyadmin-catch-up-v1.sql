@@ -602,6 +602,29 @@ CREATE TABLE IF NOT EXISTS `app_store_notifications` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
+-- Android crash and freeze reports (migrations/app-crash-reports-v1.sql)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `app_crash_reports` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL,
+  `family_id` bigint(20) unsigned NOT NULL,
+  `installation_id` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `app_version` varchar(32) NOT NULL,
+  `version_code` int(10) unsigned NOT NULL DEFAULT 0,
+  `sdk_int` smallint(5) unsigned NOT NULL DEFAULT 0,
+  `device` varchar(120) NOT NULL DEFAULT '',
+  `kind` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `occurred_ms` bigint(20) unsigned NOT NULL,
+  `description` varchar(500) NOT NULL DEFAULT '',
+  `trace` mediumtext DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_app_crash_report` (`user_id`,`installation_id`,`kind`,`occurred_ms`),
+  KEY `idx_app_crash_user_created` (`user_id`,`created_at`),
+  KEY `idx_app_crash_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
 -- Columns and indexes added to older tables
 -- ---------------------------------------------------------------------
 ALTER TABLE `events`
@@ -690,6 +713,7 @@ FROM (SELECT CAST(NULL AS CHAR(64)) AS t, CAST(NULL AS CHAR(64)) AS c
     UNION ALL SELECT 'who_did_that_rounds', NULL
     UNION ALL SELECT 'who_did_that_guesses', NULL
     UNION ALL SELECT 'app_store_notifications', NULL
+    UNION ALL SELECT 'app_crash_reports', NULL
     UNION ALL SELECT 'tracking_family_settings', NULL
     UNION ALL SELECT 'tracking_family_sessions', NULL
     UNION ALL SELECT 'tracking_current', NULL

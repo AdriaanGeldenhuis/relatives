@@ -348,6 +348,12 @@ report+='IllegalStateException: fixture","trace":"at za.co.relatives.app.Fixture
 [[ $(crash "$report" application/json nobody) == 401 ]]
 [[ $(crash '{"installation_id":"3b241101-e2bb","reports":[{"kind":"other","occurred_ms":'$now_ms'}]}') == 422 ]]
 [[ $(crash '{"installation_id":"3b241101-e2bb","reports":[{"kind":"crash","occurred_ms":1000}]}') == 422 ]]
+# A bad report is skipped without losing the rest, and a report keeps the version that crashed.
+mixed='{"installation_id":"3b241101-e2bb-4255-8caf-4136c566a962","app_version":"1.9.7","version_code":17,"reports":['
+mixed+='{"kind":"native","occurred_ms":'$now_ms',"app_version":"1.9.6","version_code":16},{"kind":"crash","occurred_ms":1000}]}'
+[[ $(crash "$mixed") == 204 ]]
 [[ $(sql -Nse "SELECT CONCAT(COUNT(*), ':', SUM(kind = 'anr' AND trace IS NULL), ':', MIN(family_id), ':', MAX(device))
-    FROM app_crash_reports WHERE user_id = 2") == '2:1:1:samsung SM-S918B' ]]
+    FROM app_crash_reports WHERE user_id = 2") == '3:1:1:samsung SM-S918B' ]]
+[[ $(sql -Nse "SELECT GROUP_CONCAT(kind, '=', app_version, '/', version_code ORDER BY kind)
+    FROM app_crash_reports WHERE user_id = 2") == 'anr=1.9.7/17,crash=1.9.7/17,native=1.9.6/16' ]]
 printf 'App crash report checks passed.\n'
