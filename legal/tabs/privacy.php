@@ -48,6 +48,7 @@
         <li>Device model (app only)</li>
         <li>OS version</li>
         <li>Device or app identifiers, including push notification registration tokens when notifications are enabled</li>
+        <li>Crash and freeze reports from the Android app (the error and where in the app it happened), kept for 90 days to fix problems</li>
     </ul>
 
     <h4>E. Cookies and Local Storage</h4>
