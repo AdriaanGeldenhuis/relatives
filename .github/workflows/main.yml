@@ -144,8 +144,9 @@ jobs:
           flash_rounds_sql=$(base64 -w0 games/flash_challenge/rounds.sql)
           rumblejack_scores_sql=$(base64 -w0 migrations/rumblejack-scores-v1.sql)
           who_did_that_sql=$(base64 -w0 migrations/who-did-that-v1.sql)
+          app_crash_reports_sql=$(base64 -w0 migrations/app-crash-reports-v1.sql)
           ssh -F "$temp/ssh_config" relatives-production \
-            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql' RELATIVES_WHO_DID_THAT_SQL='$who_did_that_sql'; $preflight" \
+            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql' RELATIVES_WHO_DID_THAT_SQL='$who_did_that_sql' RELATIVES_APP_CRASH_REPORTS_SQL='$app_crash_reports_sql'; $preflight" \
             < maintenance/release-check.php
           mkdir "$temp/site"
           # Keep the SSH files private and stage web files with their normal read permissions.

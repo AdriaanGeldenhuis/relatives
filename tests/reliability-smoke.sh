@@ -21,6 +21,8 @@ for migration in 001_tracking_tables 002_place_state 003_tracking_reliability 00
 done
 sql < migrations/app-reliability-v1.sql
 sql < migrations/app-reliability-v1.sql
+sql < migrations/app-crash-reports-v1.sql
+sql < migrations/app-crash-reports-v1.sql
 fixture_hash=$(php -r 'echo password_hash("local-fixture-only", PASSWORD_BCRYPT);')
 sql <<SQL
 SET time_zone = '+02:00';
@@ -332,3 +334,20 @@ sql -e "UPDATE scheduled_job_status SET last_started_at = last_started_at - INTE
 [[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE user_id = 2 AND type = 'calendar'") == 3 ]]
 php "$smoke_root/cron/minute-jobs.php" >/dev/null
 printf 'Minute job URL, key, once-a-minute and single cron line checks passed.\n'
+
+# The Android app sends its crash and ANR reports; a repeat is stored once.
+crash() {
+    curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/${3:-recipient}.cookie" -H "Content-Type: ${2:-application/json}" \
+        --data "$1" "$base/api/app/crash-report.php"
+}
+now_ms=$(($(date +%s) * 1000))
+report='{"installation_id":"3b241101-e2bb-4255-8caf-4136c566a962","app_version":"1.9.7","version_code":17,"sdk":34,'
+report+='"device":"samsung SM-S918B","reports":[{"kind":"crash","occurred_ms":'$now_ms',"description":"[main] java.lang.'
+report+='IllegalStateException: fixture","trace":"at za.co.relatives.app.Fixture"},{"kind":"anr","occurred_ms":'$now_ms'}]}'
+[[ $(crash "$report") == 204 && $(crash "$report") == 204 && $(crash "$report" text/plain) == 415 ]]
+[[ $(crash "$report" application/json nobody) == 401 ]]
+[[ $(crash '{"installation_id":"3b241101-e2bb","reports":[{"kind":"other","occurred_ms":'$now_ms'}]}') == 422 ]]
+[[ $(crash '{"installation_id":"3b241101-e2bb","reports":[{"kind":"crash","occurred_ms":1000}]}') == 422 ]]
+[[ $(sql -Nse "SELECT CONCAT(COUNT(*), ':', SUM(kind = 'anr' AND trace IS NULL), ':', MIN(family_id), ':', MAX(device))
+    FROM app_crash_reports WHERE user_id = 2") == '2:1:1:samsung SM-S918B' ]]
+printf 'App crash report checks passed.\n'

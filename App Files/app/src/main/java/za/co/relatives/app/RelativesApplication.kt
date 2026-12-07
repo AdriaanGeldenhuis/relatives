@@ -3,6 +3,7 @@ package za.co.relatives.app
 import android.app.Application
 import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
+import za.co.relatives.app.diagnostics.CrashReporter
 import za.co.relatives.app.utils.NotificationHelper
 import za.co.relatives.app.utils.PreferencesManager
 
@@ -15,6 +16,7 @@ class RelativesApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
         // PreferencesManager is a thin SharedPreferences wrapper; if its
         // constructor ever throws, retrying it identically would just throw
         // again, so let it propagate rather than loop. (Callers that can run
@@ -26,6 +28,11 @@ class RelativesApplication : Application() {
             NotificationHelper.clearObsoleteTrackingAlerts(this)
         } catch (e: Exception) {
             Log.e("RelativesApp", "Notification channels init failed", e)
+        }
+        try {
+            CrashReporter.scheduleUpload(this)
+        } catch (e: Exception) {
+            Log.w("RelativesApp", "Crash report upload not scheduled", e)
         }
     }
 }

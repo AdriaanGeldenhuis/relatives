@@ -104,6 +104,16 @@ class ApiClient(private val context: Context) {
         return pinnedSessionHttp.newCall(request).readTextResponse().first
     }
 
+    /** api/app/crash-report.php; returns the HTTP status (204 when stored). */
+    suspend fun sendCrashReports(body: JsonObject, sessionCookie: String): Int {
+        val request = Request.Builder()
+            .url("${BASE_URL}app/crash-report.php")
+            .header("Cookie", "RELATIVES_SESSION=$sessionCookie")
+            .post(gson.toJson(body).toRequestBody(JSON_MEDIA))
+            .build()
+        return pinnedSessionHttp.newCall(request).readTextResponse().first
+    }
+
     suspend fun saveChatAttachment(url: String, destination: Uri, sessionCookie: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)

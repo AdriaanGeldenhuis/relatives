@@ -25,6 +25,11 @@ exit(ScheduledJobs::run($db, 'maintenance-cleanup', static function () use ($db,
         AND TABLE_NAME = 'app_store_notifications'")->fetchColumn()) {
         $deleted['App Store notices'] = $db->exec('DELETE FROM app_store_notifications WHERE received_at < NOW() - INTERVAL 90 DAY');
     }
+    // Present once migrations/app-crash-reports-v1.sql is applied (the deploy applies it).
+    if ($db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'app_crash_reports'")->fetchColumn()) {
+        $deleted['app crash reports'] = $db->exec('DELETE FROM app_crash_reports WHERE created_at < NOW() - INTERVAL 90 DAY');
+    }
     $cache->clearExpired();
     foreach ($deleted as $type => $count) {
         printf("Removed %d expired %s records.\n", $count, $type);
