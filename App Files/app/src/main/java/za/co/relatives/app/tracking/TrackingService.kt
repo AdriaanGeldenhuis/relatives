@@ -258,14 +258,15 @@ class TrackingService : Service() {
 
         /**
          * Post a prompt that opens Relatives (the family map when [url] is given). A [silent] prompt is
-         * put back in the shade without sound, for a repeat the person has already been alerted to.
+         * put back in the shade without sound, for a repeat the person has already been alerted to; any
+         * other prompt sounds even when it replaces one still showing. Returns whether it was posted.
          */
         internal fun postSharingRequest(
             context: Context, id: Int, title: String, text: String, url: String?, tag: String? = null, silent: Boolean = false,
-        ) {
+        ): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) return
+            ) return false
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 if (url != null) putExtra("action_url", url)
@@ -280,13 +281,13 @@ class TrackingService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setContentIntent(open)
-                .setOnlyAlertOnce(true)
+                .setOnlyAlertOnce(silent)
                 .setSilent(silent)
                 .setAutoCancel(true)
                 // Outlives the server's 5-minute re-invite, so a repeat updates the prompt still showing.
                 .apply { if (url != null) setTimeoutAfter(10 * 60_000L) }
                 .build()
-            runCatching { NotificationManagerCompat.from(context).notify(tag, id, notification) }
+            return runCatching { NotificationManagerCompat.from(context).notify(tag, id, notification) }.isSuccess
         }
 
         internal fun accountSharingDisabled(context: Context, cookie: String) {

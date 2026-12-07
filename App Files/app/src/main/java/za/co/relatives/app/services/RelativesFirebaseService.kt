@@ -108,9 +108,10 @@ class RelativesFirebaseService : FirebaseMessagingService() {
             // The server asks again about every 5 minutes while the map stays open: only the first ask of a session makes a sound.
             val prompts = getSharedPreferences(JOIN_PROMPTS, Context.MODE_PRIVATE)
             val repeat = prompts.getString(KEY_JOIN_PROMPT_SESSION, null) == id
-            prompts.edit().putString(KEY_JOIN_PROMPT_SESSION, id).apply()
-            TrackingService.postSharingRequest(this, TrackingService.LIVE_JOIN_NOTIFICATION_ID, getString(R.string.tracking_live_notification),
-                getString(text), "https://www.relatives.co.za/tracking/app/", TrackingService.LIVE_JOIN_TAG, silent = repeat)
+            val posted = TrackingService.postSharingRequest(this, TrackingService.LIVE_JOIN_NOTIFICATION_ID,
+                getString(R.string.tracking_live_notification), getString(text), "https://www.relatives.co.za/tracking/app/",
+                TrackingService.LIVE_JOIN_TAG, silent = repeat)
+            if (posted && !repeat) prompts.edit().putString(KEY_JOIN_PROMPT_SESSION, id).apply()
             return
         }
         // A cold start is under way: a quiet note that the service cancels once the server confirms the phone.

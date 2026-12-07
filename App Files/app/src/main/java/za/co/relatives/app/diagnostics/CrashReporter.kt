@@ -145,12 +145,15 @@ object CrashReporter {
         var newest = seen
         val reports = exits.filter { it.timestamp > seen }.sortedBy { it.timestamp }.mapNotNull { exit ->
             newest = maxOf(newest, exit.timestamp)
+            val version = exitVersion(exit)
             val kind = when (exit.reason) {
                 ApplicationExitInfo.REASON_ANR -> "anr"
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> "native"
                 ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "init"
+                // A process that ran install() reported its own Java crash, with the stack trace, even if that
+                // file has been sent and deleted since. Only crashes from before install(), or an older version, come from here.
                 ApplicationExitInfo.REASON_CRASH ->
-                    if (crashTimes.any { abs(it - exit.timestamp) < 10_000L }) null else "crash"
+                    if (version != null || crashTimes.any { abs(it - exit.timestamp) < 10_000L }) null else "crash"
                 else -> null
             } ?: return@mapNotNull null
             JsonObject().apply {
@@ -159,7 +162,6 @@ object CrashReporter {
                 // importance 100 = on screen, 125 = foreground service, 400 = cached in the background.
                 addProperty("description", "${exit.description.orEmpty()} (process ${exit.processName}, importance ${exit.importance})".trim().take(500))
                 if (kind == "anr") readTrace(exit)?.let { addProperty("trace", it) }
-                val version = exitVersion(exit)
                 when {
                     version != null -> {
                         addProperty("app_version", version.first)
@@ -202,15 +204,14 @@ object CrashReporter {
     }
 
     /**
-     * Remember that exit records up to [newest] were handled. When [complete] is false more are
-     * waiting, so the next start looks again rather than in a few hours.
+     * Remember that exit records up to [newest] were handled (0: none, keep the earlier mark). When
+     * [complete] is false more are waiting, so the next start looks again rather than in a few hours.
      */
     internal fun markChecked(context: Context, newest: Long, complete: Boolean = true) {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         val editor = preferences.edit()
         if (complete) editor.putLong(KEY_LAST_CHECK, System.currentTimeMillis()) else editor.remove(KEY_LAST_CHECK)
-        editor.remove(KEY_DEFERRED)
-            .putLong(KEY_EXITS_SEEN, maxOf(newest, preferences.getLong(KEY_EXITS_SEEN, 0L)))
-            .apply()
+        if (newest > 0) editor.putLong(KEY_EXITS_SEEN, maxOf(newest, preferences.getLong(KEY_EXITS_SEEN, 0L)))
+        editor.remove(KEY_DEFERRED).apply()
     }
 }
