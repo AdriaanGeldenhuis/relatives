@@ -170,7 +170,8 @@ jobs:
           # rsync preserves the modes of existing files. Repair the affected public assets.
           ssh -F "$temp/ssh_config" relatives-production "sh -s -- '${DEPLOY_PATH%/}'" <<'REMOTE'
           set -eu
-          for asset in manifest.json shared/js/planner-events.js shared/js/weather-hero.js shared/js/welcome-sky.js \
+          for asset in manifest.json shared/js/planner-events.js shared/js/event-editor.js shared/js/event-view.js \
+            shared/js/weather-hero.js shared/js/welcome-sky.js \
             shared/public/welcome-sun.webp shared/public/welcome-dawn.webp shared/public/welcome-dusk.webp \
             shared/public/welcome-cloud.webp shared/public/welcome-rain.webp shared/public/welcome-night.webp \
             shared/public/family-travel.webp shared/public/family-planner.webp shared/public/family-notes.webp \

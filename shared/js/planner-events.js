@@ -96,6 +96,35 @@ window.RelativesPlanner = (() => {
         return result;
     }
 
+    // Stand-ins for /shared/js/event-editor.js and /shared/js/event-view.js when the browser could not
+    // load one of them, so the rest of the page keeps working and says what to do.
+    const reloadHint = 'Part of this page did not load. Reload the page and try again.';
+
+    function missingEditor(addUrl = () => null) {
+        return {
+            open(event) {
+                // Adding still works on the plain form page; editing needs the editor script.
+                const url = event ? null : addUrl();
+                if (url) location.assign(url);
+                return false;
+            }
+        };
+    }
+
+    function missingViewer(notify) {
+        return {
+            open() {
+                notify(reloadHint, 'error');
+                return true;
+            },
+            refresh() {},
+            close() {},
+            reloadLinkedNotes() {},
+            isOpen: false,
+            openedId: null
+        };
+    }
+
     function setTask(csrf, event, item, done) {
         return request(csrf, 'set_task', {
             event_id: event.id, line: item.line, text: item.raw, checked: done ? '1' : '0'
@@ -104,6 +133,6 @@ window.RelativesPlanner = (() => {
 
     return {
         today, shiftDate, onDay, timeOnDay, request, broadcast, eventSignal, noteSignal,
-        notesOf, checklist, composeNotes, setTask
+        notesOf, checklist, composeNotes, setTask, reloadHint, missingEditor, missingViewer
     };
 })();
