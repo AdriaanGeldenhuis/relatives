@@ -45,7 +45,9 @@ function calendarEntry(array $event, DateTimeImmutable $day, string $view, array
     $date = $day->format('Y-m-d');
     $time = scheduleDayTime($event, $day);
     $status = ['done' => 'Completed', 'in_progress' => 'In progress'][$event['status']] ?? '';
-    $detail = array_filter([$time, $types[$event['kind']]['name'] ?? 'Other', $event['assigned_to_name'], $event['location'], $status]);
+    $steps = scheduleChecklist($event['notes'] ?? $event['description'] ?? null);
+    $detail = array_filter([$time, $types[$event['kind']]['name'] ?? 'Other', $event['assigned_to_name'], $event['location'], $status,
+        $steps['total'] ? $steps['done'] . '/' . $steps['total'] . ' steps' : '']);
     ?>
     <a role="button" class="<?= $mini ? 'calendar-mini-event' : 'calendar-agenda-event' ?><?= $mini && $status === 'Completed' ? ' is-done' : '' ?>"
        href="<?= scheduleEscape(calendarUrl($date, $view, $filters, (int)$event['id'])) ?>"
@@ -98,8 +100,8 @@ function calendarRender(array $data, array $types, array $filters, DateTimeImmut
                 </div>
                 <div class="calendar-grid">
                     <?php for ($date = $first; $date < $end; $date = $date->modify('+1 day')):
-                        $daily = scheduleOnDay($events, $date);
-                        $count = count($daily);
+                        $cellEvents = scheduleOnDay($events, $date);
+                        $count = count($cellEvents);
                         $key = $date->format('Y-m-d');
                         $selected = $date == $day;
                         $url = scheduleEscape(calendarUrl($key, 'month', $filters)); ?>
@@ -110,11 +112,11 @@ function calendarRender(array $data, array $types, array $filters, DateTimeImmut
                                 <?= $date->format('j') ?><span class="calendar-day-count" aria-hidden="true"><?= $count ?: '' ?></span>
                             </a>
                             <div class="calendar-cell-events">
-                                <?php foreach (array_slice($daily, 0, 3) as $event) calendarEntry($event, $date, $view, $filters, $types, true); ?>
+                                <?php foreach (array_slice($cellEvents, 0, 3) as $event) calendarEntry($event, $date, $view, $filters, $types, true); ?>
                                 <?php if ($count > 3): ?><a class="calendar-more" href="<?= $url ?>" data-select-date="<?= $key ?>">+<?= $count - 3 ?> more</a><?php endif; ?>
                             </div>
                             <span class="calendar-dots" aria-hidden="true">
-                                <?php foreach (array_slice($daily, 0, 3) as $event): ?><i style="background: <?= calendarEventColor($event, $types) ?>"></i><?php endforeach; ?>
+                                <?php foreach (array_slice($cellEvents, 0, 3) as $event): ?><i style="background: <?= calendarEventColor($event, $types) ?>"></i><?php endforeach; ?>
                             </span>
                         </div>
                     <?php endfor; ?>

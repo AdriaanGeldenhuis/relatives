@@ -120,8 +120,9 @@ $pageCSS = [
     '/schedule/css/schedule.css?build=' . filemtime($plannerStyles),
     '/calendar/css/calendar.css?build=' . filemtime(__DIR__ . '/css/calendar.css')
 ];
-$pageJS = ['/shared/js/event-editor.js', '/calendar/js/calendar.js'];
-$pageJSVersion = max(filemtime(__DIR__ . '/js/calendar.js'), filemtime(__DIR__ . '/../shared/js/event-editor.js'));
+$pageJS = ['/shared/js/event-editor.js', '/shared/js/event-view.js', '/calendar/js/calendar.js'];
+$pageJSVersion = max(filemtime(__DIR__ . '/js/calendar.js'), filemtime(__DIR__ . '/../shared/js/event-editor.js'),
+    filemtime(__DIR__ . '/../shared/js/event-view.js'));
 
 require_once __DIR__ . '/../shared/components/header.php';
 ?>
@@ -185,9 +186,17 @@ require_once __DIR__ . '/../shared/components/header.php';
             </header>
             <p><?= $selectedDay->format('l, j F Y') ?> · <?= scheduleDayTime($openedEvent, $selectedDay) ?></p>
             <?php if ($openedEvent['location']): ?><p><?= scheduleEscape($openedEvent['location']) ?></p><?php endif; ?>
-            <?php $details = $openedEvent['notes'] ?? $openedEvent['description'] ?? ''; ?>
-            <?php if ($details !== ''): ?>
-                <p class="calendar-event-notes"><?= scheduleEscape($details) ?></p>
+            <?php $plan = scheduleChecklist($openedEvent['notes'] ?? $openedEvent['description'] ?? null); ?>
+            <?php if ($plan['text'] !== ''): ?>
+                <p class="calendar-event-notes"><?= scheduleEscape($plan['text']) ?></p>
+            <?php endif; ?>
+            <?php if ($plan['total']): ?>
+                <p class="planner-checklist-progress"><?= $plan['done'] ?> of <?= $plan['total'] ?> steps done</p>
+                <ul class="event-checklist">
+                    <?php foreach ($plan['items'] as $item): ?>
+                        <li<?= $item['done'] ? ' class="is-done"' : '' ?>><label><input type="checkbox" disabled<?= $item['done'] ? ' checked' : '' ?>><span><?= scheduleEscape($item['text']) ?></span></label></li>
+                    <?php endforeach; ?>
+                </ul>
             <?php endif; ?>
         </section>
     <?php endif; ?>
@@ -196,6 +205,7 @@ require_once __DIR__ . '/../shared/components/header.php';
     <noscript><p>Enable JavaScript to edit events.</p></noscript>
 </main>
 
+<?php require __DIR__ . '/../shared/components/event-view.php'; ?>
 <?php require __DIR__ . '/../shared/components/event-editor.php'; ?>
 
 <dialog id="calendarDateDialog" class="planner-modal" aria-labelledby="calendarDateHeading">
@@ -205,35 +215,6 @@ require_once __DIR__ . '/../shared/components/header.php';
             <div class="form-group"><label for="calendarDateInput">Date</label><input id="calendarDateInput" type="date" class="form-control" required></div>
             <footer class="modal-actions"><button type="submit" class="btn btn-primary">Go to date</button></footer>
         </form>
-    </div>
-</dialog>
-
-<dialog id="calendarEventDialog" class="planner-modal" aria-labelledby="calendarEventTitle">
-    <div class="modal-content">
-        <header class="modal-header"><h2 id="calendarEventTitle"></h2><button type="button" class="modal-close" aria-label="Close" data-calendar-close>&times;</button></header>
-        <div class="modal-body">
-            <dl class="calendar-event-details" id="calendarEventDetails"></dl>
-            <p id="calendarEventNotes" class="calendar-event-notes" hidden></p>
-            <section class="calendar-related" aria-labelledby="calendarRelatedHeading">
-                <h3 id="calendarRelatedHeading">Linked notes</h3>
-                <div id="calendarNoteLinks"></div>
-                <div class="calendar-related-actions">
-                    <a class="planner-control" id="calendarNewNote">New linked note</a>
-                    <form id="calendarLinkNoteForm" hidden>
-                        <label><span class="planner-sr-only">Choose a note</span><select id="calendarNoteChoice" class="form-control" required></select></label>
-                        <button type="submit" class="planner-control">Link note</button>
-                    </form>
-                </div>
-            </section>
-            <p id="calendarEventNotice" class="planner-form-hint" role="status" hidden></p>
-            <footer class="modal-actions calendar-event-actions">
-                <button type="button" class="btn btn-secondary" data-event-action="delete">Delete</button>
-                <button type="button" class="btn btn-secondary" data-event-action="copy">Copy link</button>
-                <a class="btn btn-secondary" id="calendarEventSchedule">Open in Schedule</a>
-                <button type="button" class="btn btn-secondary" id="calendarEventComplete" data-event-action="complete">Complete</button>
-                <button type="button" class="btn btn-primary" data-event-action="edit">Edit event</button>
-            </footer>
-        </div>
     </div>
 </dialog>
 

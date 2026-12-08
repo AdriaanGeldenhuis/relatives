@@ -89,6 +89,23 @@ try {
             $db->commit();
             scheduleResponse(['success' => true, 'status' => $status]);
 
+        case 'set_task':
+            $checked = schedulePost('checked');
+            if (!in_array($checked, ['0', '1'], true)) {
+                throw new DomainException('Choose whether this step is done.');
+            }
+            $line = scheduleNumber('line', 0, 65535);
+            $text = schedulePost('text');
+            $db->beginTransaction();
+            $id = scheduleEventId();
+            $event = scheduleLockEvent($db, $familyId, $id);
+            $notes = scheduleSetChecklistItem((string)($event['notes'] ?? $event['description'] ?? ''), $line, $text, $checked === '1');
+            $stmt = $db->prepare('UPDATE events SET notes = ? WHERE id = ? AND family_id = ?');
+            $stmt->execute([$notes, $id, $familyId]);
+            $db->commit();
+            $checklist = scheduleChecklist($notes);
+            scheduleResponse(['success' => true, 'done' => $checklist['done'], 'total' => $checklist['total']]);
+
         case 'start_focus':
             $db->beginTransaction();
             scheduleLockFocusUser($db, $userId, $familyId);

@@ -7,6 +7,7 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 require_once __DIR__ . '/../../core/bootstrap.php';
+require_once __DIR__ . '/../../core/CSRF.php';
 require_once __DIR__ . '/../planner.php';
 $user = (new Auth($db))->getCurrentUser();
 if (!$user) {
@@ -15,6 +16,7 @@ if (!$user) {
     exit;
 }
 header('Cache-Control: private, no-store');
+$csrfToken = CSRF::generate();
 $day = scheduleDate($_GET['date'] ?? null) ?? new DateTimeImmutable('today');
 $date = $day->format('Y-m-d');
 $tomorrow = $day->modify('+1 day');
@@ -126,10 +128,11 @@ require_once __DIR__ . '/../../shared/components/header.php';
             </section>
             <aside class="timeline-details planner-panel">
                 <h2>Events</h2>
-                <?php foreach ($events as $item): ?>
+                <?php foreach ($events as $item):
+                    $steps = scheduleChecklist($item['notes'] ?? $item['description'] ?? null); ?>
                     <button type="button" class="timeline-summary" data-timeline-event="<?= (int)$item['id'] ?>">
                         <strong><?= scheduleEscape($item['title']) ?></strong>
-                        <span><?= scheduleDayTime($item, $day) ?><?= $item['assigned_to_name'] ? ' · ' . scheduleEscape($item['assigned_to_name']) : '' ?></span>
+                        <span><?= scheduleDayTime($item, $day) ?><?= $item['assigned_to_name'] ? ' · ' . scheduleEscape($item['assigned_to_name']) : '' ?><?= $steps['total'] ? ' · ' . $steps['done'] . '/' . $steps['total'] . ' steps' : '' ?></span>
                     </button>
                 <?php endforeach; ?>
             </aside>
@@ -141,9 +144,18 @@ require_once __DIR__ . '/../../shared/components/header.php';
     <div class="modal-body">
         <dl class="timeline-info" id="timelineEventData"></dl>
         <p id="timelineEventNotes" class="timeline-event-notes"></p>
+        <section class="event-viewer-checklist" id="timelineChecklist" aria-labelledby="timelineChecklistHeading" hidden>
+            <div class="event-viewer-section-head">
+                <h3 id="timelineChecklistHeading">Checklist</h3>
+                <span id="timelineChecklistCount"></span>
+            </div>
+            <progress id="timelineChecklistProgress" value="0" max="1" aria-label="Checklist progress"></progress>
+            <ul class="event-checklist" id="timelineChecklistItems"></ul>
+        </section>
+        <p id="timelineNotice" class="event-viewer-notice" role="status" hidden></p>
         <footer class="modal-actions">
             <a class="btn btn-secondary" id="timelineCalendarLink" href="/calendar/?date=<?= $date ?>">Open in Calendar</a>
-            <a class="btn btn-primary" id="timelineEditLink" href="/schedule/?date=<?= $date ?>">Edit event</a>
+            <a class="btn btn-primary" id="timelineScheduleLink" href="/schedule/?date=<?= $date ?>">Open event to edit</a>
         </footer>
     </div>
 </dialog>
@@ -153,6 +165,7 @@ require_once __DIR__ . '/../../shared/components/header.php';
         'kind' => $types[$item['kind']]['name'] ?? 'Other', 'status' => $item['status'],
         'notes' => $item['notes'] ?? $item['description'], 'assigned' => $item['assigned_to_name']
     ], $events),
-    'date' => $date
+    'date' => $date,
+    'csrf' => $csrfToken
 ]) ?></script>
 <?php require_once __DIR__ . '/../../shared/components/footer.php'; ?>

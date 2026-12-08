@@ -160,21 +160,7 @@
 .calendar-week-day h3 a:hover { text-decoration: underline; }
 .calendar-week-day.is-today { border-color: #a4bc92; }
 
-.calendar-event-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 13px; font-size: .87rem; }
-.calendar-event-details dt { color: var(--planner-muted); }
-.calendar-event-details dd { overflow-wrap: anywhere; font-weight: 640; }
 .calendar-event-notes { margin-top: 13px; padding: 8px; border-radius: 7px; background: #f2f3ea; white-space: pre-wrap; overflow-wrap: anywhere; }
-.calendar-related { border-top: 1px solid var(--planner-line); margin-top: 13px; padding-top: 9px; }
-.calendar-related h3 { font-size: .87rem; margin-bottom: 5px; }
-.calendar-linked-note, .calendar-related-actions, #calendarLinkNoteForm { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.calendar-linked-note { justify-content: space-between; margin-bottom: 5px; }
-.calendar-linked-note a, #eventSourceNote a { color: var(--planner-green); font-weight: 700; overflow-wrap: anywhere; }
-.calendar-related-actions { margin-top: 7px; }
-.calendar-related-actions .planner-control, .calendar-linked-note .planner-control { min-height: 35px; padding-inline: 8px; }
-#calendarLinkNoteForm { max-width: 100%; }
-#calendarLinkNoteForm .form-control { max-width: min(200px, 57vw); min-height: 35px; font-size: .84rem; }
-#calendarEventNotice { margin-top: 9px; }
-.calendar-event-actions button:first-child { color: #852f27; margin-right: auto; }
 .calendar-notice {
     position: fixed;
     z-index: 100020;
@@ -215,11 +201,11 @@
 }
 @media (max-width: 555px) {
     .calendar-hero { min-height: 0; }
-    .calendar-event-actions { --button-padding: 8px 7px; }
 }
 
 .calendar-cell-date, .calendar-mini-event, .calendar-agenda-event { text-decoration: none; }
 .calendar-event-fallback { margin-bottom: 12px; }
+.calendar-event-fallback .event-checklist { margin-top: 6px; }
 .calendar-main:not([data-enhanced]) #calendarPick,
 .calendar-main[data-enhanced] .calendar-apply-filters { display: none; }
 .calendar-apply-filters { justify-self: start; }

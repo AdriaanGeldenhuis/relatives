@@ -2,7 +2,8 @@
 
 (() => {
     const lookup = id => document.getElementById(id);
-    const { today, shiftDate } = window.RelativesPlanner;
+    const { today, shiftDate, checklist, composeNotes } = window.RelativesPlanner;
+    const maxSteps = 100;
 
     function selectValue(id, value, fallback) {
         const input = lookup(id);
@@ -19,10 +20,159 @@
     function createEditor({ types, getDate, save, onSaved, onConflict, show }) {
         const dialog = lookup('eventEditor');
         const form = lookup('eventForm');
+        const steps = lookup('eventChecklistItems');
+        const addStep = lookup('eventChecklistAdd');
         let original = null;
         let sourceNote = null;
         let previousDate = '';
         let defaultColor = '';
+        let openedNotes = '';
+        let openedLayout = '';
+        lookup('eventChecklistField').hidden = false;
+
+        function stepRows() {
+            return [...steps.querySelectorAll('.event-checklist-row')];
+        }
+
+        function updateSteps() {
+            const rows = stepRows();
+            let total = 0;
+            let done = 0;
+            rows.forEach((row, index) => {
+                const text = row.querySelector('.event-step-text').value.trim();
+                const box = row.querySelector('.event-step-done');
+                row.querySelector('.event-step-text').setAttribute('aria-label', `Step ${index + 1}`);
+                box.setAttribute('aria-label', text ? `${text} done` : `Step ${index + 1} done`);
+                row.classList.toggle('is-done', box.checked);
+                if (!text) return;
+                total++;
+                if (box.checked) done++;
+            });
+            lookup('eventChecklistCount').textContent = total ? `${done} of ${total} done` : '';
+            addStep.disabled = rows.length >= maxSteps;
+        }
+
+        function makeStep({ text = '', done = false } = {}) {
+            const row = document.createElement('li');
+            row.className = 'event-checklist-row';
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.className = 'event-step-done';
+            box.checked = done;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-control event-step-text';
+            input.maxLength = 200;
+            input.placeholder = 'Add a step';
+            input.enterKeyHint = 'next';
+            input.autocomplete = 'off';
+            input.value = text;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'event-step-remove';
+            remove.setAttribute('aria-label', 'Remove step');
+            remove.textContent = '×';
+            row.append(box, input, remove);
+            return row;
+        }
+
+        function insertSteps(entries, after = null) {
+            const room = maxSteps - stepRows().length;
+            const rows = entries.slice(0, Math.max(0, room)).map(makeStep);
+            if (!rows.length) return null;
+            if (after) after.after(...rows);
+            else steps.append(...rows);
+            updateSteps();
+            return rows.at(-1);
+        }
+
+        function focusStep(row, atEnd = true) {
+            const input = row?.querySelector('.event-step-text');
+            if (!input) return;
+            input.focus();
+            const position = atEnd ? input.value.length : 0;
+            input.setSelectionRange(position, position);
+        }
+
+        function stepsFromForm() {
+            return stepRows().map(row => ({
+                text: row.querySelector('.event-step-text').value.replace(/\s+/g, ' ').trim(),
+                done: row.querySelector('.event-step-done').checked
+            })).filter(step => step.text);
+        }
+
+        function notesFromForm() {
+            const notes = composeNotes(lookup('eventNotes').value, stepsFromForm());
+            // An untouched checklist keeps the saved text exactly, so a repeat series is not rewritten.
+            return notes === openedLayout ? openedNotes : notes;
+        }
+
+        addStep.addEventListener('click', () => focusStep(insertSteps([{}], stepRows().at(-1))));
+        steps.addEventListener('input', updateSteps);
+        steps.addEventListener('change', updateSteps);
+        steps.addEventListener('click', event => {
+            const remove = event.target.closest('.event-step-remove');
+            if (!remove) return;
+            const row = remove.closest('.event-checklist-row');
+            const next = row.nextElementSibling || row.previousElementSibling;
+            row.remove();
+            updateSteps();
+            if (next) focusStep(next);
+            else addStep.focus();
+        });
+        steps.addEventListener('keydown', event => {
+            const input = event.target;
+            if (!input.matches('.event-step-text') || event.isComposing || event.keyCode === 229) return;
+            const row = input.closest('.event-checklist-row');
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                const next = row.nextElementSibling;
+                if (!input.value.trim() && !next) {
+                    // Enter on an empty last step leaves the checklist, as in Notes.
+                    row.remove();
+                    updateSteps();
+                    addStep.focus();
+                    return;
+                }
+                focusStep(insertSteps([{}], row) || row);
+            } else if (event.key === 'Backspace' && !input.value && input.selectionStart === 0) {
+                const previous = row.previousElementSibling;
+                if (!previous && !row.nextElementSibling) return;
+                event.preventDefault();
+                row.remove();
+                updateSteps();
+                focusStep(previous || steps.firstElementChild);
+            } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey) {
+                event.preventDefault();
+                const sibling = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+                if (!sibling) return;
+                if (event.key === 'ArrowUp') sibling.before(row);
+                else sibling.after(row);
+                updateSteps();
+                focusStep(row);
+            }
+        });
+        steps.addEventListener('paste', event => {
+            const input = event.target;
+            if (!input.matches('.event-step-text')) return;
+            const text = event.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n') || '';
+            const lines = text.split('\n').filter(line => line.trim());
+            if (lines.length < 2) return;
+            // A pasted list becomes one step per line; Notes checklist syntax keeps its ticks.
+            event.preventDefault();
+            const pasted = lines.map(line => {
+                const parsed = checklist(line).items[0];
+                return parsed ? { text: parsed.text, done: parsed.done } : { text: line.replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u, '').trim() };
+            });
+            const row = input.closest('.event-checklist-row');
+            const first = pasted.shift();
+            const before = input.value.slice(0, input.selectionStart);
+            const after = input.value.slice(input.selectionEnd);
+            input.value = (before + first.text).slice(0, 200);
+            if (!before && first.done !== undefined) row.querySelector('.event-step-done').checked = first.done;
+            if (after) pasted.push({ text: after.trim() });
+            focusStep(insertSteps(pasted, row) || row);
+        });
 
         function syncTimeFields() {
             const allDay = lookup('eventAllDay').checked;
@@ -69,7 +219,13 @@
             lookup('eventFocus').checked = Boolean(event?.focus_mode);
             lookup('eventPriority').value = event?.priority || 'medium';
             lookup('eventLocation').value = event?.location || '';
-            lookup('eventNotes').value = event?.notes ?? event?.description ?? '';
+            openedNotes = String(event?.notes ?? event?.description ?? '');
+            const plan = checklist(openedNotes);
+            openedLayout = duplicate ? null : composeNotes(plan.text, plan.items);
+            lookup('eventNotes').value = plan.text;
+            // A duplicate starts with every step open again.
+            steps.replaceChildren(...plan.items.slice(0, maxSteps).map(item => makeStep({ text: item.text, done: !duplicate && item.done })));
+            updateSteps();
             selectValue('eventType', event?.kind || 'event', 'Other');
             selectValue('eventAssign', event?.assigned_to || '', event?.assigned_to_name || 'Previous assignee');
             selectValue('eventRepeat', duplicate ? '' : event?.repeat_rule || '', 'Existing repeat interval');
@@ -125,6 +281,7 @@
             event.preventDefault();
             if (dialog.dataset.saving === '1') return;
             const data = new FormData(form);
+            data.set('notes', notesFromForm());
             const isEdit = Boolean(original);
             const submit = event.submitter || form.querySelector('[type="submit"]');
             if (isEdit) {

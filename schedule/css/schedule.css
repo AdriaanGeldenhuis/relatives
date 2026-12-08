@@ -71,11 +71,11 @@ body.workspace-page:is([data-area="schedule"], [data-area="calendar"]) {
     white-space: nowrap;
 }
 .planner-icon-button:hover { background: var(--app-soft); }
-.planner-tools, .planner-event-menu { position: relative; }
-.planner-tools summary, .planner-event-menu summary { list-style: none; }
-.planner-tools summary::-webkit-details-marker, .planner-event-menu summary::-webkit-details-marker { display: none; }
+.planner-tools { position: relative; }
+.planner-tools summary { list-style: none; }
+.planner-tools summary::-webkit-details-marker { display: none; }
 .planner-tools summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
-.planner-tools > div, .planner-event-menu > div {
+.planner-tools > div {
     position: absolute;
     z-index: 4;
     right: 0;
@@ -90,7 +90,7 @@ body.workspace-page:is([data-area="schedule"], [data-area="calendar"]) {
     box-shadow: 0 8px 24px #142f1d20;
 }
 
-.planner-tools > div button, .planner-event-menu > div :is(button, a) {
+.planner-tools > div button {
     color: inherit;
     background: transparent;
     border: 0;
@@ -101,7 +101,7 @@ body.workspace-page:is([data-area="schedule"], [data-area="calendar"]) {
     text-decoration: none;
     cursor: pointer;
 }
-.planner-tools > div button:hover, .planner-event-menu > div :is(button, a):hover { background: #edf1f3; }
+.planner-tools > div button:hover { background: #edf1f3; }
 
 #scheduleDatePanel { position: relative; margin-top: 17px; }
 #scheduleDatePanel[aria-busy="true"]::after {
@@ -179,7 +179,8 @@ body.workspace-page:is([data-area="schedule"], [data-area="calendar"]) {
     border-radius: 12px;
     background: var(--planner-paper);
 }
-.planner-event:hover { border-block-color: #bacbb7; border-right-color: #bacbb7; }
+.planner-event { cursor: pointer; transition: border-color 120ms ease, box-shadow 120ms ease; }
+.planner-event:hover { border-block-color: #bacbb7; border-right-color: #bacbb7; box-shadow: 0 3px 12px #142f1d12; }
 .planner-event-time { display: grid; gap: 1px; padding-top: 4px; font-variant-numeric: tabular-nums; }
 .planner-event-time strong { font-size: .85rem; white-space: nowrap; }
 .planner-event-time span { color: var(--planner-muted); font-size: .73rem; }
@@ -209,7 +210,33 @@ body.workspace-page:is([data-area="schedule"], [data-area="calendar"]) {
 .planner-event-actions .planner-icon-button:hover { background: var(--app-soft); }
 .planner-complete, .planner-select { display: grid; place-items: center; width: 35px; height: 40px; cursor: pointer; }
 .planner-complete input, .planner-select input { width: 19px; height: 19px; accent-color: var(--planner-green); cursor: pointer; }
-.planner-event-menu .planner-danger, .planner-danger { color: #923a2f; }
+.planner-danger { color: #923a2f; }
+.planner-event-open { font-weight: 800; letter-spacing: .08em; }
+
+/* Checklist steps: event cards, the event view and the editor share these rows. */
+.event-checklist { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.event-checklist label { display: flex; align-items: flex-start; gap: 9px; min-height: 36px; padding: 6px 4px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.event-checklist label:hover { background: #eef2e6; }
+.event-checklist input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 1px 0 0; accent-color: var(--planner-green); cursor: pointer; }
+.event-checklist li.is-done span { color: var(--planner-muted); text-decoration: line-through; }
+.planner-checklist { margin: 7px 0 4px; }
+.planner-checklist .event-checklist { margin-top: 3px; font-size: .86rem; }
+.planner-checklist .event-checklist label { min-height: 32px; padding: 4px 3px; }
+.planner-checklist .planner-link { margin-top: 2px; }
+.planner-checklist-progress { display: flex; align-items: center; gap: 8px; color: var(--planner-muted); font-size: .74rem; font-weight: 700; }
+.planner-checklist-progress progress, .event-viewer-checklist progress {
+    flex: 0 1 120px;
+    width: 120px;
+    height: 6px;
+    appearance: none;
+    border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #e3e9da;
+}
+.planner-checklist-progress progress::-webkit-progress-bar, .event-viewer-checklist progress::-webkit-progress-bar { background: #e3e9da; }
+.planner-checklist-progress progress::-webkit-progress-value, .event-viewer-checklist progress::-webkit-progress-value { border-radius: 6px; background: var(--planner-green); }
+.planner-checklist-progress progress::-moz-progress-bar, .event-viewer-checklist progress::-moz-progress-bar { border-radius: 6px; background: var(--planner-green); }
 
 .planner-sidebar { display: grid; gap: 8px; }
 .planner-panel, .planner-empty, .planner-no-results {
@@ -307,6 +334,65 @@ dialog.planner-modal .modal-close:hover { background: #edf1e5; }
 :is(dialog.planner-modal, .planner-event-page) .form-group .option-toggle { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
 :is(dialog.planner-modal, .planner-event-page) .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 dialog.planner-modal button:disabled, .planner-main button:disabled { opacity: .55; cursor: default; }
+/* Event view: opening an event shows it like a note, with its checklist and actions. */
+dialog.event-viewer .event-viewer-header { align-items: flex-start; border-top: 5px solid var(--event-accent, var(--planner-green)); border-radius: 17px 17px 0 0; }
+.event-viewer-heading { min-width: 0; }
+.event-viewer-heading h2 { overflow-wrap: anywhere; }
+.event-viewer-heading h2:focus { outline: none; }
+.event-viewer-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; font-size: .72rem; font-weight: 700; }
+.event-viewer-status { border-radius: 5px; padding: 2px 6px; background: #e3ebf2; color: #284b64; }
+.event-viewer-status.is-done { background: #e2eedb; color: #2d5c43; }
+.event-viewer-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; font-size: .88rem; }
+.event-viewer-details dt { color: var(--planner-muted); }
+.event-viewer-details dd { margin: 0; overflow-wrap: anywhere; font-weight: 640; }
+.event-viewer-notes { margin-top: 13px; padding: 9px 10px; border-radius: 9px; background: #f2f3ea; white-space: pre-wrap; overflow-wrap: anywhere; }
+.event-viewer-checklist, .event-viewer-related { margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--planner-line); }
+.event-viewer-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.event-viewer-section-head h3, .event-viewer-related h3 { font-size: .9rem; font-weight: 800; }
+.event-viewer-section-head span { color: var(--planner-muted); font-size: .78rem; font-weight: 700; }
+.event-viewer-checklist progress { display: block; width: 100%; margin: 7px 0 5px; }
+.event-viewer-checklist .event-checklist { font-size: .95rem; }
+.event-viewer-all-done { margin-top: 6px; padding: 8px 10px; border-radius: 9px; background: #e5efdc; color: #24503a; font-size: .84rem; font-weight: 650; }
+.event-viewer-all-done .planner-link { margin: 0 0 0 4px; }
+.event-viewer-empty { color: var(--planner-muted); font-size: .84rem; }
+.event-viewer-linked-note, .event-viewer-related-actions, #eventViewerLinkForm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.event-viewer-linked-note { justify-content: space-between; margin-top: 5px; }
+.event-viewer-linked-note a, #eventSourceNote a { color: var(--planner-green); font-weight: 700; overflow-wrap: anywhere; }
+.event-viewer-related-actions { margin-top: 8px; }
+.event-viewer-related .planner-control { min-height: 36px; padding-inline: 9px; text-decoration: none; }
+#eventViewerLinkForm { max-width: 100%; }
+#eventViewerLinkForm .form-control { max-width: min(220px, 57vw); min-height: 36px; font-size: .86rem; }
+.event-viewer-notice { margin-top: 11px; padding: 7px 9px; border-radius: 8px; background: #eef2e6; font-size: .84rem; }
+.event-viewer-footer {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    display: grid;
+    gap: 8px;
+    padding: 10px 17px max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--planner-line);
+    background: var(--planner-paper);
+}
+.event-viewer-primary { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.event-viewer-primary .btn { flex: 0 1 auto; }
+.event-viewer-more { display: flex; flex-wrap: wrap; gap: 5px; }
+.event-viewer-more .planner-control { min-height: 36px; padding-inline: 10px; font-size: .8rem; text-decoration: none; }
+.event-viewer-more .planner-danger { margin-left: auto; color: #923a2f; }
+.event-viewer-more .planner-danger:hover { border-color: #e3b9b1; background: #fbeeea; }
+
+/* Checklist inside the add and edit form. */
+.event-checklist-editor-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.event-checklist-editor-label { font-size: .82rem; font-weight: 750; }
+.event-checklist-editor-head output { margin: 0; }
+.event-checklist-edit { gap: 5px; }
+.event-checklist-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 7px; }
+.event-checklist-row input[type="checkbox"] { width: 20px; height: 20px; margin: 0 2px; accent-color: var(--planner-green); cursor: pointer; }
+.event-checklist-row.is-done .event-step-text { color: var(--planner-muted); text-decoration: line-through; }
+.event-step-remove { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--planner-muted); font-size: 1.3rem; cursor: pointer; }
+.event-step-remove:hover { background: #edf1e5; color: #923a2f; }
+.event-checklist-add { margin-top: 7px; min-height: 38px; }
+.event-checklist-editor .planner-form-hint { margin: 6px 0 0; }
+
 #eventEditor .modal-actions { position: sticky; bottom: 0; z-index: 1; margin: 10px -17px -15px; padding: 9px 17px; background: var(--planner-paper); border-top: 1px solid var(--planner-line); }
 
 .planner-event-page {
@@ -393,6 +479,10 @@ dialog.planner-modal .schedule-toast { position: static; transform: none; width:
     .planner-event-time { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 5px; padding-top: 0; }
     .planner-event-content { grid-column: 1; grid-row: 2; }
     .planner-event-actions { grid-column: 2; grid-row: 1 / span 2; }
+    .event-viewer-primary .btn { flex: 1 1 0; }
+    .event-viewer-more .planner-danger { margin-left: 0; }
+    .event-viewer-details { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .event-viewer-details dd { margin-bottom: 6px; }
     .planner-week { grid-template-columns: minmax(0, 1fr); }
     .planner-week-day { min-height: 0; }
     .planner-week-day h3 a { justify-content: flex-start; gap: 7px; }

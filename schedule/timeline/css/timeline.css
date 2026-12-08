@@ -44,6 +44,7 @@
 .timeline-info { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
 .timeline-info dt { color: var(--planner-muted); }
 .timeline-event-notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
+.timeline-event-notes:empty { display: none; }
 
 @media (max-width: 720px) { .timeline-board { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 555px) { .timeline-hero { min-height: 0; } .timeline-chart { padding: 11px 7px; } }
