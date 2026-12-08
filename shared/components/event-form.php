@@ -75,7 +75,7 @@ $checked = static fn (string $name): string => ($eventFormValues[$name] ?? '') =
         </div>
         <p class="planner-form-hint" id="eventRepeatHint" hidden></p>
         <div class="form-row">
-            <div class="form-group"><label for="eventColor">Color</label><input name="color" value="<?= $formValue('color') ?>" id="eventColor" type="color" class="form-control"></div>
+            <div class="form-group"><label for="eventColor">Color</label><input name="color" value="<?= $formValue('color') ?: scheduleEscape($types['event']['color']) ?>" id="eventColor" type="color" class="form-control"></div>
             <div class="form-group"><label class="option-toggle"><input name="focus_mode" id="eventFocus" type="checkbox" value="1"<?= $checked('focus_mode') ?>> Enable focus timer</label></div>
         </div>
     </details>

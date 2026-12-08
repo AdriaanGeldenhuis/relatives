@@ -70,6 +70,35 @@ window.RelativesPlanner = (() => {
         }
     }
 
+    // Fetch with a time limit, so a stalled mobile connection never leaves a button waiting forever,
+    // and with messages a person can act on instead of the browser's "Failed to fetch".
+    async function plannerFetch(url, options = {}, { write = false } = {}) {
+        const controller = new AbortController();
+        const outer = options.signal;
+        const abort = () => controller.abort();
+        if (outer?.aborted) controller.abort();
+        outer?.addEventListener('abort', abort, { once: true });
+        let timedOut = false;
+        const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, 25000);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } catch (error) {
+            if (timedOut) {
+                throw new Error(write ? 'The server took too long to answer. Reload to check whether your change was saved.'
+                    : 'The server took too long to answer. Try again.');
+            }
+            if (error.name === 'AbortError') throw error;
+            throw new Error(navigator.onLine === false ? 'You are offline. Check your connection and try again.'
+                : 'Could not reach the server. Check your connection and try again.');
+        } finally {
+            clearTimeout(timer);
+            outer?.removeEventListener('abort', abort);
+        }
+    }
+
     async function request(csrf, action, values = {}, method = 'POST') {
         const payload = values instanceof FormData ? values : new URLSearchParams(values);
         payload.set('action', action);
@@ -81,7 +110,7 @@ window.RelativesPlanner = (() => {
             payload.set('csrf_token', csrf);
             options.body = payload;
         }
-        const response = await fetch(url, options);
+        const response = await plannerFetch(url, options, { write: method !== 'GET' });
         if (response.status === 401) throw new Error('Your session expired. Sign in again before saving.');
         const result = await response.json().catch(() => null);
         if (!response.ok || !result?.success) {
@@ -125,6 +154,121 @@ window.RelativesPlanner = (() => {
         };
     }
 
+    // ── Dialogs: closing by backdrop, by request, and with the phone's back button ──
+    let pressTarget = null;
+    document.addEventListener('pointerdown', event => { pressTarget = event.target; }, true);
+
+    // A click on a dialog's backdrop closes it only when the press began there too,
+    // so selecting text and letting go outside the dialog keeps it open.
+    function backdropClick(event, dialog) {
+        return event.target === dialog && pressTarget === dialog;
+    }
+
+    // Asks a dialog to close. It stays open while saving, or when a listener cancels
+    // "relatives:close-request" (for example to keep unsaved changes).
+    function requestClose(dialog) {
+        if (!dialog.open) return true;
+        if (dialog.dataset.saving === '1') return false;
+        if (!dialog.dispatchEvent(new Event('relatives:close-request', { cancelable: true }))) return false;
+        dialog.close();
+        return true;
+    }
+
+    let settleHistory = callback => callback();
+
+    // Runs after the history entry of a dialog that just closed has been left.
+    function afterDialogHistory(callback) {
+        settleHistory(callback);
+    }
+
+    // Android's back button and the back gesture go back in the page history. While planner dialogs
+    // are open, each holds a history entry, so back closes the top dialog instead of leaving the page.
+    // Call before the page adds its own popstate listener.
+    function backClosesDialogs() {
+        if (settleHistory !== afterDialogHistory.idle) return;
+        const held = [];
+        const settled = [];
+        let pendingBacks = 0;
+        let tokens = 0;
+        const marker = () => history.state?.relativesDialog ?? null;
+        const isStale = () => marker() !== null && !held.some(dialog => dialog.dataset.historyToken === marker());
+        const goBack = () => {
+            pendingBacks++;
+            history.back();
+        };
+        settleHistory = callback => {
+            if (pendingBacks) settled.push(callback);
+            else callback();
+        };
+
+        function hold(dialog) {
+            const token = String(++tokens);
+            dialog.dataset.historyToken = token;
+            held.push(dialog);
+            settleHistory(() => {
+                if (dialog.open && dialog.dataset.historyToken === token) {
+                    history.pushState({ relativesDialog: token }, '', location.href);
+                }
+            });
+        }
+
+        function release(dialog) {
+            held.splice(held.indexOf(dialog), 1);
+            const token = dialog.dataset.historyToken;
+            delete dialog.dataset.historyToken;
+            if (dialog.dataset.closedByBack) {
+                delete dialog.dataset.closedByBack;
+                return;
+            }
+            // Closed on screen: leave its history entry when that entry is the current one.
+            settleHistory(() => {
+                if (marker() === token) goBack();
+            });
+        }
+
+        const watch = dialog => {
+            const holding = held.includes(dialog);
+            if (dialog.open && !holding) hold(dialog);
+            else if (!dialog.open && holding) release(dialog);
+        };
+        new MutationObserver(records => {
+            for (const { target } of records) {
+                if (target instanceof HTMLDialogElement && target.classList.contains('planner-modal')) watch(target);
+            }
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+        document.querySelectorAll('dialog.planner-modal[open]').forEach(watch);
+
+        window.addEventListener('popstate', event => {
+            if (pendingBacks) {
+                // Our own step back after a dialog closed on screen.
+                event.stopImmediatePropagation();
+                pendingBacks--;
+                if (pendingBacks) return;
+                if (isStale()) {
+                    goBack();
+                    return;
+                }
+                settled.splice(0).forEach(callback => callback());
+                return;
+            }
+            const top = held.at(-1);
+            if (top && marker() !== top.dataset.historyToken) {
+                // Back was pressed: close the top dialog, or keep it and its entry when it may not close.
+                event.stopImmediatePropagation();
+                top.dataset.closedByBack = '1';
+                if (!requestClose(top)) {
+                    delete top.dataset.closedByBack;
+                    history.pushState({ relativesDialog: top.dataset.historyToken }, '', location.href);
+                }
+            } else if (isStale()) {
+                // The entry of a dialog that is gone: step past it.
+                event.stopImmediatePropagation();
+                goBack();
+            }
+        });
+    }
+    afterDialogHistory.idle = settleHistory;
+
     function setTask(csrf, event, item, done) {
         return request(csrf, 'set_task', {
             event_id: event.id, line: item.line, text: item.raw, checked: done ? '1' : '0'
@@ -132,7 +276,8 @@ window.RelativesPlanner = (() => {
     }
 
     return {
-        today, shiftDate, onDay, timeOnDay, request, broadcast, eventSignal, noteSignal,
-        notesOf, checklist, composeNotes, setTask, reloadHint, missingEditor, missingViewer
+        today, shiftDate, onDay, timeOnDay, request, broadcast, eventSignal, noteSignal, fetch: plannerFetch,
+        notesOf, checklist, composeNotes, setTask, reloadHint, missingEditor, missingViewer,
+        backdropClick, requestClose, backClosesDialogs, afterDialogHistory
     };
 })();

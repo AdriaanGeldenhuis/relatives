@@ -3,6 +3,8 @@
 const scheduleElement = id => document.getElementById(id);
 const scheduleState = JSON.parse(scheduleElement('scheduleData').textContent);
 const planner = window.RelativesPlanner;
+// Before this page's own popstate listener: the back button closes an open dialog first.
+planner.backClosesDialogs();
 const scheduleFilters = { scheduleSearch: '', scheduleStatus: 'all', scheduleAssignee: 'all' };
 const selectedEvents = new Set();
 const savingEvents = new Set();
@@ -18,6 +20,7 @@ let focusFinishing = false;
 let focusRevision = 0;
 let templateSaving = false;
 let scheduleToastTimeout;
+let scheduleLoadedAt = Date.now();
 
 function scheduleTime(value) {
     return value ? Date.parse(value.replace(' ', 'T') + '+02:00') : NaN;
@@ -80,11 +83,12 @@ async function loadScheduleData(date = scheduleState.selectedDate, options = {})
     const panel = scheduleElement('scheduleDatePanel');
     panel.setAttribute('aria-busy', 'true');
     try {
-        const response = await fetch(scheduleUrl(date, view, true, event), { signal: controller.signal });
+        const response = await planner.fetch(scheduleUrl(date, view, true, event), { signal: controller.signal });
         if (response.status === 401) throw new Error('Sign in again to use Schedule.');
         if (!response.ok || response.redirected) throw new Error('The day could not be loaded.');
-        const data = await response.json();
+        const data = await response.json().catch(() => null);
         if (navigation !== request) return false;
+        if (!data) throw new Error('The day could not be loaded.');
         const template = document.createElement('template');
         template.innerHTML = data.html;
         const nextPanel = template.content.firstElementChild;
@@ -102,6 +106,7 @@ async function loadScheduleData(date = scheduleState.selectedDate, options = {})
         scheduleState.allEvents = data.events;
         panel.replaceWith(nextPanel);
         if (data.addUrl) scheduleElement('scheduleAddEvent').href = data.addUrl;
+        scheduleLoadedAt = Date.now();
         applyScheduleFilters();
         renderBulkSelection();
         applyCardTicks();
@@ -325,9 +330,11 @@ const eventViewer = planner.createViewer?.({
     },
     onClose(closedId) {
         // Closing the event leaves the day in the address bar, so a reload does not reopen it.
-        if (closedId && new URLSearchParams(location.search).get('event') === closedId) {
-            history.replaceState(null, '', scheduleUrl(scheduleState.selectedDate, scheduleState.viewMode));
-        }
+        planner.afterDialogHistory(() => {
+            if (closedId && new URLSearchParams(location.search).get('event') === closedId) {
+                history.replaceState(history.state, '', scheduleUrl(scheduleState.selectedDate, scheduleState.viewMode));
+            }
+        });
     }
 }) ?? planner.missingViewer(showToast);
 
@@ -355,14 +362,21 @@ function applyCardTicks() {
 async function tickCardStep(box) {
     const id = box.closest('.planner-event')?.dataset.eventId;
     if (!id) return;
-    const key = cardTickKey(id, box.dataset.stepLine, box.dataset.stepText);
+    const { stepLine: line, stepText: text } = box.dataset;
+    const key = cardTickKey(id, line, text);
     const checked = box.checked;
+    const hadFocus = document.activeElement === box;
     cardTicks.set(key, checked);
     applyCardTicks();
     try {
         await scheduleApi('set_task', { event_id: id, line: box.dataset.stepLine, text: box.dataset.stepText, checked: checked ? '1' : '0' });
         cardTicks.delete(key);
         await refreshSchedule();
+        if (hadFocus) {
+            // The refresh redraws the cards; keyboard focus stays on the step that was ticked.
+            [...document.querySelectorAll(`.planner-event[data-event-id="${id}"] [data-step-line="${line}"]`)]
+                .find(step => step.dataset.stepText === text)?.focus({ preventScroll: true });
+        }
     } catch (error) {
         cardTicks.delete(key);
         if (box.isConnected) {
@@ -683,7 +697,7 @@ document.addEventListener('click', event => {
             box.dispatchEvent(new Event('change', { bubbles: true }));
         }
     }
-    if (event.target.matches('dialog.planner-modal')) closeModal(event.target.id);
+    if (event.target.matches('dialog.planner-modal') && planner.backdropClick(event, event.target)) closeModal(event.target.id);
     document.querySelectorAll('.planner-tools[open]').forEach(menu => {
         if (!menu.contains(event.target)) menu.open = false;
     });
@@ -729,6 +743,13 @@ window.addEventListener('storage', event => {
     else refreshSchedule();
 });
 window.addEventListener('relatives:event-saved', refreshSchedule);
+// Back in the app or this tab after a while, or back online: show what the family changed meanwhile.
+function refreshIfStale() {
+    if (!document.hidden && !navigation && Date.now() - scheduleLoadedAt > 30000) refreshSchedule();
+}
+document.addEventListener('visibilitychange', refreshIfStale);
+window.addEventListener('relativesappresume', refreshIfStale);
+window.addEventListener('online', refreshSchedule);
 window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     refreshSchedule();

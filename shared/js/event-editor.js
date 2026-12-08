@@ -2,7 +2,7 @@
 
 (() => {
     const lookup = id => document.getElementById(id);
-    const { today, shiftDate, checklist, composeNotes } = window.RelativesPlanner;
+    const { today, shiftDate, checklist, composeNotes, backdropClick } = window.RelativesPlanner;
     const maxSteps = 100;
 
     function selectValue(id, value, fallback) {
@@ -28,6 +28,7 @@
         let defaultColor = '';
         let openedNotes = '';
         let openedLayout = '';
+        let openedState = '';
         lookup('eventChecklistField').hidden = false;
 
         function stepRows() {
@@ -105,6 +106,19 @@
             const notes = composeNotes(lookup('eventNotes').value, stepsFromForm());
             // An untouched checklist keeps the saved text exactly, so a repeat series is not rewritten.
             return notes === openedLayout ? openedNotes : notes;
+        }
+
+        // Everything the form would save, to tell whether the person changed anything.
+        function formState() {
+            const data = new FormData(form);
+            data.set('notes', notesFromForm());
+            return JSON.stringify([...data]);
+        }
+
+        // Closing keeps unsaved changes unless the person chooses to discard them.
+        function mayClose() {
+            if (dialog.dataset.saving === '1') return false;
+            return !dialog.open || formState() === openedState || confirm('Discard your changes to this event?');
         }
 
         addStep.addEventListener('click', () => focusStep(insertSteps([{}], stepRows().at(-1))));
@@ -247,6 +261,7 @@
             }
             setError('');
             syncTimeFields();
+            openedState = formState();
             show(dialog.id);
         }
 
@@ -272,10 +287,17 @@
             }
         });
         dialog.addEventListener('click', event => {
-            if (dialog.dataset.saving !== '1' && (event.target === dialog || event.target.closest('[data-close-event-editor]'))) dialog.close();
+            const backdrop = backdropClick(event, dialog);
+            if (!backdrop && !event.target.closest('[data-close-event-editor]')) return;
+            // The page's own backdrop handling must not close the editor behind this check.
+            event.stopPropagation();
+            if (mayClose()) dialog.close();
         });
         dialog.addEventListener('cancel', event => {
-            if (dialog.dataset.saving === '1') event.preventDefault();
+            if (!mayClose()) event.preventDefault();
+        });
+        dialog.addEventListener('relatives:close-request', event => {
+            if (!mayClose()) event.preventDefault();
         });
         form.addEventListener('submit', async event => {
             event.preventDefault();

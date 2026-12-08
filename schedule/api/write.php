@@ -105,6 +105,40 @@ function scheduleSetChecklistItem(string $notes, int $line, string $text, bool $
     return implode("\n", $lines);
 }
 
+/** Clears every tick, so each occurrence of a repeating event starts with its checklist open. */
+function scheduleUntickChecklist(?string $notes): ?string
+{
+    if ($notes === null || $notes === '') {
+        return $notes;
+    }
+    $lines = explode("\n", $notes);
+    foreach ($lines as $index => $line) {
+        if (preg_match(SCHEDULE_TASK_PATTERN, $line, $match)) {
+            $lines[$index] = $match[1] . ' ' . $match[3];
+        }
+    }
+    return implode("\n", $lines);
+}
+
+/** Puts back the ticks an occurrence already had, for steps whose text is unchanged. */
+function scheduleKeepTicks(?string $notes, ?string $previous): ?string
+{
+    $ticked = [];
+    foreach (scheduleChecklist($previous)['items'] as $item) {
+        if ($item['done']) $ticked[$item['raw']] = true;
+    }
+    if (!$ticked || $notes === null || $notes === '') {
+        return $notes;
+    }
+    $lines = explode("\n", $notes);
+    foreach ($lines as $index => $line) {
+        if (preg_match(SCHEDULE_TASK_PATTERN, $line, $match) && isset($ticked[$match[4] ?? ''])) {
+            $lines[$index] = $match[1] . 'x' . $match[3];
+        }
+    }
+    return implode("\n", $lines);
+}
+
 function scheduleLockEvent(PDO $db, int $familyId, int $id): array
 {
     $stmt = $db->prepare("SELECT * FROM events WHERE family_id = ? AND id = ? AND status != 'cancelled' FOR UPDATE");
@@ -334,11 +368,23 @@ function scheduleWriteEvent(PDO $db, int $familyId, int $userId, array $event, ?
                     $intervals[scheduleOccurrence($oldStart, $rule, $index)->format('Y-m-d H:i:s')] = $index;
                 }
                 $seriesChanges = array_diff_assoc($event, $original);
+                if (array_key_exists('notes', $seriesChanges)) {
+                    // Ticks stay on each occurrence; new or changed steps reach future occurrences unticked.
+                    $openNotes = scheduleUntickChecklist($event['notes'] ?? null);
+                    if ($openNotes === scheduleUntickChecklist($original['notes'] ?? null)) {
+                        unset($seriesChanges['notes']);
+                    } else {
+                        $seriesChanges['notes'] = $openNotes;
+                    }
+                }
                 foreach ($children as $child) {
                     if ($child['status'] !== 'pending' || $child['starts_at'] < $now || scheduleRule($child) !== $rule) {
                         continue;
                     }
                     $changes = $seriesChanges;
+                    if (array_key_exists('notes', $changes)) {
+                        $changes['notes'] = scheduleKeepTicks($changes['notes'], $child['notes'] ?? null);
+                    }
                     $index = $intervals[$child['starts_at']] ?? null;
                     if ($index && (isset($changes['starts_at']) || array_key_exists('ends_at', $changes))) {
                         $slot = scheduleOccurrence($start, $rule, $index);
@@ -365,6 +411,10 @@ function scheduleWriteEvent(PDO $db, int $familyId, int $userId, array $event, ?
                     $insertFields['recurrence_parent_id'] = $id;
                     $insertFields['status'] = 'pending';
                     $insertFields['actual_start'] = null;
+                    if (array_key_exists('notes', $insertFields)) {
+                        // Each new occurrence starts with its checklist open.
+                        $insertFields['notes'] = scheduleUntickChecklist($insertFields['notes']);
+                    }
                     for ($index = 1, $limit = $rule === 'yearly' ? 5 : 10; $index <= $limit; $index++) {
                         $slot = scheduleOccurrence($start, $rule, $index);
                         if (isset($keep[$slot->format('Y-m-d')]) || ($original && $slot->format('Y-m-d H:i:s') < $now)) {
