@@ -293,7 +293,8 @@ async function clearDone() {
     }
 }
 
-const eventEditor = planner.createEditor({
+// The editor and event view load from their own files; if one did not load, the rest of Schedule still works.
+const eventEditor = planner.createEditor?.({
     types: scheduleState.types,
     getDate: () => scheduleState.selectedDate,
     save: scheduleApi,
@@ -305,9 +306,9 @@ const eventEditor = planner.createEditor({
             : await loadScheduleData(savedDate, { view: scheduleState.viewMode, focus: true });
         if (loaded) showToast(isEdit ? 'Changes saved.' : 'Event added.', 'success');
     }
-});
+}) ?? planner.missingEditor();
 
-const eventViewer = planner.createViewer({
+const eventViewer = planner.createViewer?.({
     types: scheduleState.types,
     api: scheduleApi,
     findEvent: scheduleEvent,
@@ -328,7 +329,7 @@ const eventViewer = planner.createViewer({
             history.replaceState(null, '', scheduleUrl(scheduleState.selectedDate, scheduleState.viewMode));
         }
     }
-});
+}) ?? planner.missingViewer(showToast);
 
 function openEvent(id) {
     if (!eventViewer.open(id, scheduleState.selectedDate)) showToast('This event is no longer available.', 'error');

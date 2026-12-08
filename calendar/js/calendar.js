@@ -48,7 +48,8 @@
         return planner.request(csrf, action, payload, method);
     }
 
-    const editor = planner.createEditor({
+    // The editor and event view load from their own files; if one did not load, the rest of Calendar still works.
+    const editor = planner.createEditor?.({
         types, getDate: () => state.date, save: api,
         onConflict: () => reloadCalendar(),
         show: id => $(id).showModal(),
@@ -56,10 +57,10 @@
             const date = planner.onDay(result.event, state.date) ? state.date : result.event.starts_at.slice(0, 10);
             if (await loadCalendar(date, state.view)) message(editing ? 'Changes saved.' : 'Event added.');
         }
-    });
+    }) ?? planner.missingEditor(() => document.querySelector('[data-calendar-add]')?.href);
 
     // Opening an event shows it like a note: details, checklist, linked notes and its actions.
-    const viewer = planner.createViewer({
+    const viewer = planner.createViewer?.({
         types, api, findEvent, editor,
         surface: 'calendar',
         onChanged: () => reloadCalendar(),
@@ -72,7 +73,7 @@
             url.searchParams.delete('event');
             history.replaceState(null, '', url.pathname + url.search);
         }
-    });
+    }) ?? planner.missingViewer(message);
 
     function paint() {
         const { date, view: currentView, filters: terms } = state;

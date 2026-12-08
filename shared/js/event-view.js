@@ -243,12 +243,15 @@
             if (!event || busy) return;
             if (action === 'edit') {
                 // The editor opens on top, as in Notes: saving or cancelling returns to this view.
-                editor.open(event);
+                if (editor.open(event) === false) setNotice(planner.reloadHint);
                 return;
             }
             if (action === 'duplicate') {
+                if (editor.open(event, { duplicate: true }) === false) {
+                    setNotice(planner.reloadHint);
+                    return;
+                }
                 dialog.close();
-                editor.open(event, { duplicate: true });
                 return;
             }
             if (action === 'share') {
