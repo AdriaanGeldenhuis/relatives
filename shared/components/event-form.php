@@ -53,6 +53,15 @@ $checked = static fn (string $name): string => ($eventFormValues[$name] ?? '') =
         <label for="eventNotes">Notes</label>
         <textarea name="notes" id="eventNotes" class="form-control" rows="3" placeholder="Add details…"><?= $formValue('notes') ?></textarea>
     </div>
+    <div class="form-group event-checklist-editor" id="eventChecklistField" hidden>
+        <div class="event-checklist-editor-head">
+            <span class="event-checklist-editor-label" id="eventChecklistLabel">Checklist</span>
+            <output id="eventChecklistCount" class="planner-form-hint" aria-live="polite"></output>
+        </div>
+        <ul class="event-checklist event-checklist-edit" id="eventChecklistItems" aria-labelledby="eventChecklistLabel"></ul>
+        <button type="button" class="planner-control event-checklist-add" id="eventChecklistAdd"><span aria-hidden="true">＋</span> Add a step</button>
+        <p class="planner-form-hint" id="eventChecklistHint">Press Enter for the next step. Tick steps off here or when you open the event.</p>
+    </div>
     <details class="planner-form-more" id="eventOptions"<?= $eventFormIsPage && !empty($eventFormError) ? ' open' : '' ?>>
         <summary>Reminder, repeat and color</summary>
         <div class="form-row">

@@ -6,6 +6,7 @@ const planner = window.RelativesPlanner;
 const scheduleFilters = { scheduleSearch: '', scheduleStatus: 'all', scheduleAssignee: 'all' };
 const selectedEvents = new Set();
 const savingEvents = new Set();
+const cardTicks = new Map();
 let navigation = null;
 let refreshQueued = false;
 let bulkMode = false;
@@ -49,7 +50,7 @@ function showToast(text, type = 'info') {
 
 function showModal(id) {
     const modal = scheduleElement(id);
-    document.querySelectorAll('.planner-tools[open], .planner-event-menu[open]').forEach(menu => { menu.open = false; });
+    document.querySelectorAll('.planner-tools[open]').forEach(menu => { menu.open = false; });
     if (!modal.hasAttribute('aria-labelledby')) {
         const heading = modal.querySelector('h2');
         heading.id = id + 'Heading';
@@ -103,12 +104,14 @@ async function loadScheduleData(date = scheduleState.selectedDate, options = {})
         if (data.addUrl) scheduleElement('scheduleAddEvent').href = data.addUrl;
         applyScheduleFilters();
         renderBulkSelection();
+        applyCardTicks();
+        eventViewer.refresh();
         if (historyMode === 'push' && (changed || data.selectedEvent)) {
             history.pushState(null, '', scheduleUrl(data.date, data.view, false, data.selectedEvent));
         }
         if (request.focusRevision === focusRevision) syncFocus(data.activeFocusSession);
         if (focus) scheduleElement('scheduleDateHeading').focus({ preventScroll: true });
-        if (data.selectedEvent) editEvent(data.selectedEvent);
+        if (data.selectedEvent) openEvent(data.selectedEvent);
         if (data.notice) showToast(data.notice, 'error');
         return true;
     } catch (error) {
@@ -276,20 +279,6 @@ async function toggleEvent(id, checkbox) {
     }
 }
 
-async function deleteEvent(id) {
-    const event = scheduleEvent(id);
-    if (!event || savingEvents.has(String(id)) || !confirm(`Delete “${event.title}” from the family calendar and schedule?`)) return;
-    savingEvents.add(String(id));
-    try {
-        await scheduleApi('delete', { event_id: id });
-        if (await refreshSchedule()) showToast('Event deleted.', 'success');
-    } catch (error) {
-        showToast(error.message, 'error');
-    } finally {
-        savingEvents.delete(String(id));
-    }
-}
-
 async function clearDone() {
     const count = scheduleState.allEvents.filter(event => event.status === 'done').length;
     if (!count || bulkSaving || !confirm(`Remove ${count} completed ${count === 1 ? 'event' : 'events'} from the family calendar and schedule?`)) return;
@@ -318,19 +307,72 @@ const eventEditor = planner.createEditor({
     }
 });
 
-function editEvent(id) {
-    const event = scheduleEvent(id);
-    if (!event) return;
-    if (event.focus_mode && event.status === 'in_progress') {
-        if (focusSession?.id === String(event.id)) startFocusMode();
-        else showToast('This focus session is still running.');
-        return;
+const eventViewer = planner.createViewer({
+    types: scheduleState.types,
+    api: scheduleApi,
+    findEvent: scheduleEvent,
+    editor: eventEditor,
+    surface: 'schedule',
+    onChanged: refreshSchedule,
+    notify: showToast,
+    focus: {
+        canStart: event => Boolean(Number(event.focus_mode)) && event.status === 'pending' && !Number(event.all_day)
+            && Boolean(event.ends_at) && event.ends_at > event.starts_at && String(event.user_id) === String(scheduleState.userId),
+        isMine: event => focusSession?.id === String(event.id),
+        start: event => startFocusSession(event.id),
+        resume: startFocusMode
+    },
+    onClose(closedId) {
+        // Closing the event leaves the day in the address bar, so a reload does not reopen it.
+        if (closedId && new URLSearchParams(location.search).get('event') === closedId) {
+            history.replaceState(null, '', scheduleUrl(scheduleState.selectedDate, scheduleState.viewMode));
+        }
     }
-    eventEditor.open(event);
+});
+
+function openEvent(id) {
+    if (!eventViewer.open(id, scheduleState.selectedDate)) showToast('This event is no longer available.', 'error');
 }
-function duplicateEvent(id) {
-    const event = scheduleEvent(id);
-    if (event) eventEditor.open(event, { duplicate: true });
+
+function cardTickKey(id, line, text) {
+    return `${id}:${line}:${text}`;
+}
+
+// A refresh replaces the cards, so steps that are still saving keep their new tick.
+function applyCardTicks() {
+    for (const [key, checked] of cardTicks) {
+        const [id, line] = key.split(':');
+        document.querySelectorAll(`.planner-event[data-event-id="${id}"] [data-step-line="${line}"]`).forEach(box => {
+            if (cardTickKey(id, line, box.dataset.stepText) !== key) return;
+            box.checked = checked;
+            box.disabled = true;
+            box.closest('li')?.classList.toggle('is-done', checked);
+        });
+    }
+}
+
+async function tickCardStep(box) {
+    const id = box.closest('.planner-event')?.dataset.eventId;
+    if (!id) return;
+    const key = cardTickKey(id, box.dataset.stepLine, box.dataset.stepText);
+    const checked = box.checked;
+    cardTicks.set(key, checked);
+    applyCardTicks();
+    try {
+        await scheduleApi('set_task', { event_id: id, line: box.dataset.stepLine, text: box.dataset.stepText, checked: checked ? '1' : '0' });
+        cardTicks.delete(key);
+        await refreshSchedule();
+    } catch (error) {
+        cardTicks.delete(key);
+        if (box.isConnected) {
+            box.checked = !checked;
+            box.closest('li')?.classList.toggle('is-done', !checked);
+        }
+        showToast(error.message, 'error');
+        refreshSchedule();
+    } finally {
+        if (box.isConnected) box.disabled = false;
+    }
 }
 
 function startFocusMode() {
@@ -627,8 +669,21 @@ document.addEventListener('click', event => {
         const params = new URL(link.href).searchParams;
         loadScheduleData(params.get('date'), { view: link.dataset.scheduleView || 'day', focus: true, event: params.get('event') });
     }
+    const opener = event.target.closest('[data-event-open]');
+    if (opener) openEvent(opener.dataset.eventOpen);
+    const card = event.target.closest('.planner-event');
+    // Tapping anywhere else on a card opens it too, or selects it while choosing events.
+    if (card && !opener && plainClick && !getSelection()?.toString()
+        && !event.target.closest('a, button, input, label, select, textarea, summary, details')) {
+        const box = card.querySelector('.bulk-checkbox');
+        if (!bulkMode) openEvent(card.dataset.eventId);
+        else if (!box.disabled) {
+            box.checked = !box.checked;
+            box.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
     if (event.target.matches('dialog.planner-modal')) closeModal(event.target.id);
-    document.querySelectorAll('.planner-tools[open], .planner-event-menu[open]').forEach(menu => {
+    document.querySelectorAll('.planner-tools[open]').forEach(menu => {
         if (!menu.contains(event.target)) menu.open = false;
     });
 });
@@ -647,6 +702,7 @@ document.addEventListener('input', event => {
     }
 });
 document.addEventListener('change', event => {
+    if (event.target.matches('.planner-event [data-step-line]')) tickCardStep(event.target);
     if (event.target.classList.contains('bulk-checkbox')) {
         if (event.target.checked) selectedEvents.add(event.target.value);
         else selectedEvents.delete(event.target.value);
@@ -662,15 +718,18 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && bulkMode) toggleBulkMode();
 });
 syncFocus(scheduleState.activeFocusSession);
-if (scheduleState.selectedEvent) editEvent(scheduleState.selectedEvent);
+if (scheduleState.selectedEvent) openEvent(scheduleState.selectedEvent);
 if (scheduleState.notice) showToast(scheduleState.notice, 'error');
 
 window.addEventListener('storage', event => {
+    if (event.key === planner.noteSignal && eventViewer.isOpen) eventViewer.reloadLinkedNotes();
     if (event.key !== planner.eventSignal) return;
     if (navigation) refreshQueued = true;
     else refreshSchedule();
 });
 window.addEventListener('relatives:event-saved', refreshSchedule);
 window.addEventListener('pageshow', event => {
-    if (event.persisted) refreshSchedule();
+    if (!event.persisted) return;
+    refreshSchedule();
+    if (eventViewer.isOpen) eventViewer.reloadLinkedNotes();
 });

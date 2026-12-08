@@ -8,6 +8,33 @@ window.RelativesPlanner = (() => {
     });
     const eventSignal = 'relatives.planner.events';
     const noteSignal = 'relatives.planner.notes';
+    // Same syntax as Notes checklists and schedule/planner.php: "- [ ] step" and "- [x] done step".
+    const taskPattern = /^([ \t]*[-*][ \t]+\[)([ xX]?)(\](?:[ \t]+(.*))?)$/u;
+
+    function notesOf(event) {
+        return String(event?.notes ?? event?.description ?? '');
+    }
+
+    function checklist(notes) {
+        const text = [];
+        const items = [];
+        String(notes ?? '').replace(/\r\n?/g, '\n').split('\n').forEach((line, index) => {
+            const match = taskPattern.exec(line);
+            if (!match) {
+                text.push(line);
+                return;
+            }
+            const raw = match[4] ?? '';
+            const label = raw.trim();
+            if (label) items.push({ line: index, text: label, raw, done: /x/i.test(match[2]) });
+        });
+        return { text: text.join('\n').trim(), items, done: items.filter(item => item.done).length, total: items.length };
+    }
+
+    function composeNotes(text, items) {
+        const steps = items.map(item => `- [${item.done ? 'x' : ' '}] ${item.text}`).join('\n');
+        return [String(text ?? '').replace(/\r\n?/g, '\n').trim(), steps].filter(Boolean).join('\n\n');
+    }
 
     function today() {
         const parts = Object.fromEntries(zoneClock.formatToParts(new Date()).map(({ type, value }) => [type, value]));
@@ -69,5 +96,14 @@ window.RelativesPlanner = (() => {
         return result;
     }
 
-    return { today, shiftDate, onDay, timeOnDay, request, broadcast, eventSignal, noteSignal };
+    function setTask(csrf, event, item, done) {
+        return request(csrf, 'set_task', {
+            event_id: event.id, line: item.line, text: item.raw, checked: done ? '1' : '0'
+        });
+    }
+
+    return {
+        today, shiftDate, onDay, timeOnDay, request, broadcast, eventSignal, noteSignal,
+        notesOf, checklist, composeNotes, setTask
+    };
 })();

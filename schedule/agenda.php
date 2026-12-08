@@ -49,9 +49,10 @@ $dateLabel = $viewMode === 'week'
                         <span><?= $date->format('D') ?></span> <?= $date->format('j M') ?>
                     </a></h3>
                     <div class="planner-week-entries">
-                        <?php foreach (array_slice($daily, 0, 4) as $item): ?>
+                        <?php foreach (array_slice($daily, 0, 4) as $item):
+                            $plan = scheduleChecklist($item['notes'] ?? $item['description']); ?>
                             <a class="planner-week-entry<?= $item['status'] === 'done' ? ' is-done' : '' ?>" href="?date=<?= $dateKey ?>&amp;view=day&amp;event=<?= (int)$item['id'] ?>" data-schedule-view="day">
-                                <span><?= scheduleDayTime($item, $date) ?></span><?= scheduleEscape($item['title']) ?>
+                                <span><?= scheduleDayTime($item, $date) ?><?php if ($plan['total']): ?> · <?= $plan['done'] ?>/<?= $plan['total'] ?> steps<?php endif; ?></span><?= scheduleEscape($item['title']) ?>
                             </a>
                         <?php endforeach; ?>
                         <?php if (count($daily) > 4): ?>
@@ -110,7 +111,7 @@ $dateLabel = $viewMode === 'week'
                             $status = in_array($item['status'], ['done', 'in_progress'], true) ? $item['status'] : 'pending';
                             $kind = $types[$item['kind']] ?? $types['other'];
                             $color = preg_match('/^#[0-9a-f]{6}$/iD', $item['color'] ?? '') ? $item['color'] : $kind['color'];
-                            $notes = $item['notes'] ?? $item['description'];
+                            $plan = scheduleChecklist($item['notes'] ?? $item['description']);
                             $activeFocus = $status === 'in_progress' && $item['focus_mode'];
                             ?>
                             <article class="planner-event event-card <?= $status ?>" data-event-id="<?= $id ?>" style="--event-accent: <?= $color ?>">
@@ -125,8 +126,27 @@ $dateLabel = $viewMode === 'week'
                                         <?php if ($status === 'in_progress'): ?><span>In progress</span><?php endif; ?>
                                         <?php if ($item['repeat_rule']): ?><span>Repeats</span><?php endif; ?>
                                     </div>
-                                    <h3><button type="button" onclick="editEvent(<?= $id ?>)"><?= scheduleEscape($item['title']) ?></button></h3>
-                                    <?php if ($notes !== null && $notes !== ''): ?><p class="planner-event-notes"><?= scheduleEscape($notes) ?></p><?php endif; ?>
+                                    <h3><button type="button" data-event-open="<?= $id ?>"><?= scheduleEscape($item['title']) ?></button></h3>
+                                    <?php if ($plan['text'] !== ''): ?><p class="planner-event-notes"><?= scheduleEscape($plan['text']) ?></p><?php endif; ?>
+                                    <?php if ($plan['total']): ?>
+                                        <div class="planner-checklist">
+                                            <p class="planner-checklist-progress">
+                                                <progress value="<?= $plan['done'] ?>" max="<?= $plan['total'] ?>" aria-hidden="true"></progress>
+                                                <span><?= $plan['done'] ?> of <?= $plan['total'] ?> steps done</span>
+                                            </p>
+                                            <ul class="event-checklist">
+                                                <?php foreach (array_slice($plan['items'], 0, 5) as $step): ?>
+                                                    <li<?= $step['done'] ? ' class="is-done"' : '' ?>><label>
+                                                        <input type="checkbox" data-step-line="<?= $step['line'] ?>" data-step-text="<?= scheduleEscape($step['raw']) ?>"<?= $step['done'] ? ' checked' : '' ?>>
+                                                        <span><?= scheduleEscape($step['text']) ?></span>
+                                                    </label></li>
+                                                <?php endforeach; ?>
+                                            </ul>
+                                            <?php if ($plan['total'] > 5): ?>
+                                                <button type="button" class="planner-link" data-event-open="<?= $id ?>">Show all <?= $plan['total'] ?> steps</button>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="planner-event-meta">
                                         <?php if ($item['assigned_to_name']): ?><span><?= scheduleEscape($item['assigned_to_name']) ?></span><?php endif; ?>
                                         <?php if ($item['location']): ?><span><?= scheduleEscape($item['location']) ?></span><?php endif; ?>
@@ -139,16 +159,7 @@ $dateLabel = $viewMode === 'week'
                                         && $item['ends_at'] > $item['starts_at'] && (int)$item['user_id'] === (int)$user['id']): ?>
                                         <button type="button" class="planner-control" onclick="startFocusSession(<?= $id ?>)">Start focus</button>
                                     <?php endif; ?>
-                                    <details class="planner-event-menu">
-                                        <summary class="planner-icon-button" aria-label="Actions for <?= scheduleEscape($item['title']) ?>">···</summary>
-                                        <div>
-                                            <?php if (!$activeFocus): ?><button type="button" onclick="editEvent(<?= $id ?>)">Edit</button><?php endif; ?>
-                                            <button type="button" onclick="duplicateEvent(<?= $id ?>)">Duplicate</button>
-                                            <a href="/calendar/?date=<?= $selectedDate ?>&amp;event=<?= $id ?>">Open in Calendar</a>
-                                            <a href="/notes/?event=<?= $id ?>&amp;new=1">New linked note</a>
-                                            <?php if (!$activeFocus): ?><button type="button" class="planner-danger" onclick="deleteEvent(<?= $id ?>)">Delete</button><?php endif; ?>
-                                        </div>
-                                    </details>
+                                    <button type="button" class="planner-icon-button planner-event-open" data-event-open="<?= $id ?>" aria-label="Open <?= scheduleEscape($item['title']) ?> to see details and actions" title="Open event">···</button>
                                     <label class="planner-complete">
                                         <input type="checkbox" <?= $status === 'done' ? 'checked' : '' ?> <?= $activeFocus ? 'disabled' : '' ?> onchange="toggleEvent(<?= $id ?>, this)">
                                         <span class="planner-sr-only">Complete <?= scheduleEscape($item['title']) ?></span>

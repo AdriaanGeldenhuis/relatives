@@ -76,11 +76,13 @@ $pageTitle = 'Schedule';
 $pageCSS = ['/schedule/css/schedule.css?build=' . filemtime(__DIR__ . '/css/schedule.css')];
 $pageJS = [
     '/shared/js/event-editor.js',
+    '/shared/js/event-view.js',
     '/schedule/js/schedule.js'
 ];
 $pageJSVersion = substr(hash('sha256',
     hash_file('sha256', __DIR__ . '/js/schedule.js')
     . hash_file('sha256', __DIR__ . '/../shared/js/event-editor.js')
+    . hash_file('sha256', __DIR__ . '/../shared/js/event-view.js')
 ), 0, 16);
 
 require_once __DIR__ . '/../shared/components/header.php';
@@ -108,6 +110,7 @@ require_once __DIR__ . '/../shared/components/header.php';
     <?php require __DIR__ . '/agenda.php'; ?>
 </main>
 
+<?php require __DIR__ . '/../shared/components/event-view.php'; ?>
 <?php require __DIR__ . '/../shared/components/event-editor.php'; ?>
 
 <dialog id="datePickerModal" class="planner-modal" aria-labelledby="datePickerHeading">
@@ -216,7 +219,8 @@ require_once __DIR__ . '/../shared/components/header.php';
 
 <script type="application/json" id="scheduleData"><?= scheduleJson([
     'selectedDate' => $selectedDate, 'viewMode' => $viewMode, 'allEvents' => $events, 'types' => $types,
-    'csrf' => $csrfToken, 'activeFocusSession' => $activeFocusSession, 'selectedEvent' => $selectedEvent, 'notice' => $notice
+    'csrf' => $csrfToken, 'activeFocusSession' => $activeFocusSession, 'selectedEvent' => $selectedEvent, 'notice' => $notice,
+    'userId' => (int)$user['id']
 ]) ?></script>
 
 <?php require_once __DIR__ . '/../shared/components/footer.php'; ?>

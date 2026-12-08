@@ -80,6 +80,31 @@ function scheduleRule(?array $event): string
     return ($event['recurrence_rule'] ?? null) ?: ($event['repeat_rule'] ?? '');
 }
 
+/**
+ * Ticks or clears one checklist step. The line number and the step text must still match,
+ * so a tick never lands on a different step after someone else edited the checklist.
+ */
+function scheduleSetChecklistItem(string $notes, int $line, string $text, bool $done): string
+{
+    $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $notes));
+    $matching = static function (int $index) use ($lines, $text): ?array {
+        return isset($lines[$index]) && preg_match(SCHEDULE_TASK_PATTERN, $lines[$index], $match)
+            && ($match[4] ?? '') === $text ? $match : null;
+    };
+    $target = $text !== '' && $matching($line) ? $line : null;
+    if ($target === null && $text !== '') {
+        // The step moved: accept it only when exactly one line still holds the same text.
+        $candidates = array_values(array_filter(array_keys($lines), static fn(int $index): bool => $matching($index) !== null));
+        $target = count($candidates) === 1 ? $candidates[0] : null;
+    }
+    if ($target === null) {
+        throw new DomainException('This checklist changed. Open the event again to see the latest steps.');
+    }
+    $match = $matching($target);
+    $lines[$target] = $match[1] . ($done ? 'x' : ' ') . $match[3];
+    return implode("\n", $lines);
+}
+
 function scheduleLockEvent(PDO $db, int $familyId, int $id): array
 {
     $stmt = $db->prepare("SELECT * FROM events WHERE family_id = ? AND id = ? AND status != 'cancelled' FOR UPDATE");

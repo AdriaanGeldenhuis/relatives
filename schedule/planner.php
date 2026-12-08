@@ -1,6 +1,33 @@
 <?php
 declare(strict_types=1);
 
+// Checklist steps use the Notes syntax inside an event's notes: "- [ ] step" and "- [x] done step".
+// Groups: 1 bullet and bracket, 2 mark, 3 closing bracket with the step, 4 the step text.
+const SCHEDULE_TASK_PATTERN = '/^([ \t]*[-*][ \t]+\[)([ xX]?)(\](?:[ \t]+(.*))?)$/uD';
+
+/**
+ * Splits event notes into the free text and the checklist steps.
+ * Each step keeps its line number so a tick can update the exact line.
+ */
+function scheduleChecklist(?string $notes): array
+{
+    $text = [];
+    $items = [];
+    foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", (string)$notes)) as $index => $line) {
+        if (!preg_match(SCHEDULE_TASK_PATTERN, $line, $match)) {
+            $text[] = $line;
+            continue;
+        }
+        $raw = $match[4] ?? '';
+        $label = preg_replace('/(*UCP)^\s+|\s+$/u', '', $raw) ?? '';
+        if ($label !== '') {
+            $items[] = ['line' => $index, 'text' => $label, 'raw' => $raw, 'done' => strtolower($match[2]) === 'x'];
+        }
+    }
+    $done = count(array_filter($items, static fn(array $item): bool => $item['done']));
+    return ['text' => trim(implode("\n", $text)), 'items' => $items, 'done' => $done, 'total' => count($items)];
+}
+
 function scheduleDate(mixed $value): ?DateTimeImmutable
 {
     if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
