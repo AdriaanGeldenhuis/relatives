@@ -22,6 +22,13 @@ const MessageSystem = {
 };
 
 const MESSAGE_POLL_INTERVAL = 1800;
+// While a conversation is live (a message in the last minute, or someone typing) the chat checks every second.
+const MESSAGE_POLL_ACTIVE = 1000;
+const CHAT_ACTIVE_MS = 60000;
+const TICK_LABELS = { sent: 'Sent', delivered: 'Delivered', read: 'Read' };
+let chatActiveUntil = 0;
+let chatReceipts = null;
+let receiptsKey = '';
 const timeline = { hasOlder: false, hasNewer: false, latestId: 0n, jump: null, page: null };
 const messageRows = new Map();
 let chatOutbox;
@@ -50,6 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('sendBtn').dataset.csrf,
         renderPendingMessages,
         message => {
+            markChatActive();
             if (message && MessageSystem.initialLoadComplete && !timeline.hasNewer && !timeline.jump && !timeline.page) {
                 displayMessages([message], { follow: isScrolledToBottom() });
             }
@@ -137,6 +145,8 @@ async function loadNewMessages() {
         } else {
             chatOutbox.confirm(data.acknowledged || []);
             updateTypingIndicator(data.typing || []);
+            if (data.typing?.length) markChatActive();
+            if (data.receipts) applyReceipts(data.receipts);
             if (data.reset) {
                 timeline.jump = { id: currentScrollAnchor()?.id || linkedMessage(), push: false };
                 more = true;
@@ -174,7 +184,9 @@ async function loadNewMessages() {
     } finally {
         syncing = false;
         if (!sessionExpired && !document.hidden && navigator.onLine) {
-            const delay = more || (syncAgain && !syncFailures) ? 0 : Math.min(MESSAGE_POLL_INTERVAL * 2 ** syncFailures, 30000);
+            const steady = Date.now() < chatActiveUntil ? MESSAGE_POLL_ACTIVE : MESSAGE_POLL_INTERVAL;
+            const delay = more || (syncAgain && !syncFailures) ? 0
+                : syncFailures ? Math.min(MESSAGE_POLL_INTERVAL * 2 ** syncFailures, 30000) : steady;
             syncTimer = setTimeout(loadNewMessages, delay);
         }
         syncAgain = false;
@@ -247,7 +259,10 @@ function applyLiveMessages(messages, removed) {
     });
     if (messages.length) {
         const mostRecent = BigInt(messages.at(-1).id);
-        if (mostRecent > timeline.latestId) timeline.latestId = mostRecent;
+        if (mostRecent > timeline.latestId) {
+            timeline.latestId = mostRecent;
+            markChatActive();
+        }
     }
     if (!following && added) {
         pendingMessageCount += added;
@@ -435,6 +450,7 @@ function createMessageElement(msg) {
     div.className = `message ${isOwn ? 'own' : ''} ${hasReactions ? 'has-reactions' : ''}`;
     div.dataset.messageId = msg.id;
     div.dataset.userId = msg.user_id;
+    div.dataset.sent = String(msg.sent_timestamp ?? '');
     const msgDate = messageDate(msg);
     div.dataset.day = msgDate.toDateString();
     div.dataset.dayLabel = formatDateSeparator(msgDate);
@@ -493,7 +509,7 @@ function createMessageElement(msg) {
                 ${quote}
                 ${msg.content ? `<div class="message-text">${linkify(msg.content)}${editedIndicator}</div>` : ''}
                 ${actions}
-                <span class="message-time">${time}${isOwn ? ' <span title="Sent" aria-label="Sent">✓</span>' : ''}</span>
+                <span class="message-time">${time}${isOwn ? tickMarkup() : ''}</span>
             </div>
         </div>
         ${isOwn ? avatar : ''}
@@ -507,8 +523,146 @@ function createMessageElement(msg) {
     }
     div.querySelector('[data-reaction-trigger]').addEventListener('click', () => showReactionPicker(msg.id));
     if (hasReactions) div.querySelector('.message-content').append(buildReactions(msg.id, msg.reactions));
-    
+    if (isOwn) updateTicks(div);
+
     return div;
+}
+
+// ============================================
+// DELIVERY AND READ TICKS
+// ============================================
+function markChatActive() {
+    chatActiveUntil = Date.now() + CHAT_ACTIVE_MS;
+}
+
+function applyReceipts(members) {
+    const key = JSON.stringify(members);
+    if (key === receiptsKey) return;
+    receiptsKey = key;
+    chatReceipts = members.map(member => ({
+        ...member, delivered: BigInt(member.delivered), read: BigInt(member.read)
+    }));
+    for (const row of messageRows.values()) {
+        if (row.classList.contains('own')) updateTicks(row);
+    }
+    const info = document.getElementById('messageInfo');
+    if (info?.open) fillMessageInfo(info);
+}
+
+// Who has received and read a message. Members who joined after it was sent are left out.
+function messageReceipt(row) {
+    if (!chatReceipts) return null;
+    const id = BigInt(row.dataset.messageId);
+    const sent = Number(row.dataset.sent) || 0;
+    const members = chatReceipts.filter(member => !sent || !member.joined || member.joined <= sent);
+    const read = members.filter(member => member.read >= id);
+    const delivered = members.filter(member => member.read < id && member.delivered >= id);
+    const waiting = members.filter(member => member.read < id && member.delivered < id);
+    const state = !members.length || waiting.length ? 'sent' : delivered.length ? 'delivered' : 'read';
+    return { state, read, delivered, waiting };
+}
+
+function tickMarkup() {
+    return ' <span class="message-ticks" role="img" data-state="sent" aria-label="Sent" title="Sent">'
+        + '<svg viewBox="0 0 12 11" width="12" height="11" aria-hidden="true" focusable="false">'
+        + '<path d="M1.5 5.9 4.5 8.9 10.4 2"/><path class="tick-second" d="M6.3 7.5 7.7 8.9 13.6 2"/></svg></span>';
+}
+
+function setTickState(ticks, state) {
+    ticks.dataset.state = state;
+    const width = state === 'sent' ? 12 : 16;
+    const icon = ticks.querySelector('svg');
+    icon.setAttribute('viewBox', `0 0 ${width} 11`);
+    icon.setAttribute('width', width);
+}
+
+function updateTicks(row) {
+    const ticks = row.querySelector('.message-ticks');
+    const state = messageReceipt(row)?.state || 'sent';
+    if (!ticks || ticks.dataset.state === state) return;
+    setTickState(ticks, state);
+    ticks.setAttribute('aria-label', TICK_LABELS[state]);
+    ticks.title = TICK_LABELS[state];
+}
+
+function showMessageInfo() {
+    const id = String(MessageSystem.contextMessageId);
+    if (!messageRows.get(id)?.classList.contains('own')) return;
+    document.getElementById('messageInfo')?.close();
+    const dialog = document.createElement('dialog');
+    dialog.id = 'messageInfo';
+    dialog.className = 'search-dialog message-info';
+    dialog.dataset.messageId = id;
+    dialog.setAttribute('aria-labelledby', 'messageInfoTitle');
+    dialog.innerHTML = `
+        <div class="modal-header">
+            <h2 id="messageInfoTitle">Message info</h2>
+            <button type="button" class="modal-close" aria-label="Close message info">×</button>
+        </div>
+        <div class="modal-body"></div>`;
+    dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        dialog.remove();
+        updateNativeChatVisibility();
+        scheduleRead();
+    }, { once: true });
+    fillMessageInfo(dialog);
+    document.body.append(dialog);
+    dialog.showModal();
+    updateNativeChatVisibility();
+}
+
+function fillMessageInfo(dialog) {
+    const row = messageRows.get(dialog.dataset.messageId);
+    if (!row) {
+        dialog.close();
+        return;
+    }
+    const preview = document.createElement('p');
+    preview.className = 'message-info-preview';
+    preview.textContent = row.querySelector('.message-text')?.textContent.trim() || 'Attachment';
+    const receipt = messageReceipt(row);
+    const sections = [preview];
+    const note = text => {
+        const paragraph = document.createElement('p');
+        paragraph.className = 'message-info-note';
+        paragraph.textContent = text;
+        sections.push(paragraph);
+    };
+    if (!receipt) {
+        note('Delivery details are not available yet.');
+    } else if (!receipt.read.length && !receipt.delivered.length && !receipt.waiting.length) {
+        note('No one else was in the family chat when this was sent.');
+    }
+    for (const [title, state, members] of [
+        ['Read by', 'read', receipt?.read || []],
+        ['Delivered to', 'delivered', receipt?.delivered || []],
+        ['Not delivered yet', 'sent', receipt?.waiting || []],
+    ]) {
+        if (!members.length) continue;
+        const section = document.createElement('section');
+        section.className = 'message-info-group';
+        const heading = document.createElement('h3');
+        heading.innerHTML = tickMarkup();
+        const ticks = heading.querySelector('.message-ticks');
+        ticks.removeAttribute('role');
+        ticks.removeAttribute('aria-label');
+        ticks.removeAttribute('title');
+        setTickState(ticks, state);
+        heading.append(`${title} · ${members.length}`);
+        const list = document.createElement('ul');
+        for (const member of members) {
+            const item = document.createElement('li');
+            item.textContent = member.name;
+            list.append(item);
+        }
+        section.append(heading, list);
+        sections.push(section);
+    }
+    dialog.querySelector('.modal-body').replaceChildren(...sections);
 }
 
 function attachmentLabel(type) {
@@ -996,6 +1150,8 @@ function openMediaViewer(path, name) {
 // ============================================
 function showMessageOptions(messageId, event) {
     MessageSystem.contextMessageId = messageId;
+    const info = document.getElementById('contextInfo');
+    if (info) info.hidden = !messageRows.get(String(messageId))?.classList.contains('own');
     ActionPopup.toggle(document.getElementById('contextMenu'), event);
 }
 

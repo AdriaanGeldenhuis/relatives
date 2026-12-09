@@ -129,6 +129,47 @@
 }
 #searchModal:not([open]) { display: none; }
 #searchModal::backdrop { background: #101b16a6; backdrop-filter: blur(4px); }
+
+#messageInfo {
+    width: min(420px, calc(100% - 24px));
+    margin: auto;
+    color: var(--text-0);
+}
+#messageInfo::backdrop { background: #101b16a6; backdrop-filter: blur(4px); }
+.message-info-preview {
+    margin: 0 0 14px;
+    padding: 10px 13px;
+    border-radius: 14px;
+    border-bottom-right-radius: 5px;
+    background: #def0ad;
+    border: 1px solid rgba(48, 100, 62, 0.35);
+    color: #17221b;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.message-info-note { margin: 0; color: var(--text-1); }
+.message-info-group + .message-info-group { margin-top: 14px; }
+.message-info-group h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: 0.8rem;
+    font-weight: 750;
+    color: var(--text-1);
+}
+.message-info-group h3 .message-ticks { margin: 0; }
+.message-info-group ul { margin: 0; padding: 0; list-style: none; }
+.message-info-group li {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    font-weight: 650;
+}
+.message-info-group li:last-child { border-bottom: 0; }
 .search-filters summary { font-weight: 750; cursor: pointer; }
 .search-filters[open] summary { margin-bottom: 8px; }
 .search-more {

@@ -458,6 +458,24 @@
     white-space: nowrap;
 }
 
+/* Sent ✓, delivered ✓✓, read ✓✓ in blue */
+.message-ticks {
+    display: inline-flex;
+    vertical-align: -1px;
+    margin-left: 2px;
+    color: var(--text-2);
+    transition: color 0.25s ease;
+}
+.message-ticks svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.message-ticks[data-state="sent"] .tick-second { display: none; }
+.message-ticks[data-state="read"] { color: #1670b0; }
+
 
 
 .edited-indicator {
@@ -1078,6 +1096,7 @@
 
 .context-menu button:hover { background: rgba(45, 81, 51, 0.07); }
 .context-menu button.danger { color: var(--coral); }
+.context-menu button[hidden] { display: none; }
 .context-menu button.danger:hover { background: rgba(251, 113, 133, 0.12); }
 
 @media (min-width: 900px) {

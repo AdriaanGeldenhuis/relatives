@@ -23,6 +23,8 @@ sql < migrations/app-reliability-v1.sql
 sql < migrations/app-reliability-v1.sql
 sql < migrations/app-crash-reports-v1.sql
 sql < migrations/app-crash-reports-v1.sql
+sql < migrations/chat-receipts-v1.sql
+sql < migrations/chat-receipts-v1.sql
 fixture_hash=$(php -r 'echo password_hash("local-fixture-only", PASSWORD_BCRYPT);')
 sql <<SQL
 SET time_zone = '+02:00';
@@ -84,6 +86,10 @@ delta() {
     curl -fsS -b "$smoke_root/$1.cookie" "$base/messages/api/fetch.php?cursor=$2"
 }
 delta recipient 0 | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit(($r["count"] === 1 && $r["cursor"] === "1") ? 0 : 1);'
+chat_receipt() {
+    sql -Nse "SELECT CONCAT(delivered_upto, ':', read_upto) FROM message_receipts WHERE family_id=1 AND user_id=2"
+}
+[[ $(chat_receipt) == "$id:0" ]]
 delta other 0 | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["count"] === 0 ? 0 : 1);'
 [[ $(sql -Nse "SELECT action_url FROM notifications WHERE user_id=2 AND type='message'") == "/messages/?message=$id" ]]
 read_chat() {
@@ -98,6 +104,11 @@ read_chat recipient "$recipient_csrf" |
 read_chat recipient "$recipient_csrf" |
     php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["marked_count"] === 0 && $r["notifications_read"] === 0 ? 0 : 1);'
 [[ $(sql -Nse "SELECT COUNT(*) FROM message_reads WHERE message_id=$id AND user_id=2") == 1 ]]
+[[ $(chat_receipt) == "$id:$id" ]]
+curl -fsS -b "$smoke_root/sender.cookie" "$base/messages/api/fetch.php?typing=1" | php -r '
+    $r=json_decode(stream_get_contents(STDIN), true);
+    exit(array_column($r["receipts"], "read", "user_id") === [2 => $argv[1]] ? 0 : 1);' "$id"
+[[ $(sql -Nse 'SELECT COUNT(*) FROM message_receipts WHERE family_id=2') == 0 ]]
 sql -e 'UPDATE push_deliveries SET next_at=NOW()'
 php "$smoke_root/cron/push-deliveries.php"
 [[ $(sql -Nse 'SELECT reason FROM push_deliveries') == already_read ]]
@@ -156,12 +167,17 @@ sql -e 'UPDATE fcm_tokens SET wake_session_hash=(SELECT session_token FROM sessi
 alert_receipt=$(sql -Nse "SELECT d.receipt FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
     WHERE n.user_id=2 AND n.action_url='/messages/?message=$attachment_message' AND d.channel='fcm'")
 [[ $alert_receipt =~ ^[a-f0-9]{32}$ ]]
+sql -e 'UPDATE message_receipts SET delivered_upto=0, read_upto=0 WHERE user_id=2'
+[[ $(curl -sS -b "$smoke_root/recipient.cookie" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+    --data "{\"receipt\":\"$alert_receipt\"}" "$base/api/push/receipt.php") == 204 ]]
+[[ $(chat_receipt) == "$attachment_message:0" ]]
 mark_alert() {
     curl -sS -b "$smoke_root/$1.cookie" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
         --data "{\"receipt\":\"$alert_receipt\",\"action\":\"mark_read\"}" "$base/api/push/receipt.php"
 }
 [[ $(mark_alert other) == 404 && $(mark_alert recipient) == 204 && $(mark_alert recipient) == 204 ]]
 [[ $(sql -Nse "SELECT is_read FROM notifications WHERE user_id=2 AND action_url='/messages/?message=$attachment_message'") == 1 ]]
+[[ $(chat_receipt) == "$attachment_message:$attachment_message" ]]
 sql -e "UPDATE messages SET deleted_at=NOW() WHERE id=$attachment_message"
 [[ $(curl -sS -b "$smoke_root/recipient.cookie" -o /dev/null -w '%{http_code}' "$base$attachment_url") == 404 ]]
 

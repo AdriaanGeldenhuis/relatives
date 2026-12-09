@@ -40,4 +40,18 @@ if (($data['action'] ?? null) === 'mark_read') {
     }
     exit;
 }
-http_response_code($outbox->receipt($receipt, $userId, $hash) ? 204 : 404);
+if (!$outbox->receipt($receipt, $userId, $hash)) {
+    http_response_code(404);
+    exit;
+}
+// A chat alert reached the phone: the sender's message shows as delivered.
+try {
+    $messageId = $outbox->chatMessageForReceipt($receipt, $userId, $hash);
+    if ($messageId) {
+        require_once __DIR__ . '/../../messages/api/classes/MessageChanges.php';
+        MessageChanges::deliveredByAlert($db, (int) $user['family_id'], $userId, $messageId);
+    }
+} catch (Throwable $error) {
+    error_log('Chat delivery could not be recorded: ' . $error->getMessage());
+}
+http_response_code(204);
