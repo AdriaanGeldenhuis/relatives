@@ -1174,7 +1174,7 @@ async function deleteMessage() {
         
         const response = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.getElementById('sendBtn').dataset.csrf },
             body: JSON.stringify({ message_id: MessageSystem.contextMessageId }),
             credentials: 'same-origin'
         });
