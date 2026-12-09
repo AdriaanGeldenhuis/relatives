@@ -318,7 +318,13 @@
         }
 
         dialog.addEventListener('click', event => {
-            if (event.target === dialog || event.target.closest('[data-viewer-close]')) {
+            if (event.target === dialog) {
+                // Handled here, so the page's own backdrop handling does not close the view as well.
+                event.stopPropagation();
+                if (planner.backdropClick(event, dialog)) dialog.close();
+                return;
+            }
+            if (event.target.closest('[data-viewer-close]')) {
                 dialog.close();
                 return;
             }

@@ -5,6 +5,7 @@
     const details = new Map(events.map(event => [event.id, event]));
     const dialog = document.getElementById('timelineEventDialog');
     const planner = window.RelativesPlanner;
+    planner.backClosesDialogs();
     const stepList = document.getElementById('timelineChecklistItems');
     // Steps ticked here; the page reloads with the saved notes when the dialog closes.
     const ticked = new Map();
@@ -126,7 +127,7 @@
 
     document.getElementById('timelineClose').addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', event => {
-        if (event.target === dialog) dialog.close();
+        if (planner.backdropClick(event, dialog)) dialog.close();
     });
     function refreshTimeline() {
         if (dialog.open) refreshOnClose = true;
@@ -138,6 +139,6 @@
     window.addEventListener('relatives:event-saved', refreshTimeline);
     window.addEventListener('pageshow', event => { if (event.persisted) refreshTimeline(); });
     dialog.addEventListener('close', () => {
-        if (refreshOnClose) location.reload();
+        if (refreshOnClose) planner.afterDialogHistory(() => location.reload());
     });
 })();

@@ -3,6 +3,8 @@
 (() => {
     const $ = id => document.getElementById(id);
     const planner = window.RelativesPlanner;
+    // Before this page's own popstate listener: the back button closes an open dialog first.
+    planner.backClosesDialogs();
     const initial = JSON.parse($('calendarData').textContent);
     const { csrf, types, prefill } = initial;
     const state = { ...initial };
@@ -14,6 +16,7 @@
     const monthText = new Intl.DateTimeFormat('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     let navigation = null;
     let refreshQueued = false;
+    let loadedAt = Date.now();
     let noticeTimer;
     let filterTimer;
 
@@ -68,10 +71,12 @@
         onClose(closedId) {
             // Closing the event leaves the period in the address bar, so a reload does not reopen it.
             if (String(state.selectedEvent) === closedId) state.selectedEvent = null;
-            const url = new URL(location.href);
-            if (!closedId || url.searchParams.get('event') !== closedId) return;
-            url.searchParams.delete('event');
-            history.replaceState(null, '', url.pathname + url.search);
+            planner.afterDialogHistory(() => {
+                const url = new URL(location.href);
+                if (!closedId || url.searchParams.get('event') !== closedId) return;
+                url.searchParams.delete('event');
+                history.replaceState(history.state, '', url.pathname + url.search);
+            });
         }
     }) ?? planner.missingViewer(message);
 
@@ -117,16 +122,17 @@
         navigation = request;
         content.setAttribute('aria-busy', 'true');
         try {
-            const response = await fetch(calendarUrl(date, view, true, event, terms), { signal: controller.signal });
+            const response = await planner.fetch(calendarUrl(date, view, true, event, terms), { signal: controller.signal });
             if (response.status === 401) throw new Error('Sign in again to use Calendar.');
             if (!response.ok || response.redirected) throw new Error('Could not load the calendar.');
-            const { html, ...next } = await response.json();
+            const { html, ...next } = await response.json().catch(() => ({}));
             if (navigation !== request) return false;
             const changed = next.date !== state.date || next.view !== state.view;
             if (typeof html !== 'string' || !html.trim() || !Array.isArray(next.events)) {
                 throw new Error('Could not update the calendar.');
             }
             Object.assign(state, next);
+            loadedAt = Date.now();
             content.innerHTML = html;
             paint();
             if (historyMode === 'push') {
@@ -211,7 +217,7 @@
             loadCalendar(view.dataset.weekDate || view.dataset.plannerDate || state.date, view.dataset.calendarView || 'day', { focus: 'period' });
         }
         if (event.target.closest('[data-calendar-close]')) event.target.closest('dialog').close();
-        if (event.target === dateDialog) dateDialog.close();
+        if (planner.backdropClick(event, dateDialog)) dateDialog.close();
     });
     content.addEventListener('keydown', event => {
         const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -272,6 +278,13 @@
         if (event.key === planner.noteSignal && viewer.isOpen) viewer.reloadLinkedNotes();
     });
     window.addEventListener('relatives:event-saved', queueCalendarRefresh);
+    // Back in the app or this tab after a while, or back online: show what the family changed meanwhile.
+    const refreshIfStale = () => {
+        if (!document.hidden && Date.now() - loadedAt > 30000) queueCalendarRefresh();
+    };
+    document.addEventListener('visibilitychange', refreshIfStale);
+    window.addEventListener('relativesappresume', refreshIfStale);
+    window.addEventListener('online', queueCalendarRefresh);
     window.addEventListener('pageshow', event => {
         if (event.persisted) {
             reloadCalendar();
