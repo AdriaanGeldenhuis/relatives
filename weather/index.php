@@ -66,6 +66,12 @@ require_once __DIR__ . '/../shared/components/header.php';
     <p class="wx-status" id="weatherStatus" role="status"></p>
     <noscript><p class="wx-message">Enable JavaScript to search for a location and load its forecast.</p></noscript>
 
+    <section class="wx-alerts" id="weatherAlerts" aria-labelledby="alertsHeading" hidden>
+        <h2 class="wx-sr-only" id="alertsHeading">Forecast heads-up</h2>
+        <ul id="alertList"></ul>
+        <p class="wx-support">From this forecast, not an official weather warning.</p>
+    </section>
+
     <div class="wx-outlook">
         <section class="wx-card wx-rain-card" id="weatherPlan" aria-labelledby="rainHeading" hidden>
             <h2 id="rainHeading">Rain outlook</h2>
@@ -76,20 +82,27 @@ require_once __DIR__ . '/../shared/components/header.php';
 
         <section class="wx-card wx-timeline" id="hourlySection" aria-labelledby="hourlyHeading" hidden>
             <div class="wx-section-head">
-                <div><h2 id="hourlyHeading">Next 24 hours</h2><p class="wx-support">3-hour intervals · local time</p></div>
-                <div class="wx-segmented" role="group" aria-label="Forecast metric">
+                <div>
+                    <h2 id="hourlyHeading">Hourly forecast</h2>
+                    <p class="wx-support" id="hourlyNote">Every hour · local time</p>
+                </div>
+                <div class="wx-segmented wx-metric-switch" role="group" aria-label="Forecast metric">
                     <button type="button" data-metric="temperature" aria-pressed="true">Temp</button>
+                    <button type="button" data-metric="feels_like" aria-pressed="false">Feels</button>
                     <button type="button" data-metric="precipitation" id="precipitationMetric" aria-pressed="false">Rain</button>
                     <button type="button" data-metric="wind_speed" aria-pressed="false">Wind</button>
+                    <button type="button" data-metric="uv_index" aria-pressed="false">UV</button>
+                    <button type="button" data-metric="humidity" aria-pressed="false">Humidity</button>
                 </div>
             </div>
-            <div class="wx-chart-reading" id="forecastReading" aria-live="polite"></div>
-            <div class="wx-chart-scroll">
+            <p class="wx-brief" id="hourlyBrief"></p>
+            <div class="wx-chart-scroll" id="forecastScroll">
                 <div class="wx-chart-track" id="forecastTrack">
                     <canvas id="forecastGraph" aria-hidden="true"></canvas>
                     <div class="wx-chart-slots" id="forecastSlots" role="group" aria-label="Forecast times"></div>
                 </div>
             </div>
+            <div class="wx-chart-reading" id="forecastReading" aria-live="polite"></div>
         </section>
 
         <section class="wx-card wx-daylight" id="weatherDaylight" aria-labelledby="daylightHeading" hidden>
@@ -100,12 +113,16 @@ require_once __DIR__ . '/../shared/components/header.php';
                 <div><dt>Sunrise</dt><dd><time id="daylightSunrise"></time></dd></div>
                 <div><dt>Sunset</dt><dd><time id="daylightSunset"></time></dd></div>
             </dl>
+            <p class="wx-moon" id="moonPhase" hidden></p>
         </section>
     </div>
 
     <section class="wx-section" id="dailySection" aria-labelledby="dailyHeading" hidden>
         <div class="wx-section-head">
-            <h2 id="dailyHeading">Daily forecast</h2>
+            <div>
+                <h2 id="dailyHeading">Daily forecast</h2>
+                <p class="wx-support">Select a day for its hour-by-hour forecast</p>
+            </div>
             <div class="wx-segmented" role="group" aria-label="Forecast layout">
                 <button type="button" data-view="list" aria-pressed="true">List</button>
                 <button type="button" data-view="cards" aria-pressed="false">Cards</button>
@@ -114,17 +131,29 @@ require_once __DIR__ . '/../shared/components/header.php';
         <div id="weeklyForecast" class="wx-daily"></div>
     </section>
 
-    <section class="wx-section wx-card" id="currentWeather" aria-labelledby="currentHeading" hidden>
-        <h2 id="currentHeading">Current conditions</h2>
-        <div id="currentMetrics"></div>
+    <section class="wx-section" id="currentWeather" aria-labelledby="currentHeading" hidden>
+        <div class="wx-section-head">
+            <div>
+                <h2 id="currentHeading">Conditions now</h2>
+                <p class="wx-support" id="currentNote"></p>
+            </div>
+        </div>
+        <div class="wx-tiles" id="currentMetrics"></div>
     </section>
-    <p class="wx-source" id="weatherSource" hidden>Forecast and observations from OpenWeather.</p>
+    <p class="wx-source" id="weatherSource" hidden></p>
 </main>
 
-<dialog id="dayDetailModal" class="wx-dialog" aria-labelledby="weatherDayTitle">
+<dialog id="dayDetailModal" class="wx-dialog wx-day-dialog" aria-labelledby="weatherDayTitle">
     <header>
-        <h2 id="weatherDayTitle"></h2>
-        <form method="dialog"><button class="wx-button" aria-label="Close day details" autofocus>Close</button></form>
+        <div class="wx-dialog-title">
+            <h2 id="weatherDayTitle"></h2>
+            <p class="wx-support" id="weatherDaySubtitle"></p>
+        </div>
+        <div class="wx-dialog-actions">
+            <button type="button" class="wx-button wx-day-step" id="dayPrevious" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
+            <button type="button" class="wx-button wx-day-step" id="dayNext" aria-label="Next day"><span aria-hidden="true">›</span></button>
+            <form method="dialog"><button class="wx-button" aria-label="Close day details" autofocus>Close</button></form>
+        </div>
     </header>
     <div id="dayDetailContent" class="wx-dialog-body"></div>
 </dialog>

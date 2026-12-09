@@ -14,7 +14,7 @@ session_write_close();
 try {
     $place = weatherLocationForUser($db, (int) $user['id'], (int) $user['family_id']);
     $forecast = getForecastData($db, $place['lat'], $place['lon']);
-    $hour = $forecast['hourly'][0] ?? null;
+    $hour = weatherCurrentHour($forecast);
     if (!$hour) {
         throw new RuntimeException('No weather forecast');
     }
