@@ -37,6 +37,21 @@ CREATE TABLE message_reads (
     message_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NOT NULL,
     read_at DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY unique_read (message_id, user_id)
 ) ENGINE=InnoDB;
+CREATE TABLE message_settings (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, family_id BIGINT NOT NULL UNIQUE, max_messages INT DEFAULT 500,
+    auto_delete_days INT, allow_editing TINYINT(1) DEFAULT 1, edit_time_limit_minutes INT DEFAULT 15,
+    allow_deletion TINYINT(1) DEFAULT 1, require_admin_for_bulk TINYINT(1) DEFAULT 1,
+    created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE message_edit_history (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, message_id BIGINT NOT NULL, previous_content TEXT,
+    edited_by BIGINT NOT NULL, edited_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_message (message_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE message_search_index (
+    message_id BIGINT PRIMARY KEY, family_id BIGINT NOT NULL, search_content TEXT, has_media TINYINT(1) DEFAULT 0,
+    has_reactions TINYINT(1) DEFAULT 0, indexed_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_family (family_id), FULLTEXT KEY ft_search_content (search_content)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE typing_indicators (
     family_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,

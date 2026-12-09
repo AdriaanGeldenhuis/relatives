@@ -112,9 +112,27 @@ curl -fsS -b "$smoke_root/sender.cookie" "$base/messages/api/fetch.php?typing=1"
 sql -e 'UPDATE push_deliveries SET next_at=NOW()'
 php "$smoke_root/cron/push-deliveries.php"
 [[ $(sql -Nse 'SELECT reason FROM push_deliveries') == already_read ]]
-sql -e "UPDATE messages SET content='Edited fixture message', edited_at=NOW() WHERE id=$id"
+# Chat edit, delete, pin, bulk, upload and status changes are refused without this chat's token.
+chat_action() {
+    local token=()
+    [[ -z ${3:-} ]] || token=(-H "X-CSRF-Token: $3")
+    curl -sS -b "$smoke_root/sender.cookie" -o "$smoke_root/chat-action.json" -w '%{http_code}' "${token[@]}" \
+        -H 'Content-Type: application/json' --data "$2" "$base/messages/api/$1.php"
+}
+forged="{\"action\":\"delete\",\"message_id\":$id,\"message_ids\":[$id],\"content\":\"Forged\",\"status\":\"read\"}"
+for endpoint in edit delete pin bulk status upload; do
+    [[ $(chat_action "$endpoint" "$forged") == 403 && $(chat_action "$endpoint" "$forged" "$recipient_csrf") == 403 ]]
+done
+[[ $(sql -Nse "SELECT CONCAT(content, ':', edit_count, ':', deleted_at IS NULL) FROM messages WHERE id=$id") == 'Fixture message:0:1' ]]
+[[ $(chat_action edit "{\"message_id\":$id,\"content\":\"Edited fixture message\"}" "$csrf") == 200 ]]
 delta recipient 1 | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["messages"][0]["content"] === "Edited fixture message" ? 0 : 1);'
-sql -e "UPDATE messages SET deleted_at=NOW() WHERE id=$id"
+# Pinning is switched off on the server; the token only has to get the request that far.
+[[ $(chat_action pin "{\"message_id\":$id}" "$csrf") == 200 ]]
+grep -q 'Pin feature not yet enabled' "$smoke_root/chat-action.json"
+[[ $(chat_action bulk "{\"action\":\"mark_read\",\"message_ids\":[$id]}" "$csrf") == 200 ]]
+php -r '$r=json_decode(file_get_contents($argv[1]), true); exit($r["success"] && $r["message_ids"] === [$argv[2]] ? 0 : 1);' \
+    "$smoke_root/chat-action.json" "$id"
+[[ $(chat_action delete "{\"message_id\":$id}" "$csrf") == 200 ]]
 delta recipient 2 | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit(count($r["removed"]) === 1 ? 0 : 1);'
 
 {

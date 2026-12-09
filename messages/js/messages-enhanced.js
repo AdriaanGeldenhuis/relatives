@@ -130,7 +130,7 @@ async function saveEditedMessage(messageId) {
     try {
         const response = await fetch('/messages/api/edit.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.getElementById('sendBtn').dataset.csrf },
             body: JSON.stringify({
                 message_id: messageId,
                 content: newContent
@@ -425,7 +425,7 @@ async function performBulkAction(action) {
     try {
         const response = await fetch('/messages/api/bulk.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.getElementById('sendBtn').dataset.csrf },
             body: JSON.stringify({
                 action: action,
                 message_ids: Array.from(EnhancedMessageApp.selectedMessages)

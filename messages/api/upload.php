@@ -8,10 +8,16 @@
  */
 
 require_once __DIR__ . '/../../core/session_boot.php';
+require_once __DIR__ . '/../../core/CSRF.php';
 header('Content-Type: application/json');
 
 if (!isset($_SESSION['user_id'])) {
     echo json_encode(['success' => false, 'message' => 'Not authenticated']);
+    exit;
+}
+if (!CSRF::validate($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Reload chat and try again.']);
     exit;
 }
 
