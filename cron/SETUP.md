@@ -64,8 +64,8 @@ Check `scheduled_job_status` for the push, weather, reminder, geofence, and main
 ## Notifications: behaviour and diagnosis
 
 - The daily weather update is sent once a day at the time saved in Notifications → Settings, on the first minute job after that time. If no minute job runs then, it is still sent up to 4 hours late, never later. A failed build (for example OpenWeather down) is logged with its reason in `logs/php_errors.log` and retried every 5 minutes.
-- Quiet hours lower alerts instead of dropping them: during a category's quiet hours a push arrives without sound or vibration. High and urgent alerts and tests the person asks for keep their sound.
-- Weather updates and requested tests show their text on the lock screen. Chat, location and other family alerts still show only the sender and category.
+- Quiet hours lower alerts instead of dropping them: during quiet hours a push arrives without sound or vibration. Notifications → Settings sets one quiet period for every kind (stored on each `notification_preferences` row). High and urgent alerts (reminders, tasks due, alarms, SOS) and tests the person asks for keep their sound.
+- Alerts show what happened: the chat message itself, or the notification's title and text ("Shopping List Updated" / "Sam added "Milk" to Groceries"). A person who turns off Show previews in Notifications → Settings (`notification_settings.show_previews = 0`, applied by `migrations/notification-settings-v1.sql`) gets only the sender and kind, such as "Sam · New message". Weather updates and requested tests always show their text, location alerts always say who arrived where, and Who Did That? rounds never show the question.
 - A phone receives push only while the signed-in session that registered it is live. Opening the app signed in registers it again.
 - To find where one person's notifications stop, run on the host:
 

@@ -94,7 +94,7 @@
                 <li>OpenWeather receives the location or search term needed to return weather or place results.</li>
                 <li>Open-Meteo receives the coordinates of the place you view to return the hourly forecast, UV index and air quality.</li>
                 <li>Mapbox or OSRM receives the coordinates needed for directions.</li>
-                <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications. For the iPhone app it hands them to the Apple Push Notification service, which delivers them to the phone.</li>
+                <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications. With Show previews on (the default), the payload includes the alert’s text, such as a chat message; with it off (Notifications &gt; Settings), chat, shopping, calendar, schedule and notes alerts carry only who it is from and the kind of alert. For the iPhone app it hands them to the Apple Push Notification service, which delivers them to the phone.</li>
                 <li>Google Play or the Apple App Store, for subscriptions and purchase verification</li>
                 <li>OpenAI when you use an AI feature, such as voice chat, to process the text or transcript you submit and the context needed for that response</li>
             </ul>

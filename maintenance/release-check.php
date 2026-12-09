@@ -103,6 +103,7 @@ try {
         'Who Did That? migration' => 'RELATIVES_WHO_DID_THAT_SQL',
         'app crash reports migration' => 'RELATIVES_APP_CRASH_REPORTS_SQL',
         'chat receipts migration' => 'RELATIVES_CHAT_RECEIPTS_SQL',
+        'notification settings migration' => 'RELATIVES_NOTIFICATION_SETTINGS_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -178,6 +179,13 @@ try {
             $fail('The chat receipts migration is incomplete.');
         }
         echo "Chat receipts schema is ready.\n";
+    }
+    if (getenv('RELATIVES_NOTIFICATION_SETTINGS_SQL') !== false) {
+        $lookup->execute(['notification_settings']);
+        if (array_diff(['user_id', 'show_previews'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The notification settings migration is incomplete.');
+        }
+        echo "Notification settings schema is ready.\n";
     }
 } catch (Throwable) {
     $fail("Could not verify the release database.");

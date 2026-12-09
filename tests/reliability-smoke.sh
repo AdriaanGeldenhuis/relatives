@@ -25,6 +25,8 @@ sql < migrations/app-crash-reports-v1.sql
 sql < migrations/app-crash-reports-v1.sql
 sql < migrations/chat-receipts-v1.sql
 sql < migrations/chat-receipts-v1.sql
+sql < migrations/notification-settings-v1.sql
+sql < migrations/notification-settings-v1.sql
 fixture_hash=$(php -r 'echo password_hash("local-fixture-only", PASSWORD_BCRYPT);')
 sql <<SQL
 SET time_zone = '+02:00';
@@ -210,6 +212,55 @@ php "$smoke_root/cron/notification-reminders.php"
 [[ $(sql -Nse 'SELECT COUNT(*) FROM scheduled_deliveries') == 1 ]]
 [[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE user_id=2 AND type='calendar'") == 1 ]]
 printf 'Authenticated chat, history, attachments, typing, push queue and reminder checks passed.\n'
+
+# Notifications: the previews setting, one quiet period for every kind, alert text and folded inbox cards.
+recipient_csrf=$(chat_csrf recipient)
+preferences() {
+    curl -sS -b "$smoke_root/recipient.cookie" -H "X-CSRF-Token: $recipient_csrf" "$@" "$base/notifications/api/preferences.php"
+}
+preferences -G --data action=get |
+    php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["show_previews"] === true && $r["previews_available"] === true ? 0 : 1);'
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/recipient.cookie" --data action=update_previews \
+    --data show_previews=0 "$base/notifications/api/preferences.php") == 403 ]]
+[[ -z $(sql -Nse 'SELECT show_previews FROM notification_settings WHERE user_id=2') ]]
+preferences --data action=update_previews --data show_previews=0 | grep -q '"success":true'
+[[ $(sql -Nse 'SELECT show_previews FROM notification_settings WHERE user_id=2') == 0 ]]
+preferences --data action=update_quiet_hours --data enabled=1 --data start=22:30 --data end=06:15 | grep -q '"success":true'
+[[ $(sql -Nse "SELECT COUNT(*) FROM notification_preferences WHERE user_id=2 AND quiet_hours_enabled=1
+    AND quiet_hours_start='22:30:00' AND quiet_hours_end='06:15:00'") == 8 ]]
+[[ $(preferences -o /dev/null -w '%{http_code}' --data action=update_quiet_hours --data enabled=1 \
+    --data start=07:00 --data end=07:00) == 400 ]]
+php -r 'require $argv[1];
+    $chat = ["message_id" => 5, "sender_id" => 1];
+    $shown = PushOutbox::alert("message", "Fixture sender", $chat, "Fixture sender", "Dinner at 6?", true);
+    $hidden = PushOutbox::alert("message", "Fixture sender", $chat, "Fixture sender", "Dinner at 6?", false);
+    $list = PushOutbox::alert("shopping", "Fixture sender", [], "Shopping List Updated", "Fixture sender added Milk to Groceries", true);
+    $react = PushOutbox::alert("message", "Fixture sender", ["message_id" => 5, "reactor_id" => 1, "emoji" => "👍"], "Message Reaction", "x", true);
+    exit($shown === ["title" => "Fixture sender", "body" => "Dinner at 6?"]
+        && $hidden === ["title" => "Fixture sender", "body" => "New message"]
+        && $list === ["title" => "Shopping List Updated", "body" => "Fixture sender added Milk to Groceries"]
+        && $react === ["title" => "Fixture sender", "body" => "Reacted 👍 to your message"] ? 0 : 1);' \
+    "$smoke_root/core/PushOutbox.php"
+sql -e "SET time_zone='+02:00'; INSERT INTO notifications (user_id, from_user_id, type, category, title, message, data_json, action_url)
+    VALUES (2, 1, 'message', 'message', 'Fixture sender', 'Folded one', '{\"message_id\":901,\"sender_id\":1}', '/messages/'),
+           (2, 1, 'message', 'message', 'Fixture sender', 'Folded two', '{\"message_id\":902,\"sender_id\":1}', '/messages/')"
+read -r fold_one fold_two < <(sql -Nse "SELECT GROUP_CONCAT(id ORDER BY id SEPARATOR ' ') FROM notifications
+    WHERE user_id=2 AND message IN ('Folded one', 'Folded two')")
+curl -fsS -b "$smoke_root/recipient.cookie" "$base/notifications/?ajax=1" | php -r '
+    preg_match_all("/data-notification-ids=\"([0-9,]+)\"/", stream_get_contents(STDIN), $cards);
+    $holding = array_filter($cards[1], fn($ids) => array_intersect([$argv[1], $argv[2]], explode(",", $ids)));
+    exit(count($holding) === 1 && !array_diff([$argv[1], $argv[2]], explode(",", reset($holding))) ? 0 : 1);' "$fold_one" "$fold_two"
+inbox() {
+    curl -sS -b "$smoke_root/recipient.cookie" -H "X-CSRF-Token: $recipient_csrf" "$@" "$base/notifications/"
+}
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/recipient.cookie" --data action=mark_read \
+    --data "notification_ids=$fold_one,$fold_two" "$base/notifications/") == 403 ]]
+inbox --data action=mark_read --data "notification_ids=$fold_one,$fold_two" | grep -q '"success":true'
+[[ $(sql -Nse "SELECT SUM(is_read) FROM notifications WHERE id IN ($fold_one, $fold_two)") == 2 ]]
+inbox --data action=delete_notification --data "notification_ids=$fold_one,$fold_two,1x" | grep -q '"success":false'
+inbox --data action=delete_notification --data "notification_ids=$fold_one,$fold_two" | grep -q '"success":true'
+[[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE id IN ($fold_one, $fold_two)") == 0 ]]
+printf 'Notification settings, alert text and inbox checks passed.\n'
 
 # Use the legacy attachment column width to exercise the seven-photo save and reopen flow.
 base64 -d >"$smoke_root/fixture.png" <<'PNG'

@@ -196,7 +196,8 @@ class NotificationManager {
                 $stmt->execute([$data['from_user_id']]);
                 $sender = $stmt->fetchColumn() ?: null;
             }
-            $notification = PushOutbox::alert($data['type'], $sender, $data['data'] ?? [], $data['title'], $data['message']);
+            $notification = PushOutbox::alert($data['type'], $sender, $data['data'] ?? [], $data['title'], $data['message'],
+                PushOutbox::showsPreviews($this->db, (int) $data['user_id']));
             if ($quiet) {
                 $notification['sound'] = '';
             }

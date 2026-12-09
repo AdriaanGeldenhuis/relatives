@@ -18,6 +18,7 @@ final class PushOutbox
     private const JOB_LOCK = 'relatives:job:push-deliveries';
 
     private static ?WeakMap $availability = null;
+    private static ?WeakMap $settings = null;
     /** Whether this request already sent its own new alerts after the response. */
     private static bool $sentAfterResponse = false;
     private array $immediate = [];
@@ -36,21 +37,30 @@ final class PushOutbox
     }
 
     /**
-     * Lock-screen text for an alert. Family content stays in the app; a weather digest
-     * and a test the person asked for hold none, so their stored title and text are shown.
+     * Alert text for a phone or browser. With previews on (the default) it says what
+     * happened: the chat message itself, "Dad added "Milk" to Groceries", "Event
+     * Reminder: "Braai" starts in 30 minutes". With previews off it names only the
+     * sender and the category; a weather digest and a test the person asked for
+     * always show their text.
      */
     public static function alert(string $type, ?string $sender, array $data = [], ?string $title = null,
-        ?string $message = null): array
+        ?string $message = null, bool $preview = false): array
     {
         if ($type === 'who_did_that') {
             return ['title' => 'Who Did That?', 'body' => 'A new family round is ready to play.'];
         }
-        if ($type === 'weather' || !empty($data['test']) || !empty($data['device_test'])) {
-            $heading = self::plain($title, 80);
-            $text = self::plain($message, 240);
-            if ($heading !== '' && $text !== '') {
-                return ['title' => $heading, 'body' => $text];
-            }
+        $name = self::plain($sender, 80);
+        if ($type === 'message' && isset($data['reactor_id'])) {
+            $emoji = self::plain(is_string($data['emoji'] ?? null) ? $data['emoji'] : '', 16);
+            return ['title' => $name ?: 'Relatives',
+                'body' => $preview && $emoji !== '' ? "Reacted $emoji to your message" : 'Reacted to your message'];
+        }
+        $heading = self::plain($title, 80);
+        $text = self::plain($message, 240);
+        if (($preview || $type === 'weather' || !empty($data['test']) || !empty($data['device_test']))
+            && $heading !== '' && $text !== '') {
+            // A chat alert is titled by its sender, like a text message.
+            return ['title' => $type === 'message' && $name !== '' ? $name : $heading, 'body' => $text];
         }
         $category = match ($type) {
             'message' => 'Family chat', 'shopping' => 'Shopping',
@@ -58,7 +68,28 @@ final class PushOutbox
             'tracking' => 'Family tracking', 'weather' => 'Weather',
             'note' => 'Notes', default => 'Relatives update',
         };
-        return ['title' => trim($sender ?? '') ?: 'Relatives', 'body' => $category];
+        return ['title' => $name ?: 'Relatives', 'body' => $type === 'message' ? 'New message' : $category];
+    }
+
+    /** Whether a person lets alerts show what happened. Previews are on without a saved choice. */
+    public static function showsPreviews(PDO $db, int $user): bool
+    {
+        if (!self::hasSettings($db)) {
+            return true;
+        }
+        $stmt = $db->prepare('SELECT show_previews FROM notification_settings WHERE user_id = ?');
+        $stmt->execute([$user]);
+        $value = $stmt->fetchColumn();
+        return $value === false || (bool) $value;
+    }
+
+    /** Whether the notification_settings table exists (migrations/notification-settings-v1.sql). */
+    public static function hasSettings(PDO $db): bool
+    {
+        self::$settings ??= new WeakMap();
+        return self::$settings[$db] ??= (bool) $db->query(
+            "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notification_settings'"
+        )->fetchColumn();
     }
 
     /**
@@ -222,17 +253,21 @@ final class PushOutbox
         $lease = bin2hex(random_bytes(16));
         $scope = $only ? ' AND d.notification_id IN (' . implode(',', array_fill(0, count($only), '?')) . ')' : '';
         $locationVisible = LocationNotice::visible($this->db);
+        $settings = self::hasSettings($this->db);
+        $previews = $settings ? 'COALESCE(ns.show_previews, 1)' : '1';
+        $settingsJoin = $settings ? 'LEFT JOIN notification_settings ns ON ns.user_id = u.id' : '';
         $select = $this->db->prepare("SELECT d.*, n.type, n.category, n.action_url, n.priority, n.data_json, n.is_read,
                 n.title AS notice_title, n.message AS notice_message,
                 UNIX_TIMESTAMP(d.expires_at) AS expires_unix, $locationVisible AS location_visible,
                 sender.full_name AS sender_name, u.status AS user_status, f.timezone,
                 p.enabled, p.push_enabled, p.sound_enabled, p.vibrate_enabled,
-                p.quiet_hours_enabled, p.quiet_hours_start, p.quiet_hours_end, privacy.allow_messages
+                p.quiet_hours_enabled, p.quiet_hours_start, p.quiet_hours_end, privacy.allow_messages,
+                $previews AS show_previews
             FROM push_deliveries d LEFT JOIN notifications n ON n.id = d.notification_id AND n.user_id = d.user_id
             LEFT JOIN users u ON u.id = d.user_id LEFT JOIN families f ON f.id = u.family_id
             LEFT JOIN users sender ON sender.id = n.from_user_id AND sender.family_id = u.family_id
             LEFT JOIN notification_preferences p ON p.user_id = u.id AND p.category = n.category
-            LEFT JOIN user_privacy_settings privacy ON privacy.user_id = u.id
+            LEFT JOIN user_privacy_settings privacy ON privacy.user_id = u.id $settingsJoin
             WHERE d.state = 'pending' AND d.next_at <= NOW() AND (d.lease_until IS NULL OR d.lease_until <= NOW())
             $scope ORDER BY d.next_at, d.id LIMIT 30");
         $select->execute($only);
@@ -267,7 +302,8 @@ final class PushOutbox
             $location = $job['type'] === 'tracking';
             $content = $location
                 ? LocationNotice::content($data, $job['sender_name'], $job['timezone'])
-                : self::alert($job['type'], $job['sender_name'], $data, $job['notice_title'], $job['notice_message']);
+                : self::alert($job['type'], $job['sender_name'], $data, $job['notice_title'], $job['notice_message'],
+                    (bool) $job['show_previews']);
             if ($content === null || ($location && !(bool) $job['location_visible'])) {
                 $this->finish($job, 'skipped', 'location_unavailable');
                 continue;
@@ -292,9 +328,6 @@ final class PushOutbox
                 $payload['message_id'] = (string) $data['message_id'];
                 if (isset($data['sender_id'])) {
                     $payload['new_message'] = '1';
-                    $payload['body'] = 'New message';
-                } elseif (isset($data['reactor_id'])) {
-                    $payload['body'] = 'Reacted to your message';
                 }
             }
             if ($job['channel'] === 'fcm') {

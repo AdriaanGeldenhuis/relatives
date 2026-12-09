@@ -25,6 +25,14 @@ if (!$user) {
 
 header('Content-Type: application/json');
 
+// Every change needs the page's CSRF token, as on the Notifications page itself.
+require_once __DIR__ . '/../../core/CSRF.php';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !CSRF::validate((string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'Reload Notifications and try again.']);
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     try {
         switch ($_POST['action']) {
