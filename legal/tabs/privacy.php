@@ -1,6 +1,6 @@
 <div class="doc-header">
     <h2 class="doc-title">Relatives Privacy Policy</h2>
-    <p class="doc-updated">Last updated <time datetime="2026-11-30">30 November 2026</time></p>
+    <p class="doc-updated">Last updated <time datetime="2026-12-09">9 December 2026</time></p>
 </div>
 
 <div class="doc-body">
@@ -92,6 +92,7 @@
                 <li>Hosting providers store account data and family content so Relatives can run.</li>
                 <li>Our email delivery provider receives the email address and message needed to deliver account emails, such as password resets.</li>
                 <li>OpenWeather receives the location or search term needed to return weather or place results.</li>
+                <li>Open-Meteo receives the coordinates of the place you view to return the hourly forecast, UV index and air quality.</li>
                 <li>Mapbox or OSRM receives the coordinates needed for directions.</li>
                 <li>Firebase Cloud Messaging receives device registration tokens and the notification payload to deliver push notifications. For the iPhone app it hands them to the Apple Push Notification service, which delivers them to the phone.</li>
                 <li>Google Play or the Apple App Store, for subscriptions and purchase verification</li>

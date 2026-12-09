@@ -62,7 +62,7 @@ try {
     if ($action === 'search') {
         weatherResponse(['results' => searchLocation($_GET['q'] ?? '')]);
     }
-    if (!in_array($action, ['current', 'forecast', 'hourly', 'detailed'], true)) {
+    if (!in_array($action, ['current', 'forecast', 'hourly', 'detailed', 'air'], true)) {
         throw new InvalidArgumentException('Invalid weather action.');
     }
 
@@ -70,6 +70,9 @@ try {
     $lon = weatherCoordinate($_GET['lon'] ?? WEATHER_DEFAULT_PLACE['lon'], 180);
     if ($action === 'current') {
         weatherResponse(getCurrentWeather($db, $lat, $lon));
+    }
+    if ($action === 'air') {
+        weatherResponse(getAirQuality($db, $lat, $lon));
     }
     $date = $_GET['date'] ?? null;
     if ($action === 'detailed' && $date !== null) {
@@ -82,7 +85,14 @@ try {
 
     $data = getForecastData($db, $lat, $lon);
     if ($action === 'hourly') {
-        weatherResponse(['hourly' => array_slice($data['hourly'], 0, 8), 'location_name' => $data['location_name']]);
+        $first = weatherCurrentHour($data);
+        $upcoming = array_values(array_filter($data['hourly'],
+            static fn(array $hour): bool => $first !== null && $hour['timestamp'] >= $first['timestamp']));
+        weatherResponse([
+            'hourly' => array_slice($upcoming, 0, intdiv(24, max(1, (int)$data['interval_hours']))),
+            'interval_hours' => $data['interval_hours'],
+            'location_name' => $data['location_name']
+        ]);
     }
     if ($action === 'detailed') {
         $date ??= gmdate('Y-m-d', time() + $data['timezone']);

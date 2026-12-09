@@ -25,6 +25,7 @@ function renderWeatherHero(): void
                     <div>
                         <strong data-sky-condition>Loading current weather…</strong>
                         <p data-sky-feels hidden></p>
+                        <p class="wx-hero-range" id="weatherHeroRange" hidden></p>
                     </div>
                 </div>
                 <p class="wx-observation" id="weatherHeroSummary" hidden></p>
