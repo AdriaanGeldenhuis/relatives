@@ -186,7 +186,48 @@ try {
             echo json_encode([
                 'success' => true,
                 'preferences' => $prefs,
+                'show_previews' => PushOutbox::showsPreviews($db, $userId),
+                'previews_available' => PushOutbox::hasSettings($db),
                 'weather_schedule' => $weatherSchedule,
+                'weather_status' => notificationWeatherStatusOrNull($db, $userId, (int) $user['family_id']),
+            ]);
+            break;
+
+        case 'update_previews':
+            if (!PushOutbox::hasSettings($db)) {
+                Response::error('This setting is not available yet. Try again after the next update.', 503);
+            }
+            $show = (int) (($_POST['show_previews'] ?? '') === '1');
+            $db->prepare('INSERT INTO notification_settings (user_id, show_previews) VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE show_previews = VALUES(show_previews)')
+                ->execute([$userId, $show]);
+            Response::success(['show_previews' => (bool) $show]);
+            break;
+
+        case 'update_quiet_hours':
+            // One quiet period for every kind of notification.
+            $enabled = (int) (($_POST['enabled'] ?? '') === '1');
+            $clocks = [];
+            foreach (['start', 'end'] as $name) {
+                $clock = $_POST[$name] ?? '';
+                if (!is_string($clock) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $clock)) {
+                    Response::error('Enter a valid quiet-hours time.');
+                }
+                $clocks[$name] = $clock . ':00';
+            }
+            if ($enabled && $clocks['start'] === $clocks['end']) {
+                Response::error('Quiet hours need a different start and end time.');
+            }
+            $stmt = $db->prepare('INSERT INTO notification_preferences
+                    (user_id, category, quiet_hours_enabled, quiet_hours_start, quiet_hours_end)
+                VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE quiet_hours_enabled = VALUES(quiet_hours_enabled),
+                    quiet_hours_start = VALUES(quiet_hours_start), quiet_hours_end = VALUES(quiet_hours_end)');
+            $db->beginTransaction();
+            foreach (['message', 'shopping', 'calendar', 'schedule', 'tracking', 'weather', 'note', 'system'] as $category) {
+                $stmt->execute([$userId, $category, $enabled, $clocks['start'], $clocks['end']]);
+            }
+            $db->commit();
+            Response::success([
                 'weather_status' => notificationWeatherStatusOrNull($db, $userId, (int) $user['family_id']),
             ]);
             break;
