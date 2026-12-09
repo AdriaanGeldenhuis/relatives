@@ -23,7 +23,7 @@
     <ul>
         <li>Notes (text or audio)</li>
         <li>Shopping lists & items</li>
-        <li>Messages</li>
+        <li>Messages, and whether each family member's app has received and read them (shown to the sender as ticks)</li>
         <li>Calendar events</li>
         <li>Schedules</li>
         <li>Uploaded media (if applicable)</li>

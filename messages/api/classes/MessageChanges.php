@@ -153,6 +153,69 @@ final class MessageChanges
         ];
     }
 
+    /**
+     * Move a member's delivered and read marks forward (never back). Until the
+     * chat receipts migration has run there is nowhere to record them, and chat
+     * carries on without ticks.
+     */
+    public static function advanceReceipt(PDO $db, int $family, int $user, int $delivered, int $read = 0): void
+    {
+        $delivered = max($delivered, $read);
+        if ($delivered < 1) {
+            return;
+        }
+        try {
+            $db->prepare('INSERT INTO message_receipts (family_id, user_id, delivered_upto, read_upto) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE delivered_upto = GREATEST(delivered_upto, VALUES(delivered_upto)),
+                    read_upto = GREATEST(read_upto, VALUES(read_upto))')
+                ->execute([$family, $user, $delivered, $read]);
+        } catch (PDOException $error) {
+            if ($error->getCode() !== '42S02') {
+                throw $error;
+            }
+        }
+    }
+
+    /** A chat alert reached this member's phone: their app has received that message. */
+    public static function deliveredByAlert(PDO $db, int $family, int $user, int $messageId): void
+    {
+        // Alerts about reactions point at the member's own message; only a message from someone else counts.
+        $stmt = $db->prepare('SELECT 1 FROM messages WHERE id = ? AND family_id = ? AND user_id <> ? AND deleted_at IS NULL');
+        $stmt->execute([$messageId, $family, $user]);
+        if ($stmt->fetchColumn()) {
+            self::advanceReceipt($db, $family, $user, $messageId);
+        }
+    }
+
+    /**
+     * Every other active member's marks, for the sender's ticks. `joined` lets the
+     * chat leave out members who joined after a message was sent. Null until the
+     * chat receipts migration has run.
+     */
+    public static function receipts(PDO $db, int $family, int $user): ?array
+    {
+        try {
+            $stmt = $db->prepare("SELECT u.id, u.full_name, COALESCE(UNIX_TIMESTAMP(u.created_at), 0) AS joined,
+                    COALESCE(r.delivered_upto, 0) AS delivered_upto, COALESCE(r.read_upto, 0) AS read_upto
+                FROM users u LEFT JOIN message_receipts r ON r.family_id = u.family_id AND r.user_id = u.id
+                WHERE u.family_id = ? AND u.id <> ? AND u.status = 'active'
+                ORDER BY u.full_name, u.id");
+            $stmt->execute([$family, $user]);
+        } catch (PDOException $error) {
+            if ($error->getCode() !== '42S02') {
+                throw $error;
+            }
+            return null;
+        }
+        return array_map(static fn (array $row): array => [
+            'user_id' => (string) $row['id'],
+            'name' => (string) $row['full_name'],
+            'joined' => (int) $row['joined'],
+            'delivered' => (string) $row['delivered_upto'],
+            'read' => (string) $row['read_upto'],
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     public static function markRead(PDO $db, int $family, int $user, array $ids): array
     {
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
@@ -179,6 +242,8 @@ final class MessageChanges
                         JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(data_json), data_json, NULL), '$.message_id')) IN ($slots)))");
                 $update->execute([$user, ...$paths, ...array_map('strval', $visible)]);
                 $notifications = $update->rowCount();
+                $newest = max(array_map('intval', $visible));
+                self::advanceReceipt($db, $family, $user, $newest, $newest);
             }
             $db->commit();
             return ['message_ids' => array_map('strval', $visible), 'marked_count' => $marked, 'notifications_read' => $notifications];

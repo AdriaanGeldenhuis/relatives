@@ -102,6 +102,7 @@ try {
         'Rumblejack scores migration' => 'RELATIVES_RUMBLEJACK_SCORES_SQL',
         'Who Did That? migration' => 'RELATIVES_WHO_DID_THAT_SQL',
         'app crash reports migration' => 'RELATIVES_APP_CRASH_REPORTS_SQL',
+        'chat receipts migration' => 'RELATIVES_CHAT_RECEIPTS_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -170,6 +171,13 @@ try {
             $fail('The app crash reports migration is incomplete.');
         }
         echo "App crash reports schema is ready.\n";
+    }
+    if (getenv('RELATIVES_CHAT_RECEIPTS_SQL') !== false) {
+        $lookup->execute(['message_receipts']);
+        if (array_diff(['family_id', 'user_id', 'delivered_upto', 'read_upto'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The chat receipts migration is incomplete.');
+        }
+        echo "Chat receipts schema is ready.\n";
     }
 } catch (Throwable) {
     $fail("Could not verify the release database.");

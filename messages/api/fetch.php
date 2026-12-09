@@ -61,6 +61,13 @@ try {
                 $data['typing'] = ChatTyping::members($db, $family, $userId);
             }
         }
+        // The messages this answer carries have reached this member: the senders' second tick.
+        if ($data['messages']) {
+            MessageChanges::advanceReceipt($db, $family, $userId, max(array_map('intval', array_column($data['messages'], 'id'))));
+        }
+        if (($_GET['typing'] ?? null) === '1' && ($receipts = MessageChanges::receipts($db, $family, $userId)) !== null) {
+            $data['receipts'] = $receipts;
+        }
     }
     $db->commit();
     Response::json(['success' => true, 'count' => count($data['messages']), 'since' => $since, 'timestamp' => time()] + $data);
