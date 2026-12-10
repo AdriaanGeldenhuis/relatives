@@ -86,6 +86,20 @@ test('reads times, ranges and lengths', () => {
     assert.deepEqual([fields.startTime, fields.date, fields.title], ['19:00', '2026-12-10', 'Read book']);
 });
 
+test('an end without am or pm follows the start, and tonight means the evening', () => {
+    let fields = read('Work 9am-5');
+    assert.deepEqual([fields.startTime, fields.endTime, fields.endDate], ['09:00', '17:00', '2026-12-10']);
+    fields = read('Visit 2pm to 4');
+    assert.deepEqual([fields.startTime, fields.endTime, fields.endDate], ['14:00', '16:00', '2026-12-10']);
+    fields = read('Late 22:00 to 1');
+    assert.deepEqual([fields.endTime, fields.endDate], ['01:00', '2026-12-11']);
+    fields = read('Dinner tonight at 8');
+    assert.deepEqual([fields.startTime, fields.date], ['20:00', '2026-12-10']);
+    assert.equal(read('Movie tonight 8:30').startTime, '20:30');
+    assert.equal(read('Bed tonight at 11pm').startTime, '23:00');
+    assert.equal(read('Walk tomorrow at 8').startTime, '08:00');
+});
+
 test('an event past midnight ends the next day, and a late start without an end stays on its day', () => {
     let fields = read('Party sat 8pm-1am');
     assert.deepEqual([fields.date, fields.startTime, fields.endTime, fields.endDate], ['2026-12-12', '20:00', '01:00', '2026-12-13']);

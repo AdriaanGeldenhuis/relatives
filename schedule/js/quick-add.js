@@ -161,9 +161,11 @@
         take(new RegExp(`\\s(?:from\\s+)?${T}\\s*(?:-|–|to|until|till)\\s*${T}${END}`, 'gi'),
             (match, h1, m1, mer1, h2, m2, mer2) => {
                 if (start !== null || !(m1 || m2 || mer1 || mer2)) return false;
-                const to = clock(h2, m2, mer2);
+                let to = clock(h2, m2, mer2);
                 let from = clock(h1, m1, mer1 || mer2);
                 if (from !== null && to !== null && !mer1 && mer2 && from >= to) from = clock(h1, m1, mer2 === 'pm' ? 'am' : 'pm');
+                // "9am-5": an end without am or pm is the first reading of it after the start ("2pm-4" is 16:00).
+                if (from !== null && to !== null && !mer2 && Number(h2) <= 12 && to <= from && to + 720 > from) to += 720;
                 if (from === null || to === null) return false;
                 start = from;
                 end = to;
@@ -179,8 +181,10 @@
                 }
             });
         const single = (hours, minutes, meridiem, guess) => {
-            const value = start === null ? clock(hours, minutes, meridiem, guess) : null;
+            let value = start === null ? clock(hours, minutes, meridiem, guess) : null;
             if (value === null) return false;
+            // "tonight at 8" is 20:00, not 08:00.
+            if (evening && !meridiem && Number(hours) >= 1 && Number(hours) <= 11 && value < 720) value += 720;
             start = value;
         };
         take(new RegExp(`\\s(?:at\\s+)?(\\d{1,2})[:h](\\d{2})\\s*(am|pm)?${END}`, 'gi'), (match, h, m, mer) => single(h, m, mer));

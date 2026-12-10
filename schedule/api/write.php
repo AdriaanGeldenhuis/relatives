@@ -466,6 +466,8 @@ function scheduleMoveEvents(PDO $db, int $familyId, array $moves): array
     $moved = [];
     $found = 0;
     $running = 0;
+    // Lowest id first: an original event is always locked before its occurrences.
+    usort($moves, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
     $db->beginTransaction();
     try {
         foreach ($moves as [$id, $target]) {
@@ -520,12 +522,17 @@ function scheduleDeleteFollowing(PDO $db, int $familyId, int $id): int
 {
     $db->beginTransaction();
     try {
+        // The series' original event is locked before its occurrences, as when a series is extended or edited.
+        $parent = $db->prepare('SELECT recurrence_parent_id FROM events WHERE id = ? AND family_id = ?');
+        $parent->execute([$id, $familyId]);
+        if ($parentId = (int)$parent->fetchColumn()) {
+            $db->prepare('SELECT id FROM events WHERE id = ? AND family_id = ? FOR UPDATE')->execute([$parentId, $familyId]);
+        }
         $event = scheduleLockEvent($db, $familyId, $id);
         if ($event['status'] === 'in_progress' && $event['focus_mode']) {
             throw new DomainException('This event is unavailable or has an active focus session.');
         }
         $seriesId = (int)($event['recurrence_parent_id'] ?: $event['id']);
-        $db->prepare('SELECT id FROM events WHERE id = ? AND family_id = ? FOR UPDATE')->execute([$seriesId, $familyId]);
         $stmt = $db->prepare("UPDATE events SET status = 'cancelled' WHERE family_id = ? AND id = ?");
         $stmt->execute([$familyId, $id]);
         $count = $stmt->rowCount();
