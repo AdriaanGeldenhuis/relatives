@@ -8,7 +8,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 require_once __DIR__ . '/../../core/bootstrap.php';
 require_once __DIR__ . '/../../core/CSRF.php';
-require_once __DIR__ . '/../planner.php';
+require_once __DIR__ . '/../series.php';
 $user = (new Auth($db))->getCurrentUser();
 if (!$user) {
     unset($_SESSION['user_id']);
@@ -20,6 +20,7 @@ $csrfToken = CSRF::generate();
 $day = scheduleDate($_GET['date'] ?? null) ?? new DateTimeImmutable('today');
 $date = $day->format('Y-m-d');
 $tomorrow = $day->modify('+1 day');
+scheduleExtendSeriesQuietly($db, (int)$user['family_id'], $tomorrow);
 $events = scheduleEvents($db, (int)$user['family_id'], $day, $tomorrow);
 $types = scheduleTypes();
 $allDay = [];

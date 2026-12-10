@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           git ls-files -z '*.php' | xargs -0 -r -n1 php -l >/dev/null
           git ls-files -z '*.js' '*.cjs' | xargs -0 -r -n1 node --check
-          node --test tracking/tests/wake-ui.test.cjs tests/rumblejack.test.cjs tests/rumblejack-offline.test.cjs tests/rumblejack-scoring.test.cjs tests/rumblejack-input.test.cjs tests/rumblejack-art.test.cjs
+          node --test tracking/tests/wake-ui.test.cjs tests/schedule-quick-add.test.cjs tests/rumblejack.test.cjs tests/rumblejack-offline.test.cjs tests/rumblejack-scoring.test.cjs tests/rumblejack-input.test.cjs tests/rumblejack-art.test.cjs
           composer install --no-dev --no-interaction --prefer-dist --no-scripts --optimize-autoloader
       - name: Check authenticated chat, reminders, tracking and Who Did That?
         shell: bash
@@ -49,12 +49,17 @@ jobs:
           RELATIVES_TRACKING_TEST_DSN: mysql:host=127.0.0.1;port=3307;dbname=relatives_tracking_test;charset=utf8mb4
           RELATIVES_TRACKING_TEST_USER: root
           RELATIVES_TRACKING_TEST_PASSWORD: release-fixture
+          RELATIVES_SCHEDULE_TEST_DSN: mysql:host=127.0.0.1;port=3307;dbname=relatives_schedule_test;charset=utf8mb4
+          RELATIVES_SCHEDULE_TEST_USER: root
+          RELATIVES_SCHEDULE_TEST_PASSWORD: release-fixture
         run: |
           set -euo pipefail
           docker exec -e MYSQL_PWD=release-fixture "$FIXTURE_DB_CONTAINER" mariadb -uroot \
             -e 'CREATE DATABASE relatives_tracking_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-                CREATE DATABASE relatives_who_did_that_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+                CREATE DATABASE relatives_who_did_that_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+                CREATE DATABASE relatives_schedule_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
           php tracking/tests/reliability.php
+          php tests/schedule-series.php
           bash tests/reliability-smoke.sh "$FIXTURE_DB_CONTAINER"
           bash tests/who-did-that-smoke.sh "$FIXTURE_DB_CONTAINER"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -147,8 +152,9 @@ jobs:
           app_crash_reports_sql=$(base64 -w0 migrations/app-crash-reports-v1.sql)
           chat_receipts_sql=$(base64 -w0 migrations/chat-receipts-v1.sql)
           notification_settings_sql=$(base64 -w0 migrations/notification-settings-v1.sql)
+          schedule_series_sql=$(base64 -w0 migrations/schedule-series-v1.sql)
           ssh -F "$temp/ssh_config" relatives-production \
-            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql' RELATIVES_WHO_DID_THAT_SQL='$who_did_that_sql' RELATIVES_APP_CRASH_REPORTS_SQL='$app_crash_reports_sql' RELATIVES_CHAT_RECEIPTS_SQL='$chat_receipts_sql' RELATIVES_NOTIFICATION_SETTINGS_SQL='$notification_settings_sql'; $preflight" \
+            "export RELATIVES_RELEASE_ROOT='${DEPLOY_PATH%/}' DEPLOY_PHP='$DEPLOY_PHP' RELATIVES_TRACKING_EVIDENCE_SQL='$tracking_evidence_sql' RELATIVES_TRACKING_LIVE_SQL='$tracking_live_sql' RELATIVES_TRACKING_INVITES_SQL='$tracking_invites_sql' RELATIVES_FLASH_ROUNDS_SQL='$flash_rounds_sql' RELATIVES_RUMBLEJACK_SCORES_SQL='$rumblejack_scores_sql' RELATIVES_WHO_DID_THAT_SQL='$who_did_that_sql' RELATIVES_APP_CRASH_REPORTS_SQL='$app_crash_reports_sql' RELATIVES_CHAT_RECEIPTS_SQL='$chat_receipts_sql' RELATIVES_NOTIFICATION_SETTINGS_SQL='$notification_settings_sql' RELATIVES_SCHEDULE_SERIES_SQL='$schedule_series_sql'; $preflight" \
             < maintenance/release-check.php
           mkdir "$temp/site"
           # Keep the SSH files private and stage web files with their normal read permissions.
@@ -255,7 +261,8 @@ jobs:
             fi
           done
           echo 'Verified sign-in requirements for current and legacy chat attachment links'
-          for asset in calendar/js/calendar.js schedule/js/schedule.js schedule/timeline/js/timeline.js \
+          for asset in calendar/js/calendar.js schedule/js/schedule.js schedule/js/quick-add.js \
+            shared/js/event-view.js schedule/timeline/js/timeline.js \
             holiday_traveling/assets/js/holiday.js holiday_traveling/assets/css/holiday.css \
             shopping/js/shopping.js messages/js/messages-enhanced.js collage/css/collage.css \
             collage/js/collage.images.js collage/js/collage.init.js collage/js/collage.layouts.js \

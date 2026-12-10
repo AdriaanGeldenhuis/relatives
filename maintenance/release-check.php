@@ -104,6 +104,7 @@ try {
         'app crash reports migration' => 'RELATIVES_APP_CRASH_REPORTS_SQL',
         'chat receipts migration' => 'RELATIVES_CHAT_RECEIPTS_SQL',
         'notification settings migration' => 'RELATIVES_NOTIFICATION_SETTINGS_SQL',
+        'schedule series migration' => 'RELATIVES_SCHEDULE_SERIES_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -186,6 +187,13 @@ try {
             $fail('The notification settings migration is incomplete.');
         }
         echo "Notification settings schema is ready.\n";
+    }
+    if (getenv('RELATIVES_SCHEDULE_SERIES_SQL') !== false) {
+        $lookup->execute(['events']);
+        if (!in_array('recurrence_slot', $lookup->fetchAll(PDO::FETCH_COLUMN), true)) {
+            $fail('The schedule series migration is incomplete.');
+        }
+        echo "Schedule repeating events schema is ready.\n";
     }
 } catch (Throwable) {
     $fail("Could not verify the release database.");

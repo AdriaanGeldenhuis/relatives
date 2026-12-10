@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/session_boot.php';
-require_once __DIR__ . '/planner.php';
+require_once __DIR__ . '/series.php';
 
 $ajax = ($_GET['ajax'] ?? null) === '1';
 header('Cache-Control: private, no-store');
@@ -53,12 +53,21 @@ $types = scheduleTypes();
 
 $familyMembers = scheduleFamilyMembers($db, $familyId);
 $weekStart = $day->modify('monday this week');
+scheduleExtendSeriesQuietly($db, $familyId, $weekStart->modify('+7 days'));
 $weekEvents = scheduleEvents($db, $familyId, $weekStart, $weekStart->modify('+7 days'));
 $events = scheduleOnDay($weekEvents, $day);
-foreach ($events as &$event) {
-    $event['version'] = scheduleEventVersion($event);
+$todayDate = new DateTimeImmutable('today');
+// Today's agenda also lists open tasks from the past two weeks, so nothing unfinished is forgotten.
+$earlier = $viewMode === 'day' && $day == $todayDate
+    ? scheduleEarlier(scheduleEvents($db, $familyId, $todayDate->modify('-14 days'), $todayDate), $todayDate) : [];
+foreach ([&$events, &$earlier] as &$list) {
+    foreach ($list as &$event) {
+        $event['version'] = scheduleEventVersion($event);
+        $event['carry'] = scheduleCarriesOver($event);
+    }
+    unset($event);
 }
-unset($event);
+unset($list);
 
 $activeFocusSession = scheduleActiveFocus($db, $familyId, (int)$user['id']);
 if ($ajax) {
@@ -66,7 +75,7 @@ if ($ajax) {
     require __DIR__ . '/agenda.php';
     $html = ob_get_clean();
     header('Content-Type: application/json; charset=utf-8');
-    echo scheduleJson(['html' => $html, 'events' => $events, 'date' => $selectedDate, 'view' => $viewMode,
+    echo scheduleJson(['html' => $html, 'events' => $events, 'earlierEvents' => $earlier, 'date' => $selectedDate, 'view' => $viewMode,
         'activeFocusSession' => $activeFocusSession, 'selectedEvent' => $selectedEvent, 'notice' => $notice,
         'addUrl' => scheduleAddUrl($selectedDate, $viewMode)]);
     exit;
@@ -77,10 +86,12 @@ $pageCSS = ['/schedule/css/schedule.css?build=' . filemtime(__DIR__ . '/css/sche
 $pageJS = [
     '/shared/js/event-editor.js',
     '/shared/js/event-view.js',
+    '/schedule/js/quick-add.js',
     '/schedule/js/schedule.js'
 ];
 $pageJSVersion = substr(hash('sha256',
     hash_file('sha256', __DIR__ . '/js/schedule.js')
+    . hash_file('sha256', __DIR__ . '/js/quick-add.js')
     . hash_file('sha256', __DIR__ . '/../shared/js/event-editor.js')
     . hash_file('sha256', __DIR__ . '/../shared/js/event-view.js')
 ), 0, 16);
@@ -107,6 +118,22 @@ require_once __DIR__ . '/../shared/components/header.php';
         </div>
         <?php renderFamilyScene('planner'); ?>
     </header>
+    <form class="planner-quick-add" id="quickAddForm" autocomplete="off" hidden>
+        <label for="quickAddInput" class="planner-sr-only">Quick add</label>
+        <span class="planner-quick-icon" aria-hidden="true">＋</span>
+        <input id="quickAddInput" type="text" maxlength="300" enterkeyhint="done" spellcheck="true"
+            placeholder="Add “Dentist tomorrow 2pm”"
+            aria-describedby="quickAddPreview quickAddHelp">
+        <button type="submit" class="btn btn-primary" id="quickAddButton">Add</button>
+        <p class="planner-quick-preview" id="quickAddPreview" aria-live="polite"></p>
+        <details class="planner-quick-help">
+            <summary>What can I type?</summary>
+            <p id="quickAddHelp">A title with a day (<em>today</em>, <em>tomorrow</em>, <em>friday</em>, <em>24 dec</em>, <em>in 3 days</em>),
+                a time (<em>14:30</em>, <em>9am</em>, <em>2-4pm</em>, <em>for 30 min</em>), <em>@name</em> to assign it,
+                <em>#work</em> or <em>#study</em> for its type, <em>!</em> for high priority and <em>every week</em> to repeat.
+                Without a time it becomes an all-day task. Shortcut: press Q.</p>
+        </details>
+    </form>
     <?php require __DIR__ . '/agenda.php'; ?>
 </main>
 
@@ -218,7 +245,8 @@ require_once __DIR__ . '/../shared/components/header.php';
 </dialog>
 
 <script type="application/json" id="scheduleData"><?= scheduleJson([
-    'selectedDate' => $selectedDate, 'viewMode' => $viewMode, 'allEvents' => $events, 'types' => $types,
+    'selectedDate' => $selectedDate, 'viewMode' => $viewMode, 'allEvents' => $events, 'earlierEvents' => $earlier, 'types' => $types,
+    'members' => array_map(static fn(array $member): array => ['id' => (string)$member['id'], 'name' => $member['full_name']], $familyMembers),
     'csrf' => $csrfToken, 'activeFocusSession' => $activeFocusSession, 'selectedEvent' => $selectedEvent, 'notice' => $notice,
     'userId' => (int)$user['id']
 ]) ?></script>

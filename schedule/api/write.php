@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const SCHEDULE_REPEAT_RULES = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
+require_once __DIR__ . '/../series.php';
 
 function schedulePost(string $key, string $fallback = ''): string
 {
@@ -43,6 +43,43 @@ function scheduleEventIds(): array
     return array_values(array_unique($ids));
 }
 
+/**
+ * Reads a move: event_ids with the day to start on (date) or a number of days (days),
+ * or shifts, a list of {id, days} as a move returns it (to undo that move).
+ */
+function scheduleMoves(): array
+{
+    $shifts = schedulePost('shifts');
+    if ($shifts !== '') {
+        $list = json_decode($shifts, true);
+        if (!is_array($list) || !array_is_list($list) || !$list || count($list) > 500) {
+            throw new DomainException('Select between 1 and 500 events.');
+        }
+        return array_map(static function (mixed $item): array {
+            $id = is_array($item) ? eventNoteId($item['id'] ?? null) : null;
+            $days = is_array($item) ? filter_var($item['days'] ?? null, FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => -3660, 'max_range' => 3660]]) : false;
+            if (!$id || $days === false) {
+                throw new DomainException('Invalid event selection.');
+            }
+            return [$id, $days];
+        }, $list);
+    }
+    $ids = scheduleEventIds();
+    if (schedulePost('date') !== '') {
+        $date = scheduleDate(schedulePost('date'));
+        if (!$date) {
+            throw new DomainException('Choose a valid date.');
+        }
+        return array_map(static fn(int $id): array => [$id, $date], $ids);
+    }
+    $days = filter_var(schedulePost('days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => -3660, 'max_range' => 3660]]);
+    if ($days === false) {
+        throw new DomainException('Choose a day to move to.');
+    }
+    return array_map(static fn(int $id): array => [$id, $days], $ids);
+}
+
 function scheduleRange(string $defaultStart, string $defaultEnd, int $maxDays): array
 {
     $from = scheduleDate($_GET['start_date'] ?? date('Y-m-d', strtotime($defaultStart)));
@@ -75,11 +112,6 @@ function scheduleAssignee(PDO $db, int $familyId, string $value, bool $allowInac
     return $member;
 }
 
-function scheduleRule(?array $event): string
-{
-    return ($event['recurrence_rule'] ?? null) ?: ($event['repeat_rule'] ?? '');
-}
-
 /**
  * Ticks or clears one checklist step. The line number and the step text must still match,
  * so a tick never lands on a different step after someone else edited the checklist.
@@ -102,21 +134,6 @@ function scheduleSetChecklistItem(string $notes, int $line, string $text, bool $
     }
     $match = $matching($target);
     $lines[$target] = $match[1] . ($done ? 'x' : ' ') . $match[3];
-    return implode("\n", $lines);
-}
-
-/** Clears every tick, so each occurrence of a repeating event starts with its checklist open. */
-function scheduleUntickChecklist(?string $notes): ?string
-{
-    if ($notes === null || $notes === '') {
-        return $notes;
-    }
-    $lines = explode("\n", $notes);
-    foreach ($lines as $index => $line) {
-        if (preg_match(SCHEDULE_TASK_PATTERN, $line, $match)) {
-            $lines[$index] = $match[1] . ' ' . $match[3];
-        }
-    }
     return implode("\n", $lines);
 }
 
@@ -316,119 +333,233 @@ function scheduleSaveEvent(
     return $saved;
 }
 
-function scheduleOccurrence(DateTimeImmutable $start, string $rule, int $index): DateTimeImmutable
-{
-    if ($rule === 'monthly' || $rule === 'yearly') {
-        $interval = $rule === 'monthly' ? "$index months" : "$index years";
-        $month = $start->modify('first day of this month')->modify("+$interval");
-        return $month->setDate((int)$month->format('Y'), (int)$month->format('n'), min((int)$start->format('j'), (int)$month->format('t')));
-    }
-    if ($rule === 'weekdays') {
-        return $start->modify("+$index weekdays");
-    }
-    return $start->modify($rule === 'weekly' ? "+$index weeks" : "+$index days");
-}
-
 function scheduleWriteEvent(PDO $db, int $familyId, int $userId, array $event, ?array $original): int
 {
     $actualStart = $event['actual_start'];
     unset($event['actual_start']);
-    $insertFields = ['family_id' => $familyId, 'created_by' => $userId] + $event + [
-        'status' => 'pending', 'actual_start' => null, 'recurrence_parent_id' => null
-    ];
-    $columns = implode(', ', array_keys($insertFields));
-    $placeholders = implode(',', array_fill(0, count($insertFields), '?'));
-    $insert = $db->prepare("INSERT INTO events ($columns) VALUES ($placeholders)");
-
+    $hasSent = scheduleHasReminderSent($db);
     if (!$original) {
-        $insertFields['actual_start'] = $actualStart;
-        $insertFields['status'] = $actualStart ? 'in_progress' : 'pending';
-        $insert->execute(array_values($insertFields));
+        $fields = ['family_id' => $familyId, 'created_by' => $userId] + $event + [
+            'status' => $actualStart ? 'in_progress' : 'pending', 'actual_start' => $actualStart, 'recurrence_parent_id' => null,
+        ];
+        $columns = implode(', ', array_keys($fields));
+        $db->prepare("INSERT INTO events ($columns) VALUES (" . implode(',', array_fill(0, count($fields), '?')) . ')')
+            ->execute(array_values($fields));
         $id = (int)$db->lastInsertId();
     } else {
         $id = (int)$original['id'];
-        $hasSent = (bool)$db->query("SHOW COLUMNS FROM events LIKE 'reminder_sent_at'")->fetch();
+        if ($original['recurrence_parent_id'] && !$original['recurrence_slot'] && $event['starts_at'] !== $original['starts_at']) {
+            // An occurrence moved in the editor keeps the slot it was planned for.
+            $event['recurrence_slot'] = $original['starts_at'];
+        }
         scheduleUpdateRow($db, $familyId, $id, $event, $original, $hasSent);
     }
 
-    if (!$original || !$original['recurrence_parent_id']) {
-        $oldRule = scheduleRule($original);
-        $rule = $event['recurrence_rule'];
-        if (in_array($oldRule, SCHEDULE_REPEAT_RULES, true) || in_array($rule, SCHEDULE_REPEAT_RULES, true)) {
-            $stmt = $db->prepare('SELECT * FROM events WHERE family_id = ? AND recurrence_parent_id = ? ORDER BY starts_at, id FOR UPDATE');
-            $stmt->execute([$familyId, $id]);
-            $children = $stmt->fetchAll();
-            $start = new DateTimeImmutable($event['starts_at']);
-            $seconds = $event['ends_at'] ? strtotime($event['ends_at']) - $start->getTimestamp() : 0;
-            $now = date('Y-m-d H:i:s');
-            if ($rule === $oldRule && $children) {
-                $oldStart = new DateTimeImmutable($original['starts_at']);
-                $intervals = [];
-                for ($index = 1, $limit = $rule === 'yearly' ? 5 : 10; $index <= $limit; $index++) {
-                    $intervals[scheduleOccurrence($oldStart, $rule, $index)->format('Y-m-d H:i:s')] = $index;
+    // An occurrence changes on its own; the original event carries the series.
+    $oldRule = scheduleRule($original);
+    $rule = (string)($event['recurrence_rule'] ?? '');
+    if (!empty($original['recurrence_parent_id']) || (!scheduleRepeats($oldRule) && !scheduleRepeats($rule))) {
+        return $id;
+    }
+    $stmt = $db->prepare('SELECT * FROM events WHERE family_id = ? AND recurrence_parent_id = ? ORDER BY starts_at, id FOR UPDATE');
+    $stmt->execute([$familyId, $id]);
+    $children = $stmt->fetchAll();
+    if ($rule === $oldRule && $children) {
+        scheduleUpdateSeries($db, $familyId, $original, $event, $children, $hasSent);
+        return $id;
+    }
+
+    // A new series or a new repeat rule: the upcoming open occurrences are created again.
+    $now = date('Y-m-d H:i:s');
+    $keep = [];
+    $cancel = $db->prepare("UPDATE events SET status = 'cancelled' WHERE family_id = ? AND id = ?");
+    foreach ($children as $child) {
+        if ($child['status'] === 'pending' && $child['starts_at'] >= $now) {
+            $cancel->execute([$familyId, $child['id']]);
+        } elseif ($child['status'] === 'done' || $child['status'] === 'in_progress') {
+            $keep[substr($child['starts_at'], 0, 10)] = true;
+        }
+    }
+    if (!scheduleRepeats($rule)) {
+        return $id;
+    }
+    if (!empty($original['recurrence_slot'])) {
+        // The new series starts from the event's own time.
+        $db->prepare('UPDATE events SET recurrence_slot = NULL WHERE id = ? AND family_id = ?')->execute([$id, $familyId]);
+    }
+    $stmt = $db->prepare('SELECT * FROM events WHERE id = ? AND family_id = ?');
+    $stmt->execute([$id, $familyId]);
+    $saved = $stmt->fetch();
+    $today = new DateTimeImmutable('today');
+    // An edit adds only upcoming occurrences; a new event dated in the past also gets the past month's.
+    $after = $original ? new DateTimeImmutable($now) : $today->modify('-31 days -1 second');
+    $firstDay = new DateTimeImmutable(substr($saved['starts_at'], 0, 10));
+    scheduleAddOccurrences($db, $saved, $after, scheduleSeriesHorizon($rule, max($today, $firstDay)), $keep);
+    return $id;
+}
+
+/**
+ * The original event of a series changed and kept its repeat rule: its upcoming open occurrences take
+ * the change. A new time moves each occurrence to its matching slot, while one moved on its own keeps
+ * its time. Ticks stay on each occurrence; new or changed checklist steps arrive unticked.
+ */
+function scheduleUpdateSeries(PDO $db, int $familyId, array $original, array $event, array $children, bool $hasSent): void
+{
+    $rule = $event['recurrence_rule'];
+    $oldStart = new DateTimeImmutable($original['recurrence_slot'] ?: $original['starts_at']);
+    $shift = strtotime($event['starts_at']) - strtotime($original['starts_at']);
+    $newStart = $oldStart->modify(sprintf('%+d seconds', $shift));
+    if ($original['recurrence_slot'] && $shift) {
+        $db->prepare('UPDATE events SET recurrence_slot = ? WHERE id = ? AND family_id = ?')
+            ->execute([$newStart->format('Y-m-d H:i:s'), $original['id'], $familyId]);
+    }
+    $length = $event['ends_at'] ? strtotime($event['ends_at']) - strtotime($event['starts_at']) : null;
+    $changes = array_diff_assoc($event, $original);
+    if (array_key_exists('notes', $changes)) {
+        $openNotes = scheduleUntickChecklist($event['notes'] ?? null);
+        if ($openNotes === scheduleUntickChecklist($original['notes'] ?? null)) {
+            unset($changes['notes']);
+        } else {
+            $changes['notes'] = $openNotes;
+        }
+    }
+    $retime = array_key_exists('starts_at', $changes) || array_key_exists('ends_at', $changes);
+    unset($changes['starts_at'], $changes['ends_at']);
+    $now = date('Y-m-d H:i:s');
+    foreach ($children as $child) {
+        if ($child['status'] !== 'pending' || $child['starts_at'] < $now || scheduleRule($child) !== $rule) {
+            continue;
+        }
+        $update = $changes;
+        if (array_key_exists('notes', $update)) {
+            $update['notes'] = scheduleKeepTicks($update['notes'], $child['notes'] ?? null);
+        }
+        if ($retime) {
+            $slot = new DateTimeImmutable($child['recurrence_slot'] ?: $child['starts_at']);
+            $index = scheduleSlotIndex($oldStart, $rule, $slot);
+            if ($index > 0 && scheduleOccurrence($oldStart, $rule, $index) == $slot) {
+                $newSlot = scheduleOccurrence($newStart, $rule, $index);
+                if ($child['recurrence_slot']) {
+                    $update['recurrence_slot'] = $newSlot->format('Y-m-d H:i:s');
                 }
-                $seriesChanges = array_diff_assoc($event, $original);
-                if (array_key_exists('notes', $seriesChanges)) {
-                    // Ticks stay on each occurrence; new or changed steps reach future occurrences unticked.
-                    $openNotes = scheduleUntickChecklist($event['notes'] ?? null);
-                    if ($openNotes === scheduleUntickChecklist($original['notes'] ?? null)) {
-                        unset($seriesChanges['notes']);
-                    } else {
-                        $seriesChanges['notes'] = $openNotes;
-                    }
-                }
-                foreach ($children as $child) {
-                    if ($child['status'] !== 'pending' || $child['starts_at'] < $now || scheduleRule($child) !== $rule) {
-                        continue;
-                    }
-                    $changes = $seriesChanges;
-                    if (array_key_exists('notes', $changes)) {
-                        $changes['notes'] = scheduleKeepTicks($changes['notes'], $child['notes'] ?? null);
-                    }
-                    $index = $intervals[$child['starts_at']] ?? null;
-                    if ($index && (isset($changes['starts_at']) || array_key_exists('ends_at', $changes))) {
-                        $slot = scheduleOccurrence($start, $rule, $index);
-                        $changes['starts_at'] = $slot->format('Y-m-d H:i:s');
-                        $changes['ends_at'] = $event['ends_at'] ? $slot->modify("+$seconds seconds")->format('Y-m-d H:i:s') : null;
-                    } else {
-                        unset($changes['starts_at'], $changes['ends_at']);
-                    }
-                    if ($changes) {
-                        scheduleUpdateRow($db, $familyId, (int)$child['id'], $changes, $child, $hasSent);
-                    }
-                }
-            } else {
-                $keep = [];
-                foreach ($children as $child) {
-                    if ($child['status'] === 'pending' && $child['starts_at'] >= $now) {
-                        $db->prepare("UPDATE events SET status = 'cancelled' WHERE family_id = ? AND id = ?")
-                            ->execute([$familyId, $child['id']]);
-                    } elseif ($child['status'] === 'done' || $child['status'] === 'in_progress') {
-                        $keep[substr($child['starts_at'], 0, 10)] = true;
-                    }
-                }
-                if (in_array($rule, SCHEDULE_REPEAT_RULES, true)) {
-                    $insertFields['recurrence_parent_id'] = $id;
-                    $insertFields['status'] = 'pending';
-                    $insertFields['actual_start'] = null;
-                    if (array_key_exists('notes', $insertFields)) {
-                        // Each new occurrence starts with its checklist open.
-                        $insertFields['notes'] = scheduleUntickChecklist($insertFields['notes']);
-                    }
-                    for ($index = 1, $limit = $rule === 'yearly' ? 5 : 10; $index <= $limit; $index++) {
-                        $slot = scheduleOccurrence($start, $rule, $index);
-                        if (isset($keep[$slot->format('Y-m-d')]) || ($original && $slot->format('Y-m-d H:i:s') < $now)) {
-                            continue;
-                        }
-                        $insertFields['starts_at'] = $slot->format('Y-m-d H:i:s');
-                        $insertFields['ends_at'] = $event['ends_at'] ? $slot->modify("+$seconds seconds")->format('Y-m-d H:i:s') : null;
-                        $insert->execute(array_values($insertFields));
-                    }
+                if (!$child['recurrence_slot'] || $child['recurrence_slot'] === $child['starts_at']) {
+                    $update['starts_at'] = $newSlot->format('Y-m-d H:i:s');
+                    $update['ends_at'] = $length === null ? null : $newSlot->modify("+$length seconds")->format('Y-m-d H:i:s');
                 }
             }
         }
+        if ($update) {
+            scheduleUpdateRow($db, $familyId, (int)$child['id'], $update, $child, $hasSent);
+        }
     }
-    return $id;
+}
+
+/**
+ * Moves events by whole days, keeping their time of day and length. Each move is [id, days] or
+ * [id, DateTimeImmutable] for the day the event should start on. An occurrence of a repeating event
+ * moves on its own and keeps the slot it was planned for, so its series neither creates it again nor
+ * skips it. Returns what moved, as ['id', 'days', 'date']; moving each back by its days undoes it.
+ */
+function scheduleMoveEvents(PDO $db, int $familyId, array $moves): array
+{
+    $lock = $db->prepare("SELECT * FROM events WHERE family_id = ? AND id = ? AND status != 'cancelled' FOR UPDATE");
+    $moved = [];
+    $found = 0;
+    $running = 0;
+    $db->beginTransaction();
+    try {
+        foreach ($moves as [$id, $target]) {
+            $lock->execute([$familyId, $id]);
+            $event = $lock->fetch();
+            if (!$event) {
+                continue;
+            }
+            $found++;
+            if ($event['status'] === 'in_progress' && $event['focus_mode']) {
+                $running++;
+                continue;
+            }
+            $days = is_int($target) ? $target
+                : (int)(new DateTimeImmutable(substr($event['starts_at'], 0, 10)))->diff($target)->format('%r%a');
+            if ($days === 0) {
+                continue;
+            }
+            $start = (new DateTimeImmutable($event['starts_at']))->modify(sprintf('%+d days', $days));
+            $end = $event['ends_at'] ? (new DateTimeImmutable($event['ends_at']))->modify(sprintf('%+d days', $days)) : null;
+            if ((int)$start->format('Y') < 1000 || (int)($end ?? $start)->format('Y') > 9998) {
+                throw new DomainException('Choose a date between the years 1000 and 9998.');
+            }
+            $changes = ['starts_at' => $start->format('Y-m-d H:i:s'), 'ends_at' => $end?->format('Y-m-d H:i:s')];
+            if ($event['recurrence_parent_id'] || scheduleRepeats(scheduleRule($event))) {
+                $changes['recurrence_slot'] = $event['recurrence_slot'] ?: $event['starts_at'];
+            }
+            scheduleUpdateRow($db, $familyId, (int)$event['id'], $changes, $event, scheduleHasReminderSent($db));
+            $moved[] = ['id' => (string)$event['id'], 'days' => $days, 'date' => $start->format('Y-m-d')];
+        }
+        if (!$found) {
+            throw new DomainException(count($moves) === 1 ? 'This event is no longer available.' : 'These events are no longer available.');
+        }
+        if (!$moved && $running) {
+            throw new DomainException('Finish the focus session before moving it.');
+        }
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
+    return $moved;
+}
+
+/**
+ * Deletes an event and every later open occurrence of its repeating series, and ends the series there,
+ * so no more occurrences are created. Completed occurrences stay as a record. Returns how many were deleted.
+ */
+function scheduleDeleteFollowing(PDO $db, int $familyId, int $id): int
+{
+    $db->beginTransaction();
+    try {
+        $event = scheduleLockEvent($db, $familyId, $id);
+        if ($event['status'] === 'in_progress' && $event['focus_mode']) {
+            throw new DomainException('This event is unavailable or has an active focus session.');
+        }
+        $seriesId = (int)($event['recurrence_parent_id'] ?: $event['id']);
+        $db->prepare('SELECT id FROM events WHERE id = ? AND family_id = ? FOR UPDATE')->execute([$seriesId, $familyId]);
+        $stmt = $db->prepare("UPDATE events SET status = 'cancelled' WHERE family_id = ? AND id = ?");
+        $stmt->execute([$familyId, $id]);
+        $count = $stmt->rowCount();
+        $stmt = $db->prepare("UPDATE events SET status = 'cancelled' WHERE family_id = ? AND recurrence_parent_id = ?
+            AND id <> ? AND status = 'pending' AND COALESCE(recurrence_slot, starts_at) >= ?");
+        $stmt->execute([$familyId, $seriesId, $id, $event['recurrence_slot'] ?: $event['starts_at']]);
+        $count += $stmt->rowCount();
+        $db->prepare('UPDATE events SET recurrence_rule = NULL, repeat_rule = NULL WHERE id = ? AND family_id = ?')
+            ->execute([$seriesId, $familyId]);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
+    return $count;
+}
+
+/** Up to three other open, timed events of the same person that overlap a saved event. */
+function scheduleOverlaps(PDO $db, int $familyId, array $event): array
+{
+    if ((int)$event['all_day'] || !$event['ends_at'] || $event['ends_at'] <= $event['starts_at']
+        || $event['status'] !== 'pending' || $event['kind'] === 'break') {
+        return [];
+    }
+    $stmt = $db->prepare("SELECT id, title, starts_at, ends_at FROM events
+        WHERE family_id = ? AND user_id = ? AND id <> ? AND status IN ('pending', 'in_progress')
+            AND all_day = 0 AND kind <> 'break' AND ends_at IS NOT NULL AND starts_at < ? AND ends_at > ?
+        ORDER BY starts_at, id LIMIT 3");
+    $stmt->execute([$familyId, $event['user_id'], $event['id'], $event['ends_at'], $event['starts_at']]);
+    return array_map(static fn(array $row): array => [
+        'id' => (string)$row['id'], 'title' => $row['title'], 'starts_at' => $row['starts_at'], 'ends_at' => $row['ends_at'],
+    ], $stmt->fetchAll());
 }
 
 function scheduleUpdateRow(PDO $db, int $familyId, int $id, array $event, array $original, bool $hasSent): void
@@ -441,6 +572,8 @@ function scheduleUpdateRow(PDO $db, int $familyId, int $id, array $event, array 
         }
     }
     $reset = $hasSent && $changedReminder ? ', reminder_sent_at = NULL' : '';
-    $db->prepare("UPDATE events SET $set, repeat_rule = NULL $reset WHERE id = ? AND family_id = ?")
+    // A saved repeat rule replaces the legacy column; other changes leave it alone.
+    $legacyRule = array_key_exists('recurrence_rule', $event) ? ', repeat_rule = NULL' : '';
+    $db->prepare("UPDATE events SET $set $legacyRule $reset WHERE id = ? AND family_id = ?")
         ->execute([...array_values($event), $id, $familyId]);
 }

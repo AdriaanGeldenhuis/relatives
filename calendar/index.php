@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/session_boot.php';
-require_once __DIR__ . '/../schedule/planner.php';
+require_once __DIR__ . '/../schedule/series.php';
 
 $ajax = ($_GET['ajax'] ?? null) === '1';
 header('Cache-Control: private, no-store');
@@ -68,6 +68,7 @@ if ($view === 'week') {
 }
 
 $queryEnd = $view === 'week' ? $end : max($end, $selectedDay->modify('+8 days'));
+scheduleExtendSeriesQuietly($db, $familyId, $queryEnd);
 $events = scheduleEvents($db, $familyId, $firstDay, $queryEnd);
 foreach ($events as &$event) {
     $event['version'] = scheduleEventVersion($event);

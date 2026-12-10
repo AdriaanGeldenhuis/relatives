@@ -37,12 +37,37 @@
         return '/calendar/?' + params;
     }
 
-    function message(text) {
+    // action: { label, run } adds a button, such as Undo after moving an event.
+    function message(text, type = 'info', action = null) {
         const el = $('calendarNotice');
         clearTimeout(noticeTimer);
-        el.textContent = text;
+        el.replaceChildren(document.createTextNode(text));
+        if (action) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'schedule-toast-action';
+            button.textContent = action.label;
+            button.addEventListener('click', async () => {
+                button.disabled = true;
+                el.hidden = true;
+                try {
+                    await action.run();
+                } catch (error) {
+                    message(error.message);
+                }
+            }, { once: true });
+            el.append(' ', button);
+        }
         el.hidden = !text;
-        if (text) noticeTimer = setTimeout(() => { el.hidden = true; }, 7000);
+        if (text) noticeTimer = setTimeout(() => { el.hidden = true; }, action ? 10000 : 7000);
+    }
+
+    // Mentions a clash with the same person's other plans.
+    function savedMessage(text, result) {
+        const first = result?.overlaps?.[0];
+        if (!first) return text;
+        const others = result.overlaps.length > 1 ? ` and ${result.overlaps.length - 1} more` : '';
+        return `${text} It overlaps “${first.title}” (${first.starts_at.slice(11, 16)}–${first.ends_at.slice(11, 16)})${others}.`;
     }
 
     function api(action, values = {}, method = 'POST') {
@@ -58,7 +83,7 @@
         show: id => $(id).showModal(),
         async onSaved(result, editing) {
             const date = planner.onDay(result.event, state.date) ? state.date : result.event.starts_at.slice(0, 10);
-            if (await loadCalendar(date, state.view)) message(editing ? 'Changes saved.' : 'Event added.');
+            if (await loadCalendar(date, state.view)) message(savedMessage(editing ? 'Changes saved.' : 'Event added.', result));
         }
     }) ?? planner.missingEditor(() => document.querySelector('[data-calendar-add]')?.href);
 

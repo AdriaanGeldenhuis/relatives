@@ -21,20 +21,23 @@ let focusRevision = 0;
 let templateSaving = false;
 let scheduleToastTimeout;
 let scheduleLoadedAt = Date.now();
+let quickAdding = false;
 
 function scheduleTime(value) {
     return value ? Date.parse(value.replace(' ', 'T') + '+02:00') : NaN;
 }
 
+// Events on show, and the unfinished ones from earlier days listed above today's agenda.
 function scheduleEvent(id) {
-    return scheduleState.allEvents.find(event => String(event.id) === String(id));
+    return [...scheduleState.allEvents, ...(scheduleState.earlierEvents || [])].find(event => String(event.id) === String(id));
 }
 
 function scheduleApi(action, values = {}, method = 'POST') {
     return planner.request(scheduleState.csrf, action, values, method);
 }
 
-function showToast(text, type = 'info') {
+// action: { label, run } adds a button, such as Undo, and keeps the message up a little longer.
+function showToast(text, type = 'info', action = null) {
     let toast = scheduleElement('scheduleToast');
     if (!toast) {
         toast = document.createElement('div');
@@ -45,10 +48,27 @@ function showToast(text, type = 'info') {
     const activeDialog = [...document.querySelectorAll('dialog[open]')].at(-1);
     (activeDialog || document.body).append(toast);
     toast.dataset.type = type;
-    toast.textContent = text;
+    toast.replaceChildren(document.createTextNode(text));
+    if (action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'schedule-toast-action';
+        button.textContent = action.label;
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            clearTimeout(scheduleToastTimeout);
+            toast.hidden = true;
+            try {
+                await action.run();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        }, { once: true });
+        toast.append(' ', button);
+    }
     toast.hidden = false;
     clearTimeout(scheduleToastTimeout);
-    scheduleToastTimeout = setTimeout(() => { toast.hidden = true; }, 5000);
+    scheduleToastTimeout = setTimeout(() => { toast.hidden = true; }, action ? 10000 : 5000);
 }
 
 function showModal(id) {
@@ -96,6 +116,7 @@ async function loadScheduleData(date = scheduleState.selectedDate, options = {})
             throw new Error('The day could not be loaded.');
         }
         const changed = data.date !== scheduleState.selectedDate || data.view !== scheduleState.viewMode;
+        const previousEarlier = scheduleState.earlierEvents || [];
         if (changed) {
             scheduleFilters.scheduleSearch = '';
             bulkMode = false;
@@ -104,12 +125,17 @@ async function loadScheduleData(date = scheduleState.selectedDate, options = {})
         scheduleState.selectedDate = data.date;
         scheduleState.viewMode = data.view;
         scheduleState.allEvents = data.events;
+        scheduleState.earlierEvents = Array.isArray(data.earlierEvents) ? data.earlierEvents : [];
         panel.replaceWith(nextPanel);
         if (data.addUrl) scheduleElement('scheduleAddEvent').href = data.addUrl;
         scheduleLoadedAt = Date.now();
         applyScheduleFilters();
         renderBulkSelection();
         applyCardTicks();
+        markNow();
+        // An earlier task finished or removed from its own view leaves the list quietly.
+        if (eventViewer.isOpen && eventViewer.openedId && !scheduleEvent(eventViewer.openedId)
+            && previousEarlier.some(event => String(event.id) === String(eventViewer.openedId))) eventViewer.close();
         eventViewer.refresh();
         if (historyMode === 'push' && (changed || data.selectedEvent)) {
             history.pushState(null, '', scheduleUrl(data.date, data.view, false, data.selectedEvent));
@@ -252,6 +278,15 @@ async function bulkAction(action, extra = {}, dialog = null) {
 }
 
 function bulkMarkDone() { bulkAction('bulk_mark_done'); }
+function bulkMove() {
+    if (!selectedEvents.size || bulkSaving) return;
+    eventMover.open([...selectedEvents].map(scheduleEvent), {
+        beforeRefresh() {
+            bulkMode = false;
+            selectedEvents.clear();
+        }
+    });
+}
 function showBulkTypeModal() { showModal('bulkTypeModal'); }
 function showBulkAssignModal() { showModal('bulkAssignModal'); }
 function applyBulkType(kind) { bulkAction('bulk_change_type', { kind }, 'bulkTypeModal'); }
@@ -299,6 +334,17 @@ async function clearDone() {
 }
 
 // The editor and event view load from their own files; if one did not load, the rest of Schedule still works.
+const eventMover = planner.createMover?.({ api: scheduleApi, onMoved: refreshSchedule, notify: showToast }) ?? {
+    open() {
+        showToast(planner.reloadHint, 'error');
+        return false;
+    },
+    async moveTo() {
+        showToast(planner.reloadHint, 'error');
+        return false;
+    }
+};
+
 const eventEditor = planner.createEditor?.({
     types: scheduleState.types,
     getDate: () => scheduleState.selectedDate,
@@ -309,15 +355,25 @@ const eventEditor = planner.createEditor?.({
         const savedDate = result.event.starts_at.slice(0, 10);
         const loaded = planner.onDay(result.event, scheduleState.selectedDate) ? await refreshSchedule()
             : await loadScheduleData(savedDate, { view: scheduleState.viewMode, focus: true });
-        if (loaded) showToast(isEdit ? 'Changes saved.' : 'Event added.', 'success');
+        if (loaded) showToast(savedMessage(isEdit ? 'Changes saved.' : 'Event added.', result), result.overlaps?.length ? 'info' : 'success');
     }
 }) ?? planner.missingEditor();
+
+// Mentions a clash with the same person's other plans, so double bookings are noticed when they are made.
+function savedMessage(text, result) {
+    const overlaps = result?.overlaps || [];
+    if (!overlaps.length) return text;
+    const first = overlaps[0];
+    const others = overlaps.length > 1 ? ` and ${overlaps.length - 1} more` : '';
+    return `${text} It overlaps “${first.title}” (${first.starts_at.slice(11, 16)}–${first.ends_at.slice(11, 16)})${others}.`;
+}
 
 const eventViewer = planner.createViewer?.({
     types: scheduleState.types,
     api: scheduleApi,
     findEvent: scheduleEvent,
     editor: eventEditor,
+    mover: eventMover,
     surface: 'schedule',
     onChanged: refreshSchedule,
     notify: showToast,
@@ -337,6 +393,61 @@ const eventViewer = planner.createViewer?.({
         });
     }
 }) ?? planner.missingViewer(showToast);
+
+// ── Moving unfinished tasks on ──
+
+function moveEarlierToToday(ids) {
+    const events = ids.map(scheduleEvent).filter(Boolean);
+    return eventMover.moveTo(events, { date: planner.today().date }, 'today');
+}
+
+// Open to-dos that started on the day on show: moved on to tomorrow from today, or to today from a past day.
+function carryOver() {
+    const date = scheduleState.selectedDate;
+    const events = scheduleState.allEvents.filter(event => event.status === 'pending' && event.carry && event.starts_at.startsWith(date));
+    const isToday = date === planner.today().date;
+    eventMover.open(events, {
+        choose: true,
+        title: 'Move unfinished tasks',
+        intro: `Tick the tasks to move on, then choose the day.`,
+        preferred: isToday ? 'Tomorrow' : 'Today'
+    });
+}
+
+function toggleEarlierList(button) {
+    const expanded = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(expanded));
+    button.closest('.planner-earlier').querySelectorAll('[data-earlier-more]').forEach(item => { item.hidden = !expanded; });
+    button.textContent = expanded ? 'Show fewer' : `Show all ${(scheduleState.earlierEvents || []).length}`;
+}
+
+// ── Now and next on today's agenda ──
+
+function markNow() {
+    const now = Date.now();
+    const today = scheduleState.viewMode === 'day' && scheduleState.selectedDate === planner.today().date;
+    document.querySelectorAll('.planner-event[data-starts]').forEach(card => {
+        const event = scheduleEvent(card.dataset.eventId);
+        const live = today && event?.status !== 'done' && scheduleTime(card.dataset.starts) <= now && now < scheduleTime(card.dataset.ends);
+        card.classList.toggle('is-now', live);
+        const chip = card.querySelector('.planner-now');
+        if (chip) chip.hidden = !live;
+    });
+    const label = scheduleElement('scheduleNextUp');
+    if (!label) return;
+    const next = today ? scheduleState.allEvents
+        .filter(event => event.status === 'pending' && !Number(event.all_day) && event.starts_at.startsWith(scheduleState.selectedDate)
+            && scheduleTime(event.starts_at) > now)
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] : null;
+    if (!next) {
+        label.hidden = true;
+        return;
+    }
+    const minutes = Math.round((scheduleTime(next.starts_at) - now) / 60000);
+    const when = minutes < 1 ? 'now' : minutes < 60 ? `in ${minutes} min` : `at ${next.starts_at.slice(11, 16)}`;
+    label.textContent = ` · Next: ${next.title} ${when}`;
+    label.hidden = false;
+}
 
 function openEvent(id) {
     if (!eventViewer.open(id, scheduleState.selectedDate)) showToast('This event is no longer available.', 'error');
@@ -686,6 +797,20 @@ document.addEventListener('click', event => {
     }
     const opener = event.target.closest('[data-event-open]');
     if (opener) openEvent(opener.dataset.eventOpen);
+    const moveAll = event.target.closest('[data-move-earlier]');
+    if (moveAll && !moveAll.disabled) {
+        moveAll.disabled = true;
+        moveEarlierToToday((scheduleState.earlierEvents || []).map(item => item.id))
+            .finally(() => { if (moveAll.isConnected) moveAll.disabled = false; });
+    }
+    const moveOne = event.target.closest('[data-move-today]');
+    if (moveOne && !moveOne.disabled) {
+        moveOne.disabled = true;
+        moveEarlierToToday([moveOne.dataset.moveToday]).finally(() => { if (moveOne.isConnected) moveOne.disabled = false; });
+    }
+    const showAll = event.target.closest('[data-earlier-all]');
+    if (showAll) toggleEarlierList(showAll);
+    if (event.target.closest('[data-carry-over]')) carryOver();
     const card = event.target.closest('.planner-event');
     // Tapping anywhere else on a card opens it too, or selects it while choosing events.
     if (card && !opener && plainClick && !getSelection()?.toString()
@@ -724,14 +849,102 @@ document.addEventListener('change', event => {
         renderBulkSelection();
     }
 });
+// Keyboard: / search, Q quick add, N new event, T today, ← and → the previous and next day or week.
 document.addEventListener('keydown', event => {
     if (event.defaultPrevented || document.querySelector('dialog[open]') || event.target.closest('input, textarea, select, [contenteditable]')) return;
-    if (event.key === '/' && scheduleElement('scheduleSearch') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        scheduleElement('scheduleSearch').focus();
-    }
     if (event.key === 'Escape' && bulkMode) toggleBulkMode();
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const actions = {
+        '/': () => scheduleElement('scheduleSearch')?.focus(),
+        q: () => scheduleElement('quickAddInput')?.focus(),
+        n: () => eventEditor.open(),
+        t: goToToday,
+        ArrowLeft: () => changeDate(-1),
+        ArrowRight: () => changeDate(1)
+    };
+    // Arrow keys still scroll a page that is wider than the screen, and Shift keeps its usual meaning.
+    if (!actions[key] || (event.shiftKey && key !== '/') || (key === '/' && !scheduleElement('scheduleSearch'))) return;
+    event.preventDefault();
+    actions[key]();
 });
+
+// ── Quick add: one line becomes an event ──
+
+const quickAdd = window.RelativesQuickAdd;
+
+function quickAddContext() {
+    return { date: scheduleState.selectedDate, today: planner.today().date, members: scheduleState.members || [] };
+}
+
+const quickAddDay = new Intl.DateTimeFormat('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const quickAddDate = date => quickAddDay.format(new Date(date + 'T12:00:00Z'));
+
+function quickAddSummary(fields) {
+    const day = quickAddDate(fields.date);
+    const repeats = { daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month', yearly: 'every year' };
+    return [
+        `“${fields.title || '…'}”`,
+        `${day} · ${fields.allDay ? 'all day' : `${fields.startTime}–${fields.endTime}${fields.endDate !== fields.date ? ' (next day)' : ''}`}`,
+        fields.kind !== 'todo' ? scheduleState.types[fields.kind]?.name : '',
+        fields.assigneeName ? `for ${fields.assigneeName}` : '',
+        fields.priority !== 'medium' ? `${fields.priority} priority` : '',
+        repeats[fields.repeat] || ''
+    ].filter(Boolean).join(' · ');
+}
+
+function previewQuickAdd() {
+    const text = scheduleElement('quickAddInput').value;
+    scheduleElement('quickAddPreview').textContent = text.trim() ? quickAddSummary(quickAdd.parse(text, quickAddContext())) : '';
+}
+
+async function submitQuickAdd(event) {
+    event.preventDefault();
+    const input = scheduleElement('quickAddInput');
+    if (quickAdding || !input.value.trim()) return;
+    const fields = quickAdd.parse(input.value, quickAddContext());
+    if (!fields.title) {
+        showToast('Add a title as well, such as “Dentist tomorrow 14:30”.', 'error');
+        return;
+    }
+    quickAdding = true;
+    scheduleElement('quickAddButton').disabled = true;
+    try {
+        const result = await scheduleApi('add', {
+            title: fields.title, date: fields.date, end_date: fields.endDate, all_day: fields.allDay ? '1' : '0',
+            start_time: fields.startTime, end_time: fields.endTime, kind: fields.kind, priority: fields.priority,
+            assigned_to: fields.assignee, repeat_rule: fields.repeat
+        });
+        input.value = '';
+        previewQuickAdd();
+        // Stays on the day on show, so several lines can be added in a row; Show goes to another day's event.
+        const day = result.event.starts_at.slice(0, 10);
+        const selected = scheduleState.selectedDate;
+        const monday = planner.shiftDate(selected, -((new Date(selected + 'T12:00:00Z').getUTCDay() + 6) % 7));
+        const here = scheduleState.viewMode === 'week' ? day >= monday && day <= planner.shiftDate(monday, 6)
+            : planner.onDay(result.event, selected);
+        if (await refreshSchedule()) {
+            const when = here ? '' : ` for ${quickAddDate(day)}`;
+            showToast(savedMessage(`Added “${result.event.title}”${when}.`, result), result.overlaps?.length ? 'info' : 'success', here
+                ? { label: 'Edit', run: () => openEvent(result.event.id) }
+                : { label: 'Show', run: () => loadScheduleData(day, { view: scheduleState.viewMode, focus: true, event: result.event.id }) });
+        }
+        input.focus({ preventScroll: true });
+    } catch (error) {
+        showToast(error.message, 'error');
+    } finally {
+        quickAdding = false;
+        scheduleElement('quickAddButton').disabled = false;
+    }
+}
+
+if (quickAdd && scheduleElement('quickAddForm')) {
+    scheduleElement('quickAddForm').hidden = false;
+    scheduleElement('quickAddForm').addEventListener('submit', submitQuickAdd);
+    scheduleElement('quickAddInput').addEventListener('input', previewQuickAdd);
+}
+markNow();
+setInterval(() => { if (!document.hidden) markNow(); }, 30000);
 syncFocus(scheduleState.activeFocusSession);
 if (scheduleState.selectedEvent) openEvent(scheduleState.selectedEvent);
 if (scheduleState.notice) showToast(scheduleState.notice, 'error');

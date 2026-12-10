@@ -40,11 +40,35 @@ final class TimedJobs
         printf("Push accepted %d. Oldest due delivery %ds.\n", $accepted, $age);
     }
 
+    /**
+     * Once an hour, keeps every family's repeating events created ahead (schedule/series.php),
+     * so their reminders keep coming even while nobody opens Schedule or Calendar.
+     */
+    private static function repeatingEvents(PDO $db): void
+    {
+        $key = 'schedule-series|' . date('Y-m-d H');
+        if (ScheduledJobs::done($db, $key)) {
+            return;
+        }
+        try {
+            require_once __DIR__ . '/../schedule/series.php';
+            $created = scheduleExtendSeries($db);
+            ScheduledJobs::once($db, $key, static fn (): bool => true);
+            if ($created) {
+                printf("Repeating events created %d.\n", $created);
+            }
+        } catch (Throwable $error) {
+            // Reminders for what is already scheduled still go out.
+            error_log('Repeating events could not be extended: ' . $error->getMessage());
+        }
+    }
+
     public static function calendarReminders(PDO $db): void
     {
         require_once __DIR__ . '/NotificationTriggers.php';
         require_once __DIR__ . '/Events/SyncEngine.php';
         $triggers = new NotificationTriggers($db);
+        self::repeatingEvents($db);
         $due = $db->query("SELECT e.id, e.user_id, e.family_id, e.title, e.starts_at, e.kind,
                 e.reminder_minutes, e.reminder_sent_at, f.timezone
             FROM events e JOIN families f ON f.id = e.family_id

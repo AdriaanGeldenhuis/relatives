@@ -8,6 +8,11 @@ $weekLast = $weekStart->modify('+6 days');
 $dateLabel = $viewMode === 'week'
     ? $weekStart->format($weekStart->format('m') === $weekLast->format('m') ? 'j' : 'j M') . ' – ' . $weekLast->format('j M Y')
     : $day->format('l, j F Y');
+$earlier ??= [];
+$overlaps = $viewMode === 'day' ? scheduleDayOverlaps($events) : [];
+// Open tasks that started on this day, offered to move on when the day is today or past.
+$carryOver = $viewMode === 'day' && $selectedDate <= $today ? array_filter($events, static fn(array $event): bool =>
+    $event['status'] === 'pending' && str_starts_with($event['starts_at'], $selectedDate) && scheduleCarriesOver($event)) : [];
 ?>
 <div id="scheduleDatePanel">
     <div class="planner-toolbar">
@@ -30,7 +35,7 @@ $dateLabel = $viewMode === 'week'
     <header class="planner-date-heading">
         <div>
             <h2 tabindex="-1" id="scheduleDateHeading"><?= $dateLabel ?></h2>
-            <p><?= $total ?> <?= $total === 1 ? 'event' : 'events' ?><?= $viewMode === 'day' && $selectedDate === $today ? ' · Today' : '' ?></p>
+            <p><?= $total ?> <?= $total === 1 ? 'event' : 'events' ?><?= $viewMode === 'day' && $selectedDate === $today ? ' · Today' : '' ?><span id="scheduleNextUp" hidden></span></p>
         </div>
         <?php if ($viewMode === 'day' && $events): ?>
             <button type="button" id="bulkModeBtn" class="planner-control" onclick="toggleBulkMode()" aria-pressed="false">Select events</button>
@@ -67,6 +72,37 @@ $dateLabel = $viewMode === 'week'
     <?php else: ?>
         <div class="planner-board">
             <section class="planner-agenda" aria-label="Day agenda">
+                <?php if ($earlier): ?>
+                    <section class="planner-earlier" aria-labelledby="scheduleEarlierHeading">
+                        <header>
+                            <div>
+                                <h3 id="scheduleEarlierHeading">Still to do from earlier</h3>
+                                <p><?= count($earlier) ?> unfinished <?= count($earlier) === 1 ? 'task' : 'tasks' ?> from the past two weeks</p>
+                            </div>
+                            <button type="button" class="planner-control" data-move-earlier>Move <?= count($earlier) === 1 ? 'it' : 'all' ?> to today</button>
+                        </header>
+                        <ul>
+                            <?php foreach (array_reverse($earlier) as $position => $item):
+                                $id = (int)$item['id'];
+                                $from = new DateTimeImmutable(substr($item['starts_at'], 0, 10)); ?>
+                                <li data-event-id="<?= $id ?>"<?= $position >= 4 ? ' data-earlier-more hidden' : '' ?>>
+                                    <label class="planner-complete">
+                                        <input type="checkbox" onchange="toggleEvent(<?= $id ?>, this)">
+                                        <span class="planner-sr-only">Complete <?= scheduleEscape($item['title']) ?></span>
+                                    </label>
+                                    <button type="button" class="planner-earlier-open" data-event-open="<?= $id ?>">
+                                        <strong><?= scheduleEscape($item['title']) ?></strong>
+                                        <span><?= $from->format('D j M') ?> · <?= scheduleDayTime($item, $from) ?><?= $item['assigned_to_name'] ? ' · ' . scheduleEscape($item['assigned_to_name']) : '' ?></span>
+                                    </button>
+                                    <button type="button" class="planner-control" data-move-today="<?= $id ?>" aria-label="Move <?= scheduleEscape($item['title']) ?> to today">Today</button>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <?php if (count($earlier) > 4): ?>
+                            <button type="button" class="planner-link" data-earlier-all aria-expanded="false">Show all <?= count($earlier) ?></button>
+                        <?php endif; ?>
+                    </section>
+                <?php endif; ?>
                 <?php if ($events): ?>
                     <div class="planner-filters">
                         <label><span class="planner-sr-only">Search agenda</span><input type="search" id="scheduleSearch" placeholder="Search this day" autocomplete="off"></label>
@@ -92,6 +128,7 @@ $dateLabel = $viewMode === 'week'
                     <span><strong id="bulkSelectedCount">0</strong> selected</span>
                     <button type="button" onclick="selectVisibleEvents()" class="planner-control">Select visible</button>
                     <button type="button" onclick="bulkMarkDone()" class="planner-control" data-bulk-action disabled>Complete</button>
+                    <button type="button" onclick="bulkMove()" class="planner-control" data-bulk-action disabled>Move</button>
                     <button type="button" onclick="showBulkTypeModal()" class="planner-control" data-bulk-action disabled>Type</button>
                     <button type="button" onclick="showBulkAssignModal()" class="planner-control" data-bulk-action disabled>Assign</button>
                     <button type="button" onclick="bulkDelete()" class="planner-control planner-danger" data-bulk-action disabled>Delete</button>
@@ -114,17 +151,22 @@ $dateLabel = $viewMode === 'week'
                             $plan = scheduleChecklist($item['notes'] ?? $item['description']);
                             $activeFocus = $status === 'in_progress' && $item['focus_mode'];
                             ?>
-                            <article class="planner-event event-card <?= $status ?>" data-event-id="<?= $id ?>" style="--event-accent: <?= $color ?>">
+                            <article class="planner-event event-card <?= $status ?>" data-event-id="<?= $id ?>" style="--event-accent: <?= $color ?>"<?php
+                                if (!$item['all_day'] && $item['ends_at'] > $item['starts_at']): ?> data-starts="<?= scheduleEscape($item['starts_at']) ?>" data-ends="<?= scheduleEscape($item['ends_at']) ?>"<?php endif; ?>>
                                 <div class="planner-event-time">
                                     <strong><?= scheduleDayTime($item, $day) ?></strong>
                                     <?php if ($minutes = scheduleMinutesOnDay($item, $day)): ?><span><?= scheduleDuration($minutes) ?></span><?php endif; ?>
                                 </div>
                                 <div class="planner-event-content">
                                     <div class="planner-event-meta">
+                                        <span class="planner-now" hidden>Now</span>
                                         <span class="planner-kind"><?= $kind['name'] ?></span>
                                         <?php if (in_array($item['priority'], ['high', 'urgent'], true)): ?><span class="planner-priority"><?= ucfirst($item['priority']) ?></span><?php endif; ?>
                                         <?php if ($status === 'in_progress'): ?><span>In progress</span><?php endif; ?>
                                         <?php if ($item['repeat_rule']): ?><span>Repeats</span><?php endif; ?>
+                                        <?php if ($clash = $overlaps[$item['id']] ?? null): ?>
+                                            <span class="planner-overlap" title="Same person, same time">Overlaps <?= scheduleEscape($clash[0]) ?><?= count($clash) > 1 ? ' +' . (count($clash) - 1) : '' ?></span>
+                                        <?php endif; ?>
                                     </div>
                                     <h3><button type="button" data-event-open="<?= $id ?>"><?= scheduleEscape($item['title']) ?></button></h3>
                                     <?php if ($plan['text'] !== ''): ?><p class="planner-event-notes"><?= scheduleEscape($plan['text']) ?></p><?php endif; ?>
@@ -180,6 +222,11 @@ $dateLabel = $viewMode === 'week'
                     <h3>Day progress</h3>
                     <p class="planner-score"><?= $done ?> <small>of <?= $total ?> complete</small></p>
                     <progress value="<?= $percent ?>" max="100" aria-label="Day completion"></progress>
+                    <?php if ($carryOver): ?>
+                        <button type="button" class="planner-control planner-carry" data-carry-over>
+                            Move <?= count($carryOver) ?> unfinished to <?= $selectedDate === $today ? 'tomorrow' : 'today' ?>
+                        </button>
+                    <?php endif; ?>
                     <?php if ($done): ?><button type="button" class="planner-link" onclick="clearDone()">Clear completed</button><?php endif; ?>
                 </div>
                 <div class="planner-panel">

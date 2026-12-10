@@ -52,7 +52,8 @@ try {
                 $db, $familyId, $userId, $eventId, schedulePost('version'), $noteId,
                 schedulePost('surface') === 'calendar'
             );
-            scheduleResponse(['success' => true, 'event' => $saved, 'note_linked' => (bool)$noteId]);
+            scheduleResponse(['success' => true, 'event' => $saved, 'note_linked' => (bool)$noteId,
+                'overlaps' => scheduleOverlaps($db, $familyId, $saved)]);
 
         case 'get_event_notes':
             $id = eventNoteId($_GET['event_id'] ?? null);
@@ -184,7 +185,18 @@ try {
             $stmt->execute([$familyId, $date->modify('+1 day')->format('Y-m-d H:i:s'), $start, $start]);
             scheduleResponse(['success' => true, 'count' => $stmt->rowCount()]);
 
+        case 'move':
+            $moved = scheduleMoveEvents($db, $familyId, scheduleMoves());
+            scheduleResponse(['success' => true, 'count' => count($moved), 'moved' => $moved]);
+
         case 'delete':
+            $scope = schedulePost('scope', 'one');
+            if (!in_array($scope, ['one', 'following'], true)) {
+                throw new DomainException('Choose which events to delete.');
+            }
+            if ($scope === 'following') {
+                scheduleResponse(['success' => true, 'count' => scheduleDeleteFollowing($db, $familyId, scheduleEventId())]);
+            }
             $stmt = $db->prepare("
                 UPDATE events SET status = 'cancelled'
                 WHERE family_id = ? AND id = ? AND status != 'cancelled' AND NOT (status = 'in_progress' AND focus_mode = 1)

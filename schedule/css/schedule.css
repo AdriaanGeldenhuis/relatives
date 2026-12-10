@@ -432,6 +432,67 @@ dialog.event-viewer .event-viewer-header { align-items: flex-start; border-top: 
 .planner-activity-details ul { list-style: none; }
 .planner-activity-details li { display: flex; justify-content: space-between; gap: 8px; padding-block: 4px; border-top: 1px solid var(--planner-line); font-size: .78rem; }
 
+/* Quick add: one line under the hero, with a live reading of what will be saved. */
+.planner-quick-add {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 14px;
+    padding: 6px 6px 6px 12px;
+    border: 1px solid var(--planner-line);
+    border-radius: 13px;
+    background: var(--planner-paper);
+    box-shadow: 0 2px 9px #142f1d0d;
+}
+.planner-quick-add:focus-within { border-color: #9fb7a1; box-shadow: 0 0 0 3px #2d5c4324; }
+.planner-quick-icon { color: var(--planner-green); font-size: 1.15rem; font-weight: 800; }
+.planner-quick-add input { min-width: 0; min-height: 40px; border: 0; background: transparent; color: var(--planner-ink); font-size: 1rem; }
+.planner-quick-add input:focus { outline: none; }
+.planner-quick-add .btn { --button-height: 38px; }
+.planner-quick-preview { grid-column: 2 / -1; color: var(--planner-green); font-size: .78rem; font-weight: 700; overflow-wrap: anywhere; }
+.planner-quick-preview:empty { display: none; }
+.planner-quick-help { grid-column: 2 / -1; color: var(--planner-muted); font-size: .76rem; }
+.planner-quick-help summary { width: max-content; padding: 2px 0 4px; cursor: pointer; }
+.planner-quick-help p { padding-bottom: 6px; }
+
+/* Unfinished tasks from earlier days, above today's agenda. */
+.planner-earlier { margin-bottom: 10px; padding: 12px 13px; border: 1px solid #ead6b4; border-radius: 13px; background: #fdf6e6; }
+.planner-earlier header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
+.planner-earlier h3 { font-size: .92rem; font-weight: 800; }
+.planner-earlier header p { color: #6b5a3c; font-size: .76rem; }
+.planner-earlier ul { display: grid; gap: 2px; margin: 7px 0 0; padding: 0; list-style: none; }
+.planner-earlier li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; border-radius: 9px; }
+.planner-earlier li:hover { background: #f8ecd2; }
+.planner-earlier .planner-complete { width: 32px; height: 38px; }
+.planner-earlier-open { display: grid; min-width: 0; padding: 4px 2px; border: 0; background: none; color: var(--planner-ink); text-align: left; cursor: pointer; }
+.planner-earlier-open strong { font-size: .88rem; overflow-wrap: anywhere; }
+.planner-earlier-open span { color: #6b5a3c; font-size: .73rem; }
+.planner-earlier li .planner-control { --button-height: 34px; --button-padding: 5px 10px; --button-size: .74rem; }
+.planner-earlier .planner-link { margin-top: 4px; }
+.planner-carry { width: 100%; margin-top: 10px; }
+
+/* What is happening now, and double bookings. */
+.planner-now { border-radius: 5px; padding: 2px 6px; background: #2d5c43; color: #fffdf1; }
+.planner-event.is-now { border-color: #9fbfa6; box-shadow: 0 0 0 2px #2d5c4333; }
+.planner-overlap { border-radius: 5px; padding: 2px 6px; background: #fbefd6; color: #7a4f16; }
+
+/* Move to another day: quick choices, then any date. */
+.event-move-intro { margin-bottom: 10px; font-weight: 650; overflow-wrap: anywhere; }
+.event-move-items { margin: 0 0 12px; padding: 0; border: 0; }
+.event-move-items legend { margin-bottom: 3px; font-size: .82rem; font-weight: 750; }
+.event-move-items .event-checklist { max-height: 40vh; overflow: auto; }
+.event-move-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.event-move-targets .planner-control { --button-height: 44px; }
+.event-move-targets .planner-control.is-suggested { --button-fill: #e2eedb; --button-border: #9fbfa6; --button-ink: #24503a; --button-hover: #d5e6cb; }
+.event-move-date { margin: 14px 0 8px; }
+.event-move-date label { display: block; margin-bottom: 4px; font-size: .82rem; font-weight: 750; }
+.event-move-date div { display: flex; gap: 6px; }
+.event-move-date .form-control { flex: 1; }
+.event-delete-choices { display: grid; gap: 6px; margin: 12px 0 10px; }
+.event-delete-choices .btn { --button-height: 44px; }
+.event-delete-choices .planner-danger { --button-ink: #923a2f; --button-border: #e3b9b0; --button-hover: #f9e9dd; }
+
 .schedule-toast {
     position: fixed;
     z-index: 100020;
@@ -449,6 +510,18 @@ dialog.event-viewer .event-viewer-header { align-items: flex-start; border-top: 
 }
 .schedule-toast[data-type="error"] { background: #8b342b; }
 dialog.planner-modal .schedule-toast { position: static; transform: none; width: auto; margin: 9px 17px; }
+.schedule-toast-action {
+    margin-left: 6px;
+    padding: 4px 8px;
+    border: 1px solid #fffdf16b;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+.schedule-toast-action:hover { background: #fffdf11f; }
 
 @media (max-width: 910px) {
     .planner-main { width: calc(100% - 34px); }

@@ -49,11 +49,56 @@
                 <button type="button" class="btn btn-primary" id="eventViewerEdit" data-viewer-action="edit">Edit event</button>
             </div>
             <div class="event-viewer-more">
+                <button type="button" class="planner-control" id="eventViewerMove" data-viewer-action="move">Move to another day</button>
                 <button type="button" class="planner-control" data-viewer-action="duplicate">Duplicate</button>
                 <button type="button" class="planner-control" id="eventViewerShare" data-viewer-action="share">Share</button>
                 <a class="planner-control" id="eventViewerElsewhere"></a>
                 <button type="button" class="planner-control planner-danger" id="eventViewerDelete" data-viewer-action="delete">Delete</button>
             </div>
         </footer>
+    </div>
+</dialog>
+
+<dialog id="eventMoveDialog" class="planner-modal event-move" aria-labelledby="eventMoveHeading">
+    <div class="modal-content modal-small">
+        <header class="modal-header">
+            <h2 id="eventMoveHeading">Move event</h2>
+            <button type="button" class="modal-close" aria-label="Close" data-move-close>&times;</button>
+        </header>
+        <div class="modal-body">
+            <p class="event-move-intro" id="eventMoveIntro"></p>
+            <fieldset class="event-move-items" id="eventMoveItems" hidden>
+                <legend>Tasks to move</legend>
+                <ul class="event-checklist" id="eventMoveList"></ul>
+            </fieldset>
+            <div class="event-move-targets" id="eventMoveTargets" role="group" aria-label="Move to"></div>
+            <form class="event-move-date" id="eventMoveForm">
+                <label for="eventMoveDate">Or choose a day</label>
+                <div>
+                    <input id="eventMoveDate" type="date" class="form-control" min="1000-01-01" max="9998-12-31" required>
+                    <button type="submit" class="btn btn-primary">Move</button>
+                </div>
+            </form>
+            <p class="planner-form-hint" id="eventMoveHint">Times and lengths stay the same. Repeating events move only this once.</p>
+            <p class="planner-form-error" id="eventMoveError" role="alert" hidden></p>
+        </div>
+    </div>
+</dialog>
+
+<dialog id="eventDeleteDialog" class="planner-modal" aria-labelledby="eventDeleteHeading">
+    <div class="modal-content modal-small">
+        <header class="modal-header">
+            <h2 id="eventDeleteHeading">Delete repeating event</h2>
+            <button type="button" class="modal-close" aria-label="Close" data-delete-close>&times;</button>
+        </header>
+        <div class="modal-body">
+            <p id="eventDeleteText"></p>
+            <div class="event-delete-choices">
+                <button type="button" class="btn btn-secondary" data-delete-scope="one">Only this event</button>
+                <button type="button" class="btn btn-secondary planner-danger" data-delete-scope="following">This and all later events</button>
+            </div>
+            <p class="planner-form-hint">Completed events stay as a record.</p>
+            <p class="planner-form-error" id="eventDeleteError" role="alert" hidden></p>
+        </div>
     </div>
 </dialog>

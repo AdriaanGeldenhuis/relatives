@@ -154,6 +154,50 @@ function scheduleOnDay(array $events, DateTimeImmutable $day): array
     ));
 }
 
+/**
+ * Whether an unfinished event carries over to another day: to-dos and other tasks do, and so does
+ * anything with open checklist steps. Appointments, birthdays and daily routines do not.
+ */
+function scheduleCarriesOver(array $event): bool
+{
+    if (in_array($event['repeat_rule'] ?? $event['recurrence_rule'] ?? '', ['daily', 'weekdays'], true)) {
+        return false;
+    }
+    if (in_array($event['kind'], ['todo', 'work', 'study', 'focus', 'reminder'], true)) {
+        return true;
+    }
+    $plan = scheduleChecklist($event['notes'] ?? $event['description'] ?? null);
+    return $plan['done'] < $plan['total'];
+}
+
+/** Open tasks from before $today (out of scheduleEvents() for the days before it), most recent last. */
+function scheduleEarlier(array $events, DateTimeImmutable $today, int $limit = 30): array
+{
+    $start = $today->format('Y-m-d H:i:s');
+    $open = array_filter($events, static fn(array $event): bool => $event['status'] === 'pending'
+        && $event['starts_at'] < $start && ($event['ends_at'] ?: $event['starts_at']) <= $start && scheduleCarriesOver($event));
+    return array_slice(array_values($open), -$limit);
+}
+
+/** For each open, timed event: the titles of the same person's other open events that overlap it. */
+function scheduleDayOverlaps(array $events): array
+{
+    $timed = array_values(array_filter($events, static fn(array $event): bool => !$event['all_day'] && $event['ends_at']
+        && $event['ends_at'] > $event['starts_at'] && in_array($event['status'], ['pending', 'in_progress'], true)
+        && $event['kind'] !== 'break'));
+    $overlaps = [];
+    foreach ($timed as $index => $first) {
+        foreach (array_slice($timed, $index + 1) as $second) {
+            if ((string)$first['user_id'] === (string)$second['user_id']
+                && $first['starts_at'] < $second['ends_at'] && $second['starts_at'] < $first['ends_at']) {
+                $overlaps[$first['id']][] = $second['title'];
+                $overlaps[$second['id']][] = $first['title'];
+            }
+        }
+    }
+    return $overlaps;
+}
+
 function scheduleEventVersion(array $event): string
 {
     $fields = [];
