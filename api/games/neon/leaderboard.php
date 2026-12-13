@@ -23,6 +23,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/../../../core/bootstrap.php';
+require_once __DIR__ . '/../../../core/public_name.php';
 
 $auth = new Auth($db);
 $user = $auth->getCurrentUser();
@@ -99,18 +100,22 @@ try {
         $result['family'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    // Global top 10
+    // Global top 10. Players from other families are shown by first name and last initial only.
     $stmt = $db->prepare("
-        SELECT u.full_name, MAX(s.score) as best_score, MAX(s.level_reached) as best_level
+        SELECT u.full_name, u.family_id as owner_family, MAX(s.score) as best_score, MAX(s.level_reached) as best_level
         FROM neon_scores s
         JOIN users u ON s.user_id = u.id
         WHERE s.flagged = 0 $dateFilter
-        GROUP BY s.user_id, u.full_name
+        GROUP BY s.user_id, u.full_name, u.family_id
         ORDER BY best_score DESC
         LIMIT 10
     ");
     $stmt->execute();
-    $result['global'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $result['global'] = array_map(static function (array $row) use ($familyId): array {
+        $row['full_name'] = relatives_board_name($row['full_name'], $row['owner_family'], $familyId);
+        unset($row['owner_family']);
+        return $row;
+    }, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
     echo json_encode($result);
 

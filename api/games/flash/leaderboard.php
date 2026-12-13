@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/common.php';
+require_once __DIR__ . '/../../../core/public_name.php';
 
 try {
     [$db, $userId, $familyId] = flashRequest('GET');
@@ -103,11 +104,12 @@ try {
     }
 
     // ========== GLOBAL LEADERBOARD ==========
-    // Today's global top 10
+    // Today's global top 10. Players from other families are shown by first name and last initial only.
     $stmt = $db->prepare("
         SELECT
             a.user_id,
             u.full_name as display_name,
+            u.family_id as owner_family,
             u.avatar_color,
             a.score,
             a.verdict,
@@ -126,6 +128,7 @@ try {
     ];
 
     foreach ($globalTop as $index => $entry) {
+        $entry['display_name'] = relatives_board_name($entry['display_name'], $entry['owner_family'], $familyId > 0 ? $familyId : null);
         $global['today_top'][] = [
             'rank' => $index + 1,
             'user_id' => (int) $entry['user_id'],
