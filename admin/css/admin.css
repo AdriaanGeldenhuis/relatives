@@ -203,7 +203,9 @@ body[data-area="admin"] { --footer-height: 56px; }
 }
 .admin-report dl { display: grid; gap: 6px; margin: 0; }
 .admin-report dd { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
-.admin-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.admin-report-actions label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .88rem; }
+.admin-report-notes { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: .88rem; }
 
 @media (max-width: 600px) {
     .admin-settings { grid-template-columns: 1fr; }
