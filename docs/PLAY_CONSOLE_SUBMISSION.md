@@ -6,7 +6,7 @@ Play Console changes its labels now and then. Where a label below differs from w
 
 ## 1. Order of work
 
-1. Merge the launch branch to `main` so the website deploys (sign-up age check, legal pages, Report in chat, support page). Check that the deploy run passes.
+1. Merge the launch branch to `main` so the website deploys (sign-up age check, legal pages, Report in chat, support page, account deletion). Check that the deploy run passes.
 2. Build and sign 1.9.8 and upload it to the **Closed testing** track.
 3. Fill in every **App content** item (section 3) and the store listing (section 6). Closed testing is reviewed too.
 4. Get at least 12 testers opted in and keep them opted in for 14 days in a row. Recruit 15 to 20 so a few can drop out.
@@ -258,6 +258,8 @@ Support: https://www.relatives.co.za/legal/?doc=support
 
 **Personal account, paid app:** Google shows your legal name and country on the listing, and your full address to users in the European Economic Area because the app sells subscriptions. **You decide** whether to distribute in the EEA from day one.
 
+**Account type. You decide:** the legal pages name Relatives (Pty) Ltd as the operator, while a personal Play account publishes under your own name. Google's help says the owner of a personal account can switch it to an organisation account (one way only). That needs a D-U-N-S number for the company, which Dun & Bradstreet issues free and which can take up to 30 days, and a verified company website. Developer guides report that organisation accounts do not have the 12-tester closed test; I found that only in secondary sources, not on Google's own page, so check it in Play Console before counting on it. If you stay on the personal account, nothing in this kit changes.
+
 ## 7. Closed test
 
 1. Testing → Closed testing → create a track, add a tester list (Google accounts or a Google Group), upload the 1.9.8 bundle, and send testers the opt-in link.
@@ -291,7 +293,7 @@ Paste into the release notes for reviewers or the App access box if a review com
 ## 10. After launch
 
 - **Content reports:** open `/admin/content-reports.php` daily, or set `CONTENT_REPORTS_EMAIL`. Attachments are private to the family and are not shown in the queue; a report about a photo shows only that an attachment exists.
-- **Deletion requests:** the deletion page promises completion within 30 days and lists what is deleted and what stays. The queue at `/admin/account-deletion.php` records requests only; it does not delete anything yet. Until a deletion tool is added (it needs the structure of the live database), each request has to be carried out by hand in the database and then marked Completed in the queue.
+- **Deletion requests:** the deletion page promises completion within 30 days and lists what is deleted and what stays. Work the queue at `/admin/account-deletion.php`: each request shows what deleting will do, and **Delete account** carries it out and records it. It cannot be undone. Review any open content reports about the member first. A store subscription is not cancelled by deleting the account; the person who bought it cancels it in the store. For someone who cannot sign in and writes to privacy@relatives.co.za, verify who they are, add the request by hand (`INSERT INTO account_deletion_requests (user_id) VALUES (...)`) and then use the queue.
 - **Policy emails from Google** go to the account owner's address and have deadlines. Read them.
 - **Each release:** raise `versionCode`, deploy the website first, upload to closed testing, then promote.
 

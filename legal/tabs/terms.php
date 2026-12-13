@@ -5,7 +5,7 @@
 </div>
 
 <div class="doc-body">
-    <p class="doc-intro">These Terms & Conditions ("Terms") govern your access to and use of the Relatives family application ("Relatives", "the App", "we", "our", "us"). By creating an account or using the App, you agree to these Terms.</p>
+    <p class="doc-intro">These Terms & Conditions ("Terms") govern your access to and use of the Relatives family application ("Relatives", "the App", "we", "our", "us"). Relatives is operated by Relatives (Pty) Ltd. By creating an account or using the App, you agree to these Terms.</p>
 
     <p class="doc-warning">⚠️ If you do not agree, do not use the App.</p>
 

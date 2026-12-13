@@ -11,6 +11,7 @@ $supportInIosApp = relatives_native_app() === 'ios';
     <p class="doc-intro">How to reach the Relatives team, report a problem, and manage your account. You do not need to sign in to use this page.</p>
 
     <h3>1. Contact us</h3>
+    <p>Relatives is operated by Relatives (Pty) Ltd.</p>
     <p>
         <strong>Help with the app or your account:</strong> <a href="mailto:support@relatives.co.za">support@relatives.co.za</a><br>
         <strong>Privacy and your data:</strong> <a href="mailto:privacy@relatives.co.za">privacy@relatives.co.za</a>

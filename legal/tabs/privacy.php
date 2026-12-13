@@ -4,7 +4,7 @@
 </div>
 
 <div class="doc-body">
-    <p class="doc-intro">This Privacy Policy explains how we collect, use, store, and protect your data when using the Relatives app ("the App"). This policy applies to the Relatives mobile apps for Android and iPhone, and the website.</p>
+    <p class="doc-intro">This Privacy Policy explains how we collect, use, store, and protect your data when using the Relatives app ("the App"). This policy applies to the Relatives mobile apps for Android and iPhone, and the website. Relatives is operated by Relatives (Pty) Ltd ("we", "us").</p>
     <p class="highlight"><a href="/legal/delete-account.php">Request deletion of your Relatives account and its data</a></p>
 
 
