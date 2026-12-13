@@ -199,6 +199,7 @@ jobs:
           # Archive removed tracked files that would otherwise remain after rsync.
           android_sources='App Files/app/src/main/java/za/co/relatives/app'
           retired=(
+            'test_cache.php'
             'weather/.htaccess'
             "$android_sources/tracking/OemBatteryHelper.kt"
             "$android_sources/network/TrackingApiClient.kt"
