@@ -76,6 +76,16 @@ require __DIR__ . '/../shared/components/header.php';
             <?php endif; ?>
             <a href="/tracking/app/?setup=1">Set up family tracking</a>
         </details>
+        <details>
+            <summary>Report a message or a problem</summary>
+            <p>In Messages, open the menu on a message and choose Report. The Relatives team reviews reports and can remove the message. Your family is not told who reported it. For anything else, contact the Relatives team.</p>
+            <a href="/legal/?doc=support">Contact &amp; support</a>
+        </details>
+        <details>
+            <summary>Cancel a subscription or delete your account</summary>
+            <p>Subscriptions are changed or cancelled in the store where you subscribed. Deleting your account does not cancel a subscription, so cancel it in the store too.</p>
+            <a href="/legal/?doc=support">How to cancel or delete</a>
+        </details>
         <p id="helpEmpty" role="status" hidden>No help topics match your search.</p>
     </section>
 </main>

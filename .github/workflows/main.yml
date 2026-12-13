@@ -202,6 +202,9 @@ jobs:
           android_sources='App Files/app/src/main/java/za/co/relatives/app'
           retired=(
             'test_cache.php'
+            'migrations/relatykbvc_db1.sql'
+            'migrations/relatykbvc_db1 (2).txt'
+            'tracking/api/seed_test.php'
             'weather/.htaccess'
             "$android_sources/tracking/OemBatteryHelper.kt"
             "$android_sources/network/TrackingApiClient.kt"
