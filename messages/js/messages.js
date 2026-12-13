@@ -1152,7 +1152,109 @@ function showMessageOptions(messageId, event) {
     MessageSystem.contextMessageId = messageId;
     const info = document.getElementById('contextInfo');
     if (info) info.hidden = !messageRows.get(String(messageId))?.classList.contains('own');
+    // Report is for other people's messages; your own you can delete.
+    const report = document.getElementById('contextReport');
+    if (report) report.hidden = messageRows.get(String(messageId))?.classList.contains('own') !== false;
     ActionPopup.toggle(document.getElementById('contextMenu'), event);
+}
+
+// ============================================
+// REPORT A MESSAGE
+// ============================================
+// The values match REPORT_REASONS in messages/api/report.php.
+const REPORT_REASONS = [
+    ['harassment', 'Bullying or harassment'],
+    ['threat', 'Threats or violence'],
+    ['sexual', 'Sexual content'],
+    ['child_safety', 'Child safety'],
+    ['hate', 'Hate speech'],
+    ['other', 'Something else'],
+];
+
+function reportMessage() {
+    const id = String(MessageSystem.contextMessageId);
+    const row = messageRows.get(id);
+    if (!row || row.classList.contains('own')) return;
+    document.getElementById('messageReport')?.close();
+
+    const dialog = document.createElement('dialog');
+    dialog.id = 'messageReport';
+    dialog.className = 'search-dialog message-report';
+    dialog.setAttribute('aria-labelledby', 'messageReportTitle');
+    dialog.innerHTML = `
+        <div class="modal-header">
+            <h2 id="messageReportTitle">Report message</h2>
+            <button type="button" class="modal-close" aria-label="Close report">×</button>
+        </div>
+        <div class="modal-body">
+            <form class="message-report-form">
+                <p class="message-info-preview"></p>
+                <fieldset>
+                    <legend>What is wrong with this message?</legend>
+                    ${REPORT_REASONS.map(([value, label]) =>
+                        `<label class="report-reason"><input type="radio" name="reason" value="${value}" required> ${label}</label>`
+                    ).join('')}
+                </fieldset>
+                <label class="report-details">Anything to add? (optional)
+                    <textarea name="details" maxlength="500" rows="3"></textarea>
+                </label>
+                <p class="message-report-note">The Relatives team reviews reports. The message stays in the chat until they decide. Your family is not told who reported it.</p>
+                <p class="message-report-error" role="alert" hidden></p>
+                <div class="message-report-actions">
+                    <button type="button" class="report-cancel">Cancel</button>
+                    <button type="submit" class="report-send">Send report</button>
+                </div>
+            </form>
+        </div>`;
+    dialog.querySelector('.message-info-preview').textContent =
+        row.querySelector('.message-text')?.textContent.trim() || 'Attachment';
+
+    const form = dialog.querySelector('form');
+    const error = dialog.querySelector('.message-report-error');
+    const send = dialog.querySelector('.report-send');
+    dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
+    dialog.querySelector('.report-cancel').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        dialog.remove();
+        updateNativeChatVisibility();
+        scheduleRead();
+    }, { once: true });
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        error.hidden = true;
+        send.disabled = true;
+        try {
+            const response = await fetch('/messages/api/report.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.getElementById('sendBtn').dataset.csrf },
+                body: JSON.stringify({
+                    message_id: Number(id),
+                    reason: new FormData(form).get('reason'),
+                    details: form.elements.details.value.trim()
+                }),
+                credentials: 'same-origin'
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message || 'Could not send the report.');
+            dialog.close();
+            showNotification(data.message);
+        } catch (failure) {
+            // A network failure has no server message; say what to do instead.
+            error.textContent = failure instanceof TypeError
+                ? 'Could not send the report. Check your connection and try again.'
+                : failure.message;
+            error.hidden = false;
+            send.disabled = false;
+        }
+    });
+
+    document.body.append(dialog);
+    dialog.showModal();
+    updateNativeChatVisibility();
 }
 
 function contextReplyMessage() {

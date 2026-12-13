@@ -170,6 +170,54 @@
     font-weight: 650;
 }
 .message-info-group li:last-child { border-bottom: 0; }
+#messageReport {
+    width: min(420px, calc(100% - 24px));
+    margin: auto;
+    color: var(--text-0);
+}
+#messageReport::backdrop { background: #101b16a6; backdrop-filter: blur(4px); }
+.message-report-form { display: grid; gap: 12px; }
+.message-report-form .message-info-preview { margin: 0; }
+.message-report-form fieldset { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; }
+.message-report-form legend { margin-bottom: 6px; padding: 0; font-size: 0.86rem; font-weight: 750; }
+.report-reason {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 4px 6px;
+    border-radius: 9px;
+    cursor: pointer;
+}
+.report-reason:hover { background: rgba(45, 81, 51, 0.07); }
+.report-reason input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
+.report-details { display: grid; gap: 5px; font-size: 0.86rem; font-weight: 750; }
+.report-details textarea {
+    padding: 9px 13px;
+    border-radius: 11px;
+    border: 1px solid var(--line-strong);
+    background: rgba(45, 81, 51, 0.05);
+    color: var(--text-0);
+    font: inherit;
+    font-weight: 400;
+    resize: vertical;
+}
+.message-report-note { margin: 0; color: var(--text-1); font-size: 0.8rem; }
+.message-report-error { margin: 0; color: var(--coral); font-size: 0.86rem; font-weight: 650; }
+.message-report-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.message-report-actions button {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 11px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--text-0);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.message-report-actions .report-send { border-color: var(--coral); background: var(--coral); color: #fff; }
+.message-report-actions button:disabled { opacity: 0.6; cursor: progress; }
 .search-filters summary { font-weight: 750; cursor: pointer; }
 .search-filters[open] summary { margin-bottom: 8px; }
 .search-more {

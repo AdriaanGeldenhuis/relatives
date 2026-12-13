@@ -279,6 +279,7 @@ require_once __DIR__ . '/../shared/components/header.php';
     <button onclick="copyMessage()">📋 Copy text</button>
     <button onclick="copyMessageLink()">Copy link</button>
     <button id="contextInfo" onclick="showMessageInfo()" hidden>ℹ️ Info</button>
+    <button id="contextReport" onclick="reportMessage()" hidden>🚩 Report</button>
     <button onclick="deleteMessage()" class="danger">🗑️ Delete</button>
 </div>
 

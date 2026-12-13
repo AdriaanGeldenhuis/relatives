@@ -189,6 +189,22 @@ body[data-area="admin"] { --footer-height: 56px; }
 .admin-dialog .admin-feedback { margin-top: 0; }
 .admin-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
+.admin-reports { display: grid; gap: 11px; }
+.admin-report { display: grid; gap: 10px; padding: 14px; }
+.admin-report h3 { font-size: 1rem; }
+.admin-report header p, .admin-report dt { color: var(--family-muted); font-size: .8rem; }
+.admin-report blockquote {
+    margin: 0;
+    padding: 10px 13px;
+    border-left: 3px solid var(--family-line);
+    background: #f4f6ee;
+    font-size: .9rem;
+    overflow-wrap: anywhere;
+}
+.admin-report dl { display: grid; gap: 6px; margin: 0; }
+.admin-report dd { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
+.admin-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 @media (max-width: 600px) {
     .admin-settings { grid-template-columns: 1fr; }
     .admin-section { margin-top: 17px; }

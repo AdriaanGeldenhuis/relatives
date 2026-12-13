@@ -9,6 +9,18 @@
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/../core/bootstrap.php';
+require_once __DIR__ . '/../core/ai_gate.php';
+
+// Requests go to an AI provider: the caller must be signed in, and each account is rate limited.
+$gate = relatives_ai_gate($db, 'voice-chat');
+if ($gate !== null) {
+    http_response_code($gate['status']);
+    if (isset($gate['retry_after'])) {
+        header('Retry-After: ' . $gate['retry_after']);
+    }
+    echo json_encode(['success' => false, 'response' => $gate['message'], 'action' => null]);
+    exit;
+}
 
 // Get input
 $input = json_decode(file_get_contents('php://input'), true);

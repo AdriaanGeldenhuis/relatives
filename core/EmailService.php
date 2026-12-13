@@ -74,6 +74,21 @@ class EmailService {
     }
     
     /**
+     * Tell the Relatives team that a content report is waiting for review.
+     * The email names the report number and links to the queue; it carries no reported content.
+     */
+    public function sendContentReportNotice(string $email, int $reportId): bool {
+        $queue = $this->baseUrl . '/admin/content-reports.php';
+        $subject = 'Relatives: content report #' . $reportId . ' is waiting for review';
+        $textBody = "A family member reported a chat message (report #{$reportId}).\n\n"
+            . "Review it here: {$queue}\n";
+        $htmlBody = '<p>A family member reported a chat message (report #' . $reportId . ').</p>'
+            . '<p><a href="' . htmlspecialchars($queue, ENT_QUOTES, 'UTF-8') . '">Review it in the report queue</a></p>';
+
+        return $this->send($email, 'Relatives team', $subject, $htmlBody, $textBody);
+    }
+    
+    /**
      * Core send method - Uses SendGrid or fallback
      */
     private function send(string $to, string $toName, string $subject, string $htmlBody, string $textBody): bool {

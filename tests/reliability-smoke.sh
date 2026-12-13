@@ -27,6 +27,8 @@ sql < migrations/chat-receipts-v1.sql
 sql < migrations/chat-receipts-v1.sql
 sql < migrations/notification-settings-v1.sql
 sql < migrations/notification-settings-v1.sql
+sql < migrations/content-safety-v1.sql
+sql < migrations/content-safety-v1.sql
 fixture_hash=$(php -r 'echo password_hash("local-fixture-only", PASSWORD_BCRYPT);')
 sql <<SQL
 SET time_zone = '+02:00';
@@ -442,3 +444,48 @@ mixed+='{"kind":"native","occurred_ms":'$now_ms',"app_version":"1.9.6","version_
 [[ $(sql -Nse "SELECT GROUP_CONCAT(kind, '=', app_version, '/', version_code ORDER BY kind)
     FROM app_crash_reports WHERE user_id = 2") == 'anr=1.9.7/17,crash=1.9.7/17,native=1.9.6/16' ]]
 printf 'App crash report checks passed.\n'
+
+# A family member reports another member's chat message; the Relatives team removes it from the queue.
+report_message() {
+    local actor=$1 token=$2 body=$3
+    curl -sS -o "$smoke_root/report.json" -w '%{http_code}' -b "$smoke_root/$actor.cookie" -H "X-CSRF-Token: $token" \
+        -H 'Content-Type: application/json' --data "$body" "$base/messages/api/report.php"
+}
+reported=$(curl -fsS -b "$smoke_root/sender.cookie" -H "X-CSRF-Token: $(chat_csrf sender)" \
+    --data-urlencode client_message_id=5e0c2f3a-8f0e-4c53-9a43-7d5d1a2b9c10 \
+    --data-urlencode 'content=Reported fixture message' "$base/messages/api/send.php" |
+    php -r '$r=json_decode(stream_get_contents(STDIN), true); if (!$r["success"]) exit(1); echo $r["message_id"];')
+recipient_csrf=$(chat_csrf recipient)
+complaint="{\"message_id\":$reported,\"reason\":\"harassment\",\"details\":\"Fixture note\"}"
+[[ $(report_message nobody "$recipient_csrf" "$complaint") == 401 ]]
+[[ $(report_message recipient wrong-token "$complaint") == 403 ]]
+[[ $(report_message recipient "$recipient_csrf" "{\"message_id\":$reported,\"reason\":\"made-up\"}") == 400 ]]
+[[ $(report_message sender "$(chat_csrf sender)" "$complaint") == 400 ]]
+[[ $(report_message other "$(chat_csrf other)" "$complaint") == 404 ]]
+[[ $(sql -Nse 'SELECT COUNT(*) FROM content_reports') == 0 ]]
+[[ $(report_message recipient "$recipient_csrf" "$complaint") == 200 && $(report_message recipient "$recipient_csrf" "$complaint") == 200 ]]
+[[ $(sql -Nse "SELECT CONCAT_WS('|', COUNT(*), MIN(family_id), MIN(reporter_id), MIN(author_id), MIN(reason), MIN(details),
+    MIN(content_text), MIN(status)) FROM content_reports WHERE content_type = 'message' AND content_id = $reported") \
+    == '1|1|2|1|harassment|Fixture note|Reported fixture message|open' ]]
+
+# Only a platform administrator (an admin of family 1) sees the queue.
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/other.cookie" "$base/admin/content-reports.php") == 403 ]]
+sql -e "UPDATE users SET role = 'admin' WHERE id = 2"
+curl -fsS -b "$smoke_root/recipient.cookie" "$base/admin/content-reports.php" >"$smoke_root/queue.html"
+grep -Fq 'Reported fixture message' "$smoke_root/queue.html"
+grep -Fq 'Bullying or harassment' "$smoke_root/queue.html"
+queue_csrf=$(sed -n 's/.*name="csrf_token" value="\([a-f0-9]*\)".*/\1/p' "$smoke_root/queue.html" | head -1)
+report_id=$(sql -Nse "SELECT id FROM content_reports WHERE content_id = $reported")
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/recipient.cookie" --data-urlencode "csrf_token=$queue_csrf" \
+    --data-urlencode "report_id=$report_id" --data-urlencode decision=remove "$base/admin/content-reports.php") == 303 ]]
+[[ $(sql -Nse "SELECT CONCAT(status, ':', operator_id, ':', reviewed_at IS NOT NULL) FROM content_reports WHERE id = $report_id") == 'removed:2:1' ]]
+[[ $(sql -Nse "SELECT deleted_at IS NOT NULL FROM messages WHERE id = $reported") == 1 ]]
+sql -e "UPDATE users SET role = 'member' WHERE id = 2"
+printf 'Chat report and review queue checks passed.\n'
+
+# The voice assistant endpoints forward to an AI provider, so they need a signed-in account.
+for endpoint in voice-chat voice-intent; do
+    [[ $(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"transcript":"hello"}' \
+        "$base/api/$endpoint.php") == 401 ]]
+done
+printf 'Voice assistant sign-in checks passed.\n'
