@@ -52,17 +52,22 @@ Trial:
 - During the trial, all features are available.
 - After the trial ends, the app switches to view-only mode until payment.
 
-Subscriptions (monthly):
-- R109: up to 3 family members
-- R149: up to 6 family members
-- R199: more than 6 family members
+Subscriptions (monthly, bought inside the Relatives app through Google Play or the App Store):
+- Starter: up to 3 family members
+- Family: up to 6 family members
+- Big Family: more than 6 family members
 
-Yearly plans may be available at a discounted rate.
+Prices:
+- The app store shows the exact price in the user's own currency before they subscribe.
+- In South Africa the monthly prices are R109, R149 and R199.
+- Do not quote a price for any other country. Tell the user to open the plans in the app to see their price.
+- There are no yearly plans.
 
 Important:
 - Billing is managed by the Owner.
-- If payment fails, there may be a short grace period.
-- Family size limits are enforced automatically.
+- Plans renew every month until they are cancelled.
+- To cancel or change a plan, the Owner uses the subscriptions page of the app store where they subscribed (Google Play or the App Store).
+- If a payment fails, the app store asks the Owner to update their payment method.
 
 Common questions:
 - “Why can’t I add more people?” → Your plan limit has been reached.

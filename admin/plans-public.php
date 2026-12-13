@@ -18,9 +18,20 @@ try {
 } catch (Throwable $e) {
     error_log('Family subscription screen: ' . $e->getMessage());
 }
-$plans = $db->query("
+// Only the plans the app stores sell. Both stores use the same three monthly product ids.
+$plansQuery = $db->prepare("
     SELECT name, code, billing_period, price_cents, currency, max_members
-    FROM plans WHERE is_active = 1 ORDER BY FIELD(billing_period, 'monthly', 'yearly'), price_cents, id")->fetchAll();
+    FROM plans WHERE is_active = 1 AND code IN (?, ?, ?) ORDER BY price_cents, id");
+$plansQuery->execute(SubscriptionManager::GOOGLE_PLAY_MONTHLY_PRODUCTS);
+$plans = $plansQuery->fetchAll();
+// Inside the apps the store shows the price in the buyer's own currency, so this page does not repeat one.
+$inApp = relatives_native_app() !== null;
+$currentPlanName = null;
+foreach ($plans as $plan) {
+    if ($plan['code'] === ($status['plan_code'] ?? null)) {
+        $currentPlanName = $plan['name'];
+    }
+}
 
 // Both apps open their own store purchase screen for /upgrade/.
 $subscribeLink = relatives_native_app() !== null ? '/upgrade/' : 'relatives://subscription';
@@ -56,7 +67,7 @@ require __DIR__ . '/header.php';
         <div>
             <h2 id="subscriptionStatus"><?= $statusTitle ?></h2>
             <p><?= adminEscape($statusDetail) ?></p>
-            <?php if ($status['plan_code'] ?? null): ?><code><?= adminEscape($status['plan_code']) ?></code><?php endif; ?>
+            <?php if ($currentPlanName !== null): ?><p><?= adminEscape($currentPlanName) ?> plan</p><?php endif; ?>
         </div>
         <?php if ($isOwner && $managedElsewhere): ?>
             <p>It is managed in the store where it was bought.</p>
@@ -72,7 +83,7 @@ require __DIR__ . '/header.php';
     <?php if ($plans): ?>
         <section class="admin-section" aria-labelledby="availableTitle">
             <h2 class="family-section-title" id="availableTitle">Available plans</h2>
-            <p class="admin-section-note">All plans include shopping lists, notes, messaging and location sharing. Purchases are handled in the Relatives mobile app.</p>
+            <p class="admin-section-note">All plans include shopping lists, notes, messaging and location sharing. Plans renew every month until cancelled. <?= $inApp ? 'Your app store shows the price when you choose a plan.' : 'Purchases are handled in the Relatives mobile app, where your app store shows the price in your currency.' ?></p>
             <?php foreach (['monthly' => 'Monthly', 'yearly' => 'Yearly'] as $period => $label): ?>
                 <?php $periodPlans = array_filter($plans, static fn(array $plan): bool => $plan['billing_period'] === $period); ?>
                 <?php if (!$periodPlans) continue; ?>
@@ -81,10 +92,11 @@ require __DIR__ . '/header.php';
                     <?php foreach ($periodPlans as $plan): ?>
                         <article class="admin-card admin-plan admin-public-plan">
                             <h4><?= adminEscape($plan['name']) ?></h4>
+                            <?php if (!$inApp): ?>
                             <p class="admin-public-price"><?= adminEscape(adminMoney((int)$plan['price_cents'], $plan['currency'])) ?>
                                 <small>/ <?= $period === 'monthly' ? 'month' : 'year' ?></small></p>
+                            <?php endif; ?>
                             <p><?= (int)$plan['max_members'] === 0 ? 'Unlimited family members' : 'Up to ' . (int)$plan['max_members'] . ' family members' ?></p>
-                            <details><summary>Product ID</summary><code><?= adminEscape($plan['code']) ?></code></details>
                         </article>
                     <?php endforeach; ?>
                 </div>

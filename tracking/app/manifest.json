@@ -1,7 +1,7 @@
 {
     "name": "Relatives Family Tracking",
     "short_name": "Tracking",
-    "description": "Track your family members in real-time with geofence alerts and location sharing.",
+    "description": "See the family members who choose to share their location with you, and share yours, with arrival and departure alerts for your family's places.",
     "start_url": "/tracking/app/",
     "scope": "/tracking/",
     "display": "standalone",
