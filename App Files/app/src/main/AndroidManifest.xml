@@ -41,6 +41,11 @@
     <!-- Boot completed to restart tracking -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Relatives shows no ads and does not use the advertising ID. A library (Firebase, Play services)
+         can add this permission when manifests are merged; removing it keeps the Play Console
+         advertising ID declaration at "No". -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+
     <application
         android:name=".RelativesApplication"
         android:allowBackup="false"

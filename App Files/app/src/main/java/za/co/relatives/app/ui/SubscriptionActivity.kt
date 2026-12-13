@@ -344,6 +344,13 @@ class SubscriptionActivity : ComponentActivity() {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Relatives Privacy Policy") }
+                    OutlinedButton(
+                        onClick = {
+                            startActivity(Intent(this@SubscriptionActivity, MainActivity::class.java)
+                                .putExtra("action_url", "/legal/"))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Relatives Terms of Service") }
                     Spacer(modifier = Modifier.height(32.dp))
                 }
             }
