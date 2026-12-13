@@ -28,6 +28,7 @@ if (!isset($_SESSION['user_id'])) {
 
 // Load bootstrap for database connection
 require_once __DIR__ . '/../../../core/bootstrap.php';
+require_once __DIR__ . '/../../../core/public_name.php';
 
 // Get user with Auth
 $auth = new Auth($db);
@@ -163,12 +164,13 @@ try {
         SELECT
             s.user_id,
             u.full_name as display_name,
+            u.family_id as owner_family,
             MAX(s.score) as score
         FROM snake_scores s
         LEFT JOIN users u ON s.user_id = u.id
         WHERE s.flagged = 0
           AND s.created_at BETWEEN :start AND :end
-        GROUP BY s.user_id, u.full_name
+        GROUP BY s.user_id, u.full_name, u.family_id
         ORDER BY score DESC
         LIMIT 10
     ");
@@ -183,12 +185,13 @@ try {
         SELECT
             s.user_id,
             u.full_name as display_name,
+            u.family_id as owner_family,
             MAX(s.score) as score
         FROM snake_scores s
         LEFT JOIN users u ON s.user_id = u.id
         WHERE s.flagged = 0
           AND s.created_at BETWEEN :start AND :end
-        GROUP BY s.user_id, u.full_name
+        GROUP BY s.user_id, u.full_name, u.family_id
         ORDER BY score DESC
         LIMIT 10
     ");
@@ -201,6 +204,11 @@ try {
     // Convert score strings to integers
     foreach (['family_today_top', 'family_week_top', 'global_today_top', 'global_week_top'] as $key) {
         foreach ($result[$key] as &$entry) {
+            // Global boards: players from other families are shown by first name and last initial only.
+            if (array_key_exists('owner_family', $entry)) {
+                $entry['display_name'] = relatives_board_name($entry['display_name'], $entry['owner_family'], $familyId);
+                unset($entry['owner_family']);
+            }
             $entry['score'] = (int) $entry['score'];
             $entry['user_id'] = (int) $entry['user_id'];
         }

@@ -7,6 +7,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/common.php';
+require_once __DIR__ . '/../../../core/public_name.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') forgeReply(['error' => 'Method not allowed.'], 405);
 
@@ -53,14 +54,15 @@ try {
         $stmt = $db->prepare($sql);
         $stmt->execute(array_merge($params, [$familyId]));
     } else {
-        // Solo/Daily global leaderboard
+        // Solo/Daily global leaderboard. Players from other families are shown by
+        // first name and last initial only.
         $sql = "
-            SELECT u.full_name as display_name, MAX(s.score) as score,
+            SELECT u.full_name as display_name, u.family_id as owner_family, MAX(s.score) as score,
                    MAX(s.lines_cleared) as lines_cleared, MAX(s.level_reached) as level_reached
             FROM blockforge_scores s
             JOIN users u ON s.user_id = u.id
             WHERE s.mode = ? {$dateFilter}
-            GROUP BY s.user_id, u.full_name
+            GROUP BY s.user_id, u.full_name, u.family_id
             ORDER BY score DESC
             LIMIT 10
         ";
@@ -72,6 +74,10 @@ try {
 
     // Convert types
     foreach ($entries as &$entry) {
+        if (array_key_exists('owner_family', $entry)) {
+            $entry['display_name'] = relatives_board_name($entry['display_name'], $entry['owner_family'], $familyId);
+            unset($entry['owner_family']);
+        }
         $entry['score'] = (int) $entry['score'];
         $entry['lines_cleared'] = (int) $entry['lines_cleared'];
         $entry['level_reached'] = (int) $entry['level_reached'];

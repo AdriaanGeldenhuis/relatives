@@ -278,7 +278,7 @@
         ['shopping', '🛒', 'Shopping', 'Items added or assigned to you, shared lists'],
         ['calendar', '📅', 'Calendar', 'New events, reminders, birthdays'],
         ['schedule', '⏰', 'Schedule', 'Tasks due and alarms'],
-        ['tracking', '📍', 'Location', 'Arrivals, departures, low battery, SOS'],
+        ['tracking', '📍', 'Location', 'Arrivals and departures at your family places'],
         ['weather', '🌤️', 'Weather', 'Daily update and weather alerts'],
         ['note', '📝', 'Notes', 'New, shared and mentioned notes'],
         ['system', '⚙️', 'Family & app', 'New members, Who Did That? rounds, tests']
@@ -409,7 +409,7 @@
                 <label class="pref-switch">
                     <span class="pref-icon" aria-hidden="true">🌙</span>
                     <span class="pref-text"><strong>Quiet hours</strong>
-                        <small>Alerts still arrive, but silently. Reminders, alarms and SOS alerts still ring.</small></span>
+                        <small>Alerts still arrive, but silently. Reminders and alarms still ring.</small></span>
                     <input type="checkbox" role="switch" data-setting="quiet" ${quietOn ? 'checked' : ''}>
                 </label>
                 <div class="pref-quiet-times">

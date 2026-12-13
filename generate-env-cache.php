@@ -4,6 +4,11 @@
  * php generate-env-cache.php
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 $envFile = __DIR__ . '/.env';
 $cacheFile = __DIR__ . '/core/../.env.cache.php';
 

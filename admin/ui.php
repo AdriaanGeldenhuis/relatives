@@ -67,6 +67,7 @@ function adminNavigation(array $user, string $active): void
         $links['plans'] = ['/admin/plans.php', 'Manage plans'];
         $links['store'] = ['/admin/subscription-manager.php', 'Store subscriptions'];
         $links['deletion'] = ['/admin/account-deletion.php', 'Deletion requests'];
+        $links['reports'] = ['/admin/content-reports.php', 'Content reports'];
     }
     if (count($links) === 1) {
         return;

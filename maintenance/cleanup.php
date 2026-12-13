@@ -30,6 +30,11 @@ exit(ScheduledJobs::run($db, 'maintenance-cleanup', static function () use ($db,
         AND TABLE_NAME = 'app_crash_reports'")->fetchColumn()) {
         $deleted['app crash reports'] = $db->exec('DELETE FROM app_crash_reports WHERE created_at < NOW() - INTERVAL 90 DAY');
     }
+    // Present once migrations/content-safety-v1.sql is applied (the deploy applies it).
+    if ($db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'request_limits'")->fetchColumn()) {
+        $deleted['request limit'] = $db->exec('DELETE FROM request_limits WHERE resets_at < UNIX_TIMESTAMP() - 86400');
+    }
     $cache->clearExpired();
     foreach ($deleted as $type => $count) {
         printf("Removed %d expired %s records.\n", $count, $type);

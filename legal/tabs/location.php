@@ -1,9 +1,10 @@
 <div class="doc-header">
     <h2 class="doc-title">Location Tracking Policy</h2>
+    <p class="doc-updated">Last updated <time datetime="2026-12-13">13 December 2026</time></p>
 </div>
 
 <div class="doc-body">
-    <p class="doc-intro">This policy explains how Relatives uses background and foreground location data.</p>
+    <p class="doc-intro">This policy explains how Relatives uses background and foreground location data. Location sharing is optional. Each person turns it on for themselves, on their own device, and can stop it at any time.</p>
     
     <h3>1. Why We Use Location</h3>
     <p>The Relatives app uses location data to:</p>
@@ -46,7 +47,7 @@
     
     <h3>4. Who Sees Location Data</h3>
     <p class="highlight">Only members of the same family group can view your location in the app.</p>
-    <p>Coordinates are sent to our map service when you request directions. See the <a href="/legal/privacy.php">Relatives Privacy Policy</a> for details.</p>
+    <p>Some location data reaches service providers so a feature can work: Mapbox draws the family map and receives the map area you view, a routing provider (Mapbox or OSRM) receives coordinates when you request directions, and the weather providers receive your position when you ask for local weather. They do not receive your name or account details. See the <a href="/legal/privacy.php">Relatives Privacy Policy</a> for details.</p>
     
     <h3>5. Accuracy Disclaimer</h3>
     <p>GPS accuracy varies based on:</p>

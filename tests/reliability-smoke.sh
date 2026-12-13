@@ -27,6 +27,10 @@ sql < migrations/chat-receipts-v1.sql
 sql < migrations/chat-receipts-v1.sql
 sql < migrations/notification-settings-v1.sql
 sql < migrations/notification-settings-v1.sql
+sql < migrations/content-safety-v1.sql
+sql < migrations/content-safety-v1.sql
+sql < migrations/privacy-requests-v1.sql
+sql < migrations/privacy-requests-v1.sql
 fixture_hash=$(php -r 'echo password_hash("local-fixture-only", PASSWORD_BCRYPT);')
 sql <<SQL
 SET time_zone = '+02:00';
@@ -442,3 +446,130 @@ mixed+='{"kind":"native","occurred_ms":'$now_ms',"app_version":"1.9.6","version_
 [[ $(sql -Nse "SELECT GROUP_CONCAT(kind, '=', app_version, '/', version_code ORDER BY kind)
     FROM app_crash_reports WHERE user_id = 2") == 'anr=1.9.7/17,crash=1.9.7/17,native=1.9.6/16' ]]
 printf 'App crash report checks passed.\n'
+
+# A family member reports another member's chat message; the Relatives team removes it from the queue.
+report_message() {
+    local actor=$1 token=$2 body=$3
+    curl -sS -o "$smoke_root/report.json" -w '%{http_code}' -b "$smoke_root/$actor.cookie" -H "X-CSRF-Token: $token" \
+        -H 'Content-Type: application/json' --data "$body" "$base/messages/api/report.php"
+}
+reported=$(curl -fsS -b "$smoke_root/sender.cookie" -H "X-CSRF-Token: $(chat_csrf sender)" \
+    --data-urlencode client_message_id=5e0c2f3a-8f0e-4c53-9a43-7d5d1a2b9c10 \
+    --data-urlencode 'content=Reported fixture message' "$base/messages/api/send.php" |
+    php -r '$r=json_decode(stream_get_contents(STDIN), true); if (!$r["success"]) exit(1); echo $r["message_id"];')
+recipient_csrf=$(chat_csrf recipient)
+complaint="{\"message_id\":$reported,\"reason\":\"harassment\",\"details\":\"Fixture note\"}"
+[[ $(report_message nobody "$recipient_csrf" "$complaint") == 401 ]]
+[[ $(report_message recipient wrong-token "$complaint") == 403 ]]
+[[ $(report_message recipient "$recipient_csrf" "{\"message_id\":$reported,\"reason\":\"made-up\"}") == 400 ]]
+[[ $(report_message sender "$(chat_csrf sender)" "$complaint") == 400 ]]
+[[ $(report_message other "$(chat_csrf other)" "$complaint") == 404 ]]
+[[ $(sql -Nse 'SELECT COUNT(*) FROM content_reports') == 0 ]]
+[[ $(report_message recipient "$recipient_csrf" "$complaint") == 200 && $(report_message recipient "$recipient_csrf" "$complaint") == 200 ]]
+[[ $(sql -Nse "SELECT CONCAT_WS('|', COUNT(*), MIN(family_id), MIN(reporter_id), MIN(author_id), MIN(reason), MIN(details),
+    MIN(content_text), MIN(status)) FROM content_reports WHERE content_type = 'message' AND content_id = $reported") \
+    == '1|1|2|1|harassment|Fixture note|Reported fixture message|open' ]]
+
+# Only a platform administrator (an admin of family 1) sees the queue.
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/other.cookie" "$base/admin/content-reports.php") == 403 ]]
+sql -e "UPDATE users SET role = 'admin' WHERE id = 2"
+curl -fsS -b "$smoke_root/recipient.cookie" "$base/admin/content-reports.php" >"$smoke_root/queue.html"
+grep -Fq 'Reported fixture message' "$smoke_root/queue.html"
+grep -Fq 'Bullying or harassment' "$smoke_root/queue.html"
+queue_csrf=$(sed -n 's/.*name="csrf_token" value="\([a-f0-9]*\)".*/\1/p' "$smoke_root/queue.html" | head -1)
+report_id=$(sql -Nse "SELECT id FROM content_reports WHERE content_id = $reported")
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/recipient.cookie" --data-urlencode "csrf_token=$queue_csrf" \
+    --data-urlencode "report_id=$report_id" --data-urlencode decision=remove "$base/admin/content-reports.php") == 303 ]]
+[[ $(sql -Nse "SELECT CONCAT(status, ':', operator_id, ':', reviewed_at IS NOT NULL) FROM content_reports WHERE id = $report_id") == 'removed:2:1' ]]
+[[ $(sql -Nse "SELECT deleted_at IS NOT NULL FROM messages WHERE id = $reported") == 1 ]]
+sql -e "UPDATE users SET role = 'member' WHERE id = 2"
+printf 'Chat report and review queue checks passed.\n'
+
+# The voice assistant endpoints forward to an AI provider, so they need a signed-in account.
+for endpoint in voice-chat voice-intent; do
+    [[ $(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"transcript":"hello"}' \
+        "$base/api/$endpoint.php") == 401 ]]
+done
+printf 'Voice assistant sign-in checks passed.\n'
+
+# A member asks for their account to be deleted and a platform administrator completes it:
+# the account and its personal data go, the family's shared items stay, a last member takes the family along.
+deletion_page() { curl -sS -o "$smoke_root/deletion.html" -w '%{http_code}' -b "$smoke_root/$1.cookie" "${@:2}"; }
+page_csrf() { sed -n 's/.*name="csrf_token" value="\([a-f0-9]*\)".*/\1/p' "$smoke_root/deletion.html" | head -1; }
+delete_account() {
+    deletion_page recipient --data-urlencode "csrf_token=$queue_csrf" --data-urlencode action=delete "$@" "$base/admin/account-deletion.php"
+}
+count() { sql -Nse "SELECT COUNT(*) FROM $1"; }
+leaver_file=/uploads/messages/2026/01/msg_00000000000000000000000000000005.jpg
+other_file=/uploads/messages/2026/01/msg_00000000000000000000000000000003.jpg
+sender_file=/uploads/messages/2026/01/msg_00000000000000000000000000000001.jpg
+mkdir -p "$smoke_root/uploads/messages/2026/01" "$smoke_root/saves/3/avatar" "$smoke_root/saves/5/avatar"
+touch "$smoke_root$leaver_file" "$smoke_root$other_file" "$smoke_root$sender_file" \
+    "$smoke_root/saves/3/avatar/avatar.webp" "$smoke_root/saves/5/avatar/avatar.webp"
+sql <<SQL
+INSERT INTO users (id,family_id,role,full_name,email,password_hash) VALUES
+    (5,1,'member','Fixture leaver','leaver@example.invalid','$fixture_hash');
+INSERT INTO messages (id,family_id,user_id,message_type,content,media_path) VALUES
+    (9001,1,5,'image','Leaver photo','$leaver_file'), (9002,1,1,'image','Sender photo','$sender_file'),
+    (9003,2,3,'image','Other family photo','$other_file');
+INSERT INTO message_search_index (message_id,family_id,search_content) VALUES (9001,1,'Leaver photo'), (9002,1,'Sender photo');
+INSERT INTO message_reactions (message_id,user_id,emoji) VALUES (9002,5,'+'), (9001,1,'+');
+INSERT INTO notes (id,family_id,user_id,title,body) VALUES (9001,1,5,'Leaver note','Stays'), (9002,2,3,'Other note','Goes');
+INSERT INTO notifications (user_id,from_user_id,type,title,message) VALUES (1,5,'message','Fixture leaver','Leaver photo');
+INSERT INTO fcm_tokens (user_id,token) VALUES (5,'leaver-token');
+SQL
+curl -fsS -o /dev/null -c "$smoke_root/leaver.cookie" --data-urlencode email=leaver@example.invalid \
+    --data-urlencode password=local-fixture-only "$base/login.php"
+for actor in leaver other; do
+    [[ $(deletion_page "$actor" "$base/legal/delete-account.php") == 200 ]]
+    token=$(page_csrf)
+    [[ $(deletion_page "$actor" --data-urlencode "csrf_token=$token" --data-urlencode password=wrong --data-urlencode confirm=on \
+        "$base/legal/delete-account.php") == 403 ]]
+    [[ $(deletion_page "$actor" --data-urlencode "csrf_token=$token" --data-urlencode password=local-fixture-only \
+        --data-urlencode confirm=on "$base/legal/delete-account.php") == 303 ]]
+done
+[[ $(count 'account_deletion_requests WHERE user_id IN (3, 5)') == 2 ]]
+
+# Only a platform administrator can open the queue or delete.
+[[ $(deletion_page sender "$base/admin/account-deletion.php") == 403 ]]
+sql -e "UPDATE users SET role = 'admin' WHERE id = 2"
+[[ $(deletion_page recipient "$base/admin/account-deletion.php") == 200 ]]
+grep -Fq 'leaver@example.invalid' "$smoke_root/deletion.html"
+grep -Fq 'Last member of the family' "$smoke_root/deletion.html"
+queue_csrf=$(page_csrf)
+[[ $(deletion_page recipient --data-urlencode csrf_token=wrong --data-urlencode action=delete --data-urlencode user_id=5 \
+    --data-urlencode confirm=1 "$base/admin/account-deletion.php") == 403 ]]
+[[ $(delete_account --data-urlencode user_id=5) == 303 ]]                               # not confirmed
+[[ $(delete_account --data-urlencode user_id=1 --data-urlencode confirm=1) == 303 ]]    # never asked
+[[ $(delete_account --data-urlencode user_id=2 --data-urlencode confirm=1) == 303 ]]    # the administrator's own account
+[[ $(count 'users WHERE id IN (1, 2, 3, 5)') == 4 && $(count 'messages WHERE id IN (9001, 9002, 9003)') == 3 ]]
+
+# A member of a family that stays.
+[[ $(delete_account --data-urlencode user_id=5 --data-urlencode confirm=1) == 303 ]]
+[[ $(count 'users WHERE id = 5') == 0 && $(count 'account_deletion_requests WHERE user_id = 5') == 0 ]]
+[[ $(count 'messages WHERE user_id = 5') == 0 && $(count 'message_search_index WHERE message_id = 9001') == 0 ]]
+[[ $(count 'message_reactions WHERE user_id = 5 OR message_id = 9001') == 0 && $(count 'fcm_tokens WHERE user_id = 5') == 0 ]]
+[[ $(count 'notifications WHERE user_id = 5 OR from_user_id = 5') == 0 && $(count 'sessions WHERE user_id = 5') == 0 ]]
+[[ $(sql -Nse "SELECT CONCAT_WS('|', title, IFNULL(user_id, 'nobody')) FROM notes WHERE id = 9001") == 'Leaver note|nobody' ]]
+[[ $(sql -Nse "SELECT CONCAT(status, ':', operator_id) FROM account_deletion_outcomes WHERE user_id = 5") == 'completed:2' ]]
+[[ $(count 'messages WHERE id = 9002') == 1 && $(count 'users WHERE family_id = 1') == 2 && $(count 'families') == 2 ]]
+[[ ! -e $smoke_root$leaver_file && ! -e $smoke_root/saves/5 && -e $smoke_root$sender_file && -e $smoke_root$other_file ]]
+[[ $(deletion_page leaver "$base/legal/delete-account.php") == 200 ]] && grep -Fq 'Sign in to request deletion' "$smoke_root/deletion.html"
+[[ $(curl -sS -o /dev/null -w '%{http_code}' --data-urlencode email=leaver@example.invalid \
+    --data-urlencode password=local-fixture-only "$base/login.php") != 303 ]]
+curl -fsS -b "$smoke_root/sender.cookie" "$base/messages/api/fetch.php?typing=1" >/dev/null
+
+# The last member of a family: the family goes too.
+[[ $(delete_account --data-urlencode user_id=3 --data-urlencode confirm=1) == 303 ]]
+[[ $(count 'users WHERE id = 3') == 0 && $(count 'families WHERE id = 2') == 0 ]]
+[[ $(count 'messages WHERE family_id = 2') == 0 && $(count 'notes WHERE family_id = 2') == 0 ]]
+[[ ! -e $smoke_root$other_file && ! -e $smoke_root/saves/3 && -e $smoke_root$sender_file ]]
+[[ $(count 'users WHERE family_id = 1') == 2 && $(count 'notes WHERE id = 9001') == 1 && $(count 'messages WHERE id = 9002') == 1 ]]
+[[ $(deletion_page recipient "$base/admin/account-deletion.php") == 200 ]]
+grep -Fq 'Completed deletions' "$smoke_root/deletion.html" && ! grep -Fq 'other@example.invalid' "$smoke_root/deletion.html"
+
+# The owner of the platform family is not deleted from this page: an administrator would become its owner.
+sql -e 'INSERT INTO account_deletion_requests (user_id) VALUES (1)'
+[[ $(delete_account --data-urlencode user_id=1 --data-urlencode confirm=1) == 303 && $(count 'users WHERE id = 1') == 1 ]]
+sql -e "DELETE FROM account_deletion_requests WHERE user_id = 1; UPDATE users SET role = 'member' WHERE id = 2"
+printf 'Account deletion request, queue and completion checks passed.\n'

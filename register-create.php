@@ -14,25 +14,33 @@ if (isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/core/bootstrap.php';
+require_once __DIR__ . '/core/signup_gate.php';
 
 $error = '';
 $success = false;
 $inviteCode = '';
+// True for a day after a sign-up attempt below the minimum age on this browser.
+$signupHeld = relatives_signup_held();
 $formData = [
     'family_name' => '',
     'full_name' => '',
-    'email' => ''
+    'email' => '',
+    'birth_day' => '',
+    'birth_month' => '',
+    'birth_year' => '',
+    'accept_terms' => false
 ];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$signupHeld) {
     try {
         $auth = new Auth($db);
         
         $formData = [
             'family_name' => trim($_POST['family_name'] ?? ''),
             'full_name' => trim($_POST['full_name'] ?? ''),
-            'email' => trim($_POST['email'] ?? '')
-        ];
+            'email' => trim($_POST['email'] ?? ''),
+            'accept_terms' => relatives_signup_accepted($_POST)
+        ] + relatives_signup_birth_fields($_POST);
         
         $password = $_POST['password'] ?? '';
         $confirmPassword = $_POST['confirm_password'] ?? '';
@@ -47,7 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $formData['family_name'],
             $formData['full_name'],
             $formData['email'],
-            $password
+            $password,
+            relatives_signup_birth_date($_POST),
+            $formData['accept_terms']
         );
         
         if ($result['success']) {
@@ -55,6 +65,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $inviteCode = $result['invite_code'];
         }
         
+    } catch (SignupAgeException $e) {
+        relatives_signup_hold();
+        $signupHeld = true;
     } catch (Exception $e) {
         $error = $e->getMessage();
     }
@@ -81,6 +94,12 @@ require __DIR__ . '/shared/components/public-head.php';
                         <small id="copy-status" role="status"></small>
                     </div>
                     <a href="<?= e($publicSignInPath) ?>" class="button button-lime auth-submit">Continue to sign in <span class="button-arrow" aria-hidden="true"></span></a>
+                <?php elseif ($signupHeld): ?>
+                    <h1>Start your family hub.</h1>
+                    <p class="form-error" role="alert">Relatives is for people aged <?= Auth::MINIMUM_AGE ?> and older. You can’t create an account right now.</p>
+                    <div class="auth-alternatives">
+                        <a class="text-link" href="/">Back to the home page</a>
+                    </div>
                 <?php else: ?>
                     <h1>Start your family hub.</h1>
                     <p class="auth-description">Create a space for your family, then invite everyone in.</p>

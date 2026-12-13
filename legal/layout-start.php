@@ -31,6 +31,7 @@ require __DIR__ . '/../shared/components/public-head.php';
                 'dpa' => ['/legal/?doc=dpa', 'Data agreement'],
                 'cookies' => ['/legal/?doc=cookies', 'Cookies'],
                 'eula' => ['/legal/?doc=eula', 'App license'],
+                'support' => ['/legal/?doc=support', 'Contact &amp; support'],
             ] as $document => [$href, $label]): ?>
                 <a href="<?= $href ?>"<?= $activeTab === $document ? ' aria-current="page"' : '' ?>><?= $label ?></a>
             <?php endforeach; ?>

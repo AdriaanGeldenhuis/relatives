@@ -105,6 +105,8 @@ try {
         'chat receipts migration' => 'RELATIVES_CHAT_RECEIPTS_SQL',
         'notification settings migration' => 'RELATIVES_NOTIFICATION_SETTINGS_SQL',
         'schedule series migration' => 'RELATIVES_SCHEDULE_SERIES_SQL',
+        'sign-up consent migration' => 'RELATIVES_SIGNUP_CONSENT_SQL',
+        'content reports and request limits migration' => 'RELATIVES_CONTENT_SAFETY_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -194,6 +196,26 @@ try {
             $fail('The schedule series migration is incomplete.');
         }
         echo "Schedule repeating events schema is ready.\n";
+    }
+    if (getenv('RELATIVES_SIGNUP_CONSENT_SQL') !== false) {
+        $lookup->execute(['user_consents']);
+        if (array_diff(['user_id', 'document', 'version', 'accepted_at'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The sign-up consent migration is incomplete.');
+        }
+        echo "Sign-up consent schema is ready.\n";
+    }
+    if (getenv('RELATIVES_CONTENT_SAFETY_SQL') !== false) {
+        foreach ([
+            'content_reports' => ['id', 'family_id', 'reporter_id', 'content_type', 'content_id', 'author_id', 'reason',
+                'details', 'content_text', 'media_path', 'status', 'operator_id', 'created_at', 'reviewed_at'],
+            'request_limits' => ['bucket', 'hits', 'resets_at'],
+        ] as $table => $columns) {
+            $lookup->execute([$table]);
+            if (array_diff($columns, $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+                $fail('The content reports and request limits migration is incomplete.');
+            }
+        }
+        echo "Content reports and request limits schema is ready.\n";
     }
 } catch (Throwable) {
     $fail("Could not verify the release database.");

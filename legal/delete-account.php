@@ -72,7 +72,24 @@ require __DIR__ . '/layout-start.php';
 ?>
 <article class="legal-document">
     <h2>Request account deletion</h2>
-    <p>Use this form to request deletion of your account and associated personal data, including the location history linked to your account. The Relatives privacy team processes these requests. A family administrator does not need to approve your request.</p>
+    <p>Use this form to request deletion of your Relatives account and associated personal data, including the location history linked to your account. The Relatives privacy team processes these requests within 30 days. A family administrator does not need to approve your request.</p>
+    <h3>What is deleted</h3>
+    <ul>
+        <li>Your account, sign-in details, name, email address and profile picture</li>
+        <li>Your location history and current position. Location sharing stops as soon as you send the request</li>
+        <li>The chat messages you sent, with their photos and files, your voice requests, your questions to Help and your personal settings</li>
+        <li>Your game scores and answers</li>
+        <li>Trips you created in Travel, and your expenses, packing items, votes and documents in other people’s trips</li>
+        <li>Your device and notification registrations</li>
+    </ul>
+    <h3>What stays</h3>
+    <ul>
+        <li>Items you added to your family’s shared spaces, such as notes, shopping list items and calendar events, stay with your family without your name. Delete them yourself first if you want them removed</li>
+        <li>If you own the family, an administrator of the family becomes its owner, or otherwise the member who joined first</li>
+        <li>If you are the only member of your family, the family and everything in it is deleted</li>
+        <li>If someone reported one of your chat messages, the report and its copy of that message are kept for as long as they are needed for safety or legal reasons</li>
+        <li>We keep limited records, such as subscription purchase records and the record of this request, only for as long as they are needed for legal, billing or security reasons</li>
+    </ul>
     <?php if (relatives_native_app() === 'ios'): // Apple rejects apps whose screens name other platforms. ?>
     <p>Store subscriptions need to be cancelled separately. You can submit this request before cancelling. Manage an App Store subscription in <a href="https://apps.apple.com/account/subscriptions">your App Store account</a>, or cancel a subscription bought elsewhere in the store where it was bought.</p>
     <?php else: ?>

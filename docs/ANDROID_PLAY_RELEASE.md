@@ -1,11 +1,11 @@
 # Relatives Android release checks
 
-The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.7, version code 17, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
+The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.8, version code 18, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
 
 ## Build and deploy
 
 - From the Android project, use Java 21 and Android SDK 36 and run `./gradlew --max-workers=1 :app:testDebugUnitTest :app:lintRelease :app:assembleDebug :app:bundleRelease`.
-- The Family Tracking map runs in the WebView. To include the native Mapbox SDK in an Android Studio build, use `MAPBOX_DOWNLOADS_TOKEN` from the environment or your user-level Gradle properties. The configured SDK version is 11.9.0 with Mapbox's 16 KB page-size support.
+- The Family Tracking map runs in the WebView (Mapbox GL JS). The Android build contains no native Mapbox SDK and needs no Mapbox token.
 - Deploy the compatible PHP changes before distributing the Android update. Follow the tracking rollout below. Apply `migrations/privacy-requests-v1.sql` before exposing the privacy controls or deletion-request form. Serve the web app over HTTPS, and verify Apache honors the access rules for the SQL dumps and native source directory.
 - Upgrading from Room schema 2 preserves the existing account-bound queue and sharing consent. An upgrade from schema 1 still requires sharing opt-in and clears fixes without a verifiable account binding.
 - Configure the production Play Publisher service account, the matching package name, and the active monthly products in Play Console and the server's plan table. Then schedule `cron/reconcile-google-play.php` for renewal and entitlement checks. It uses the existing production service account configuration. Open the guarded deletion-request queue at `/admin/account-deletion.php` and assign a privacy operator to process requests and retained data.
@@ -47,6 +47,25 @@ Use two accounts and at least two Android phones. Include a Huawei or Honor devi
 5. Replay at least 100 known circle and polygon crossings and repeat representative routes with phones locked. For supported, well-observed crossings require 99% detection and zero duplicates. For phones online and actively tracking, aim for 95% of alerts within 45 seconds. Record OS-only delays separately. Verify quick re-entry, boundary jitter, small zones, edits, delayed uploads and muted preferences. Tap a notification to open the exact event.
 6. Run three matched battery tests per phone against sharing off and the previous build. Use a median budget of one additional percentage point over eight stationary hours and two points per moving hour. Record GPS active time and retries. Widen the Android rollout once these phone checks pass.
 7. To pause specific changes, set `TRACKING_SILENT_WAKE=0`, `TRACKING_LOCATION_QUALITY=0`, `TRACKING_DRIVING_ACCURACY=0`, or `TRACKING_GEOFENCE_DELIVERY=0` independently. The silent Wake switch pauses remote refreshes. Leave the additive columns in place.
+
+## Play launch release (1.9.8)
+
+The answers and texts for every Play Console form are in [PLAY_CONSOLE_SUBMISSION.md](PLAY_CONSOLE_SUBMISSION.md). This is the release to upload to the closed testing track.
+
+Deploy the website first (a push to `main`; the deploy creates `user_consents` and `content_reports`), then build and release 1.9.8.
+
+- **Sign-up** now asks for a date of birth (13 or older, checked on the server and not stored) and acceptance of the Terms and Privacy Policy. Each new account gets two rows in `user_consents`.
+- **Subscription screen** has a Relatives Terms of Service button under the Privacy Policy button.
+- **Advertising ID**: the manifest removes `com.google.android.gms.permission.AD_ID`. Answer "No" to the advertising ID question in Play Console.
+- **Mapbox SDK**: the unused native dependency and its download token are gone from the build.
+
+Checks for 1.9.8:
+
+1. `./gradlew --max-workers=1 :app:testDebugUnitTest :app:lintRelease :app:bundleRelease` passes.
+2. The merged manifest has no `AD_ID` permission: open `app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml` and search for `AD_ID`, or in Android Studio open `AndroidManifest.xml` and use the Merged Manifest tab.
+3. The bundle contains no Mapbox library: `unzip -l app/build/outputs/bundle/release/app-release.aab | grep -i mapbox` prints nothing.
+4. On a phone with the release build: create a family with a date of birth under 13 (blocked), then as an adult without ticking the box (blocked), then normally (works). Open Subscription and tap Relatives Terms of Service and Relatives Privacy Policy; both open in the app.
+5. In Messages, open the menu on another person's message, choose Report, and confirm it appears at `/admin/content-reports.php` (platform administrators only).
 
 ## Crash reports and joining while closed (1.9.7)
 
