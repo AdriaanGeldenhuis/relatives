@@ -9,7 +9,15 @@ declare(strict_types=1);
  * ============================================
  */
 
+/** Thrown when the date of birth given at sign-up is below Auth::MINIMUM_AGE. */
+class SignupAgeException extends Exception {}
+
 class Auth {
+    /** Relatives is for people aged 13 and older. */
+    public const MINIMUM_AGE = 13;
+    /** The Terms of Service and Privacy Policy accepted at sign-up. Change it when they change. */
+    public const TERMS_VERSION = '2026-12-13';
+
     private PDO $db;
     private Session $session;
     private ?EmailService $emailService = null;
@@ -85,7 +93,9 @@ public function login(string $email, string $password): array {
         string $familyName,
         string $fullName,
         string $email,
-        string $password
+        string $password,
+        string $dateOfBirth,
+        bool $acceptedTerms
     ): array {
         // Validate input
         $familyName = trim($familyName);
@@ -95,6 +105,9 @@ public function login(string $email, string $password): array {
         if (empty($familyName) || empty($fullName) || empty($email) || empty($password)) {
             throw new Exception('All fields are required');
         }
+
+        self::assertSignupAge($dateOfBirth);
+        self::assertTermsAccepted($acceptedTerms);
         
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new Exception('Invalid email address');
@@ -159,6 +172,7 @@ public function login(string $email, string $password): array {
                 $avatarColor
             ]);
             $userId = (int)$this->db->lastInsertId();
+            $this->recordSignupConsent($userId);
             
             // Update family owner
             $stmt = $this->db->prepare("UPDATE families SET owner_user_id = ? WHERE id = ?");
@@ -202,7 +216,9 @@ public function login(string $email, string $password): array {
         string $inviteCode,
         string $fullName,
         string $email,
-        string $password
+        string $password,
+        string $dateOfBirth,
+        bool $acceptedTerms
     ): array {
         // Validate input
         $inviteCode = strtoupper(trim($inviteCode));
@@ -212,6 +228,9 @@ public function login(string $email, string $password): array {
         if (empty($inviteCode) || empty($fullName) || empty($email) || empty($password)) {
             throw new Exception('All fields are required');
         }
+
+        self::assertSignupAge($dateOfBirth);
+        self::assertTermsAccepted($acceptedTerms);
         
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new Exception('Invalid email address');
@@ -241,28 +260,37 @@ public function login(string $email, string $password): array {
         $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
         $avatarColor = $this->generateAvatarColor();
         
-        $stmt = $this->db->prepare("
-            INSERT INTO users (
-                family_id,
-                role,
-                email,
-                password_hash,
-                full_name,
-                avatar_color,
-                location_sharing,
-                location_tracking_mode,
-                status,
-                created_at
-            ) VALUES (?, 'member', ?, ?, ?, ?, 1, 'always', 'active', NOW())
-        ");
-        $stmt->execute([
-            $family['id'],
-            $email,
-            $passwordHash,
-            $fullName,
-            $avatarColor
-        ]);
-        $userId = (int)$this->db->lastInsertId();
+        // The account and the record of what was accepted at sign-up are stored together.
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare("
+                INSERT INTO users (
+                    family_id,
+                    role,
+                    email,
+                    password_hash,
+                    full_name,
+                    avatar_color,
+                    location_sharing,
+                    location_tracking_mode,
+                    status,
+                    created_at
+                ) VALUES (?, 'member', ?, ?, ?, ?, 1, 'always', 'active', NOW())
+            ");
+            $stmt->execute([
+                $family['id'],
+                $email,
+                $passwordHash,
+                $fullName,
+                $avatarColor
+            ]);
+            $userId = (int)$this->db->lastInsertId();
+            $this->recordSignupConsent($userId);
+            $this->db->commit();
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
         
         // Send welcome email (non-blocking)
         if ($this->emailService) {
@@ -481,6 +509,44 @@ public function login(string $email, string $password): array {
         return $this->session->validateCSRF($token);
     }
     
+    /**
+     * Check the date of birth given at sign-up (YYYY-MM-DD). It is used for this
+     * check only and is never stored.
+     *
+     * @throws SignupAgeException when the person is younger than MINIMUM_AGE
+     * @throws Exception when the date is missing or not a real date
+     */
+    public static function assertSignupAge(string $dateOfBirth, ?DateTimeImmutable $today = null): void {
+        $today = ($today ?? new DateTimeImmutable('today'))->setTime(0, 0);
+        $born = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOfBirth) === 1
+            ? DateTimeImmutable::createFromFormat('!Y-m-d', $dateOfBirth)
+            : false;
+        // createFromFormat rolls 31 February over to March; only an unchanged date is a real one.
+        if ($born === false || $born->format('Y-m-d') !== $dateOfBirth
+            || $born > $today || (int) $born->diff($today)->y > 120
+        ) {
+            throw new Exception('Enter your date of birth');
+        }
+        if ((int) $born->diff($today)->y < self::MINIMUM_AGE) {
+            throw new SignupAgeException('Relatives is for people aged ' . self::MINIMUM_AGE . ' and older.');
+        }
+    }
+
+    /** @throws Exception when the Terms of Service and Privacy Policy were not accepted */
+    public static function assertTermsAccepted(bool $acceptedTerms): void {
+        if (!$acceptedTerms) {
+            throw new Exception('Accept the Terms of Service and Privacy Policy to create an account');
+        }
+    }
+
+    /** Record what the new member accepted at sign-up: the terms version and the age confirmation. */
+    private function recordSignupConsent(int $userId): void {
+        $stmt = $this->db->prepare(
+            "INSERT INTO user_consents (user_id, document, version) VALUES (?, 'terms', ?), (?, 'age', ?)"
+        );
+        $stmt->execute([$userId, self::TERMS_VERSION, $userId, self::MINIMUM_AGE . '+']);
+    }
+
     /**
      * Generate unique invite code
      */

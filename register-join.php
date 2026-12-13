@@ -20,12 +20,19 @@ if (isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/core/bootstrap.php';
+require_once __DIR__ . '/core/signup_gate.php';
 
 $error = '';
+// True for a day after a sign-up attempt below the minimum age on this browser.
+$signupHeld = relatives_signup_held();
 $formData = [
     'invite_code' => '',
     'full_name' => '',
-    'email' => ''
+    'email' => '',
+    'birth_day' => '',
+    'birth_month' => '',
+    'birth_year' => '',
+    'accept_terms' => false
 ];
 
 // Prefill invite code from link
@@ -36,15 +43,16 @@ if (!empty($_GET['invite_code']) && empty($formData['invite_code'])) {
     $formData['invite_code'] = strtoupper(trim((string)$_GET['invite_code']));
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$signupHeld) {
     try {
         $auth = new Auth($db);
         
         $formData = [
             'invite_code' => strtoupper(trim($_POST['invite_code'] ?? '')),
             'full_name' => trim($_POST['full_name'] ?? ''),
-            'email' => trim($_POST['email'] ?? '')
-        ];
+            'email' => trim($_POST['email'] ?? ''),
+            'accept_terms' => relatives_signup_accepted($_POST)
+        ] + relatives_signup_birth_fields($_POST);
         
         $password = $_POST['password'] ?? '';
         $confirmPassword = $_POST['confirm_password'] ?? '';
@@ -59,7 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $formData['invite_code'],
             $formData['full_name'],
             $formData['email'],
-            $password
+            $password,
+            relatives_signup_birth_date($_POST),
+            $formData['accept_terms']
         );
         
         if ($result['success']) {
@@ -72,6 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         
+    } catch (SignupAgeException $e) {
+        relatives_signup_hold();
+        $signupHeld = true;
     } catch (Exception $e) {
         $error = $e->getMessage();
     }
@@ -90,6 +103,12 @@ require __DIR__ . '/shared/components/public-head.php';
                 <h1>Join your family.</h1>
                 <p class="auth-description">Enter the invite code your family shared with you.</p>
 
+                <?php if ($signupHeld): ?>
+                    <p class="form-error" role="alert">Relatives is for people aged <?= Auth::MINIMUM_AGE ?> and older. You can’t create an account right now.</p>
+                    <div class="auth-alternatives">
+                        <a class="text-link" href="/">Back to the home page</a>
+                    </div>
+                <?php else: ?>
                 <?php if ($error): ?>
                     <p class="form-error" role="alert"><?= htmlspecialchars($error) ?></p>
                 <?php endif; ?>
@@ -110,6 +129,7 @@ require __DIR__ . '/shared/components/public-head.php';
                     <a class="text-link" href="<?= e($publicSignInPath) ?>">Already have an account? Sign in</a>
                     <a class="text-link" href="/register-create.php">Create a family</a>
                 </div>
+                <?php endif; ?>
             </div>
         </main>
     </div>

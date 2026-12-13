@@ -105,6 +105,7 @@ try {
         'chat receipts migration' => 'RELATIVES_CHAT_RECEIPTS_SQL',
         'notification settings migration' => 'RELATIVES_NOTIFICATION_SETTINGS_SQL',
         'schedule series migration' => 'RELATIVES_SCHEDULE_SERIES_SQL',
+        'sign-up consent migration' => 'RELATIVES_SIGNUP_CONSENT_SQL',
     ] as $name => $variable) {
         $sql = getenv($variable);
         if ($sql === false) {
@@ -194,6 +195,13 @@ try {
             $fail('The schedule series migration is incomplete.');
         }
         echo "Schedule repeating events schema is ready.\n";
+    }
+    if (getenv('RELATIVES_SIGNUP_CONSENT_SQL') !== false) {
+        $lookup->execute(['user_consents']);
+        if (array_diff(['user_id', 'document', 'version', 'accepted_at'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {
+            $fail('The sign-up consent migration is incomplete.');
+        }
+        echo "Sign-up consent schema is ready.\n";
     }
 } catch (Throwable) {
     $fail("Could not verify the release database.");

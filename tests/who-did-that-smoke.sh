@@ -10,7 +10,9 @@ rounds=/games/who_did_that/
 demo=${rounds}demo.php
 editor=${rounds}create.php
 password=local-fixture-only
-signup_fields=(--data-urlencode "password=$password" --data-urlencode "confirm_password=$password")
+signup_fields=(--data-urlencode "password=$password" --data-urlencode "confirm_password=$password"
+    --data-urlencode birth_day=1 --data-urlencode birth_month=6 --data-urlencode birth_year=1990
+    --data-urlencode accept_terms=1)
 
 cleanup() {
     if [[ $? != 0 && -f $smoke_root/server.log ]]; then tail -25 "$smoke_root/server.log" >&2; fi
@@ -70,6 +72,8 @@ done
 sql < migrations/app-reliability-v1.sql
 sql < migrations/who-did-that-v1.sql
 sql < migrations/who-did-that-v1.sql
+sql < migrations/signup-consent-v1.sql
+sql < migrations/signup-consent-v1.sql
 
 git archive "${RELATIVES_SMOKE_TREE:-HEAD}" | tar -xf - -C "$smoke_root"
 mkdir "$smoke_root/logs"
@@ -102,6 +106,27 @@ expect 200 owner /register-create.php --data-urlencode game=who-did-that --data-
     --data-urlencode 'full_name=Round Owner' --data-urlencode email=owner@example.invalid "${signup_fields[@]}"
 contains owner 'Family Created!'
 contains owner "/login.php?redirect=$(encode "$editor")"
+[[ $(sql -N -e "SELECT GROUP_CONCAT(c.document, '=', c.version ORDER BY c.document) FROM user_consents c
+    JOIN users u ON u.id = c.user_id WHERE u.email = 'owner@example.invalid'") =~ ^age=13\+,terms=[0-9-]{10}$ ]]
+
+# Sign-up needs the consent tick and a date of birth of 13 or older. A date below 13 holds that browser.
+adult=(--data-urlencode birth_day=1 --data-urlencode birth_month=6 --data-urlencode birth_year=1990)
+gate_fields=(--data-urlencode 'family_name=Gate fixture family' --data-urlencode 'full_name=Gate Fixture'
+    --data-urlencode email=gate@example.invalid --data-urlencode "password=$password"
+    --data-urlencode "confirm_password=$password")
+expect 200 gate /register-create.php "${gate_fields[@]}" "${adult[@]}"
+contains gate 'Accept the Terms of Service and Privacy Policy to create an account'
+expect 200 gate /register-create.php "${gate_fields[@]}" --data-urlencode accept_terms=1
+contains gate 'Enter your date of birth'
+expect 200 gate /register-create.php "${gate_fields[@]}" --data-urlencode accept_terms=1 --data-urlencode birth_day=1 \
+    --data-urlencode birth_month=6 --data-urlencode "birth_year=$(( $(date +%Y) - 10 ))"
+contains gate 'Relatives is for people aged 13 and older.'
+excludes gate 'name="birth_year"'
+expect 200 gate /register-create.php "${gate_fields[@]}" "${adult[@]}" --data-urlencode accept_terms=1
+contains gate 'Relatives is for people aged 13 and older.'
+expect 200 gate /register-join.php
+excludes gate 'name="birth_year"'
+[[ $(sql -N -e "SELECT COUNT(*) FROM users WHERE email = 'gate@example.invalid'") == 0 ]]
 invite=$(sed -n 's/.*id="inviteCode">\([A-Z0-9]*\)<.*/\1/p' "$smoke_root/owner.html")
 [[ $invite =~ ^[A-Z0-9]{8}$ ]]
 sign_in owner owner "$editor"

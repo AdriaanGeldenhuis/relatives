@@ -274,6 +274,22 @@ button { cursor: pointer; }
 }
 
 .form-field input::placeholder { color: #657065; }
+.form-field select {
+    width: 100%;
+    min-height: 48px;
+    padding: 11px 10px;
+    border: 1px solid #b9c4b7;
+    border-radius: 11px;
+    background: var(--surface);
+    color: var(--forest);
+    font: inherit;
+}
+.birth-field { margin: 0; padding: 0; border: 0; }
+.birth-field legend { margin-bottom: 5px; padding: 0; font-size: .875rem; font-weight: 700; }
+.birth-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px; }
+.form-consent { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: .875rem; line-height: 1.45; }
+.form-consent input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--forest); }
+.form-consent .text-link { font-size: inherit; }
 .password-field { position: relative; }
 .password-field input { padding-right: 70px; }
 .password-toggle {
