@@ -23,6 +23,7 @@ foreach (['tests/reliability-fixture.sql', 'tracking/migrations/001_tracking_tab
     'tracking/migrations/004_tracking_evidence.sql', 'tracking/migrations/004_tracking_evidence.sql',
     'tracking/migrations/005_family_live_sessions.sql', 'tracking/migrations/005_family_live_sessions.sql',
     'tracking/migrations/006_live_invites.sql', 'tracking/migrations/006_live_invites.sql',
+    'tracking/migrations/007_phone_health.sql', 'tracking/migrations/007_phone_health.sql',
     'migrations/app-reliability-v1.sql'] as $migration) {
     // The shared migration's stored trigger section requires the mysql CLI.
     // The push tables used by this fixture precede the delimiter.
@@ -41,6 +42,7 @@ foreach (['core/Cache.php', 'core/GeoUtils.php', 'tracking/core/SiteContext.php'
     'tracking/core/Validator.php', 'tracking/core/services/TrackingCache.php', 'tracking/core/services/TrackingPolicy.php',
     'tracking/core/services/LocationQuality.php',
     'tracking/core/services/TrackingWake.php', 'tracking/core/services/FamilyLive.php', 'tracking/core/services/LocationIngest.php',
+    'tracking/core/services/PhoneHealth.php', 'tracking/core/services/PhoneWatchdog.php',
     'tracking/core/services/MotionGate.php', 'tracking/core/services/GeofenceEngine.php',
     'tracking/core/services/AlertsEngine.php', 'tracking/core/repos/AlertsRepo.php', 'tracking/core/repos/EventsRepo.php',
     'tracking/core/repos/GeofenceRepo.php', 'tracking/core/repos/PlacesRepo.php', 'tracking/core/repos/SettingsRepo.php',
@@ -148,6 +150,9 @@ check($live->view($sender, $viewerA, true)['targets'] === [], 'An invited phone 
 $age = $db->prepare('UPDATE tracking_live_phones SET invited_ms = invited_ms - ? WHERE device_id = ?');
 $age->execute([31000, $secondDevice]);
 check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A phone that never answered is invited again after 30 seconds');
+check($live->view($sender, $viewerA, true)['targets'] === [], 'The second invitation is not repeated at once');
+$age->execute([31000, $secondDevice]);
+check(count($live->view($sender, $viewerA, true)['targets']) === 1, 'A phone still silent after a minute is asked a third time');
 $age->execute([31000, $secondDevice]);
 check($live->view($sender, $viewerA, true)['targets'] === [], 'Later invitations slow to the Firebase refill rate');
 $age->execute([150000, $secondDevice]);
@@ -434,12 +439,12 @@ check($late['results'][0]['selection'] === 'out_of_order' && $late['results'][0]
 $alerts = new AlertsEngine($db, new AlertsRepo($db, $cache));
 $trackingNotices = static fn(): int => (int) $db->query("SELECT COUNT(*) FROM notifications WHERE type = 'tracking'")->fetchColumn();
 $noticesBefore = $trackingNotices();
-$alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 300000);
+$alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 1200000);
 $pushExpiry = (int) $db->query('SELECT UNIX_TIMESTAMP(expires_at) FROM push_deliveries ORDER BY id DESC LIMIT 1')->fetchColumn();
 check($trackingNotices() === $noticesBefore + 1 && $pushExpiry >= time() + 840 && $pushExpiry <= time() + 900,
-    'A crossing that reaches the server 5 minutes late still notifies, and its push waits 15 minutes for an unreachable phone');
-$alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 660000);
-check($trackingNotices() === $noticesBefore + 1, 'A crossing more than 10 minutes old is recorded without a notification');
+    'A crossing a sleeping phone held for 20 minutes still notifies, and its push waits 15 minutes for an unreachable phone');
+$alerts->record(1, 2, 'Recipient', 'exit_geofence', 'Fixture circle', (int) $rows[0]['id'], Time::nowMs() - 1860000);
+check($trackingNotices() === $noticesBefore + 1, 'A crossing more than 30 minutes old is recorded without a notification');
 echo "Real-time history, check-in, carried phone and late alert checks passed.\n";
 
 // Boundary baseline on save: a zone created or redrawn while a member rests inside it must not
@@ -559,3 +564,136 @@ $db->exec("UPDATE push_deliveries SET state = 'pending', next_at = NOW() - INTER
 check(PushOutbox::drainDue($db, 1500) === 0 && $lastPush('state, reason') === ['state' => 'skipped', 'reason' => 'expired'],
     'A push past its lifetime is closed, not sent');
 echo "Push retry without cron checks passed.\n";
+
+// Phone health: what a phone says about starting by itself, as the map and settings read it.
+$db->exec('UPDATE users SET location_sharing = 1 WHERE id IN (1, 2)');
+PhoneHealth::report($db, 2, 1, $deviceId, ['auto_start' => 'battery', 'app' => '1.9.9', 'os' => '14',
+    'maker' => "samsung<script>\n", 'standby' => 'rare']);
+$phone = PhoneHealth::family($db, 1)[2];
+check($phone['auto_start'] === 'battery' && $phone['app_version'] === '1.9.9' && $phone['maker'] === 'samsungscript'
+    && $phone['reports'] === true && $phone['can_test'] === false,
+    'A phone reports whether it can start by itself, and its labels are stored as plain text');
+PhoneHealth::report($db, 2, 1, $deviceId, ['auto_start' => 'root_me']);
+check(PhoneHealth::family($db, 1)[2]['auto_start'] === 'unknown', 'A verdict the server does not know is not stored as given');
+PhoneHealth::report($db, 2, 1, $deviceId, ['auto_start' => 'background_location', 'app' => '1.9.9']);
+PhoneHealth::report($db, 2, 1, $deviceId, ['family_live' => true]);
+check(PhoneHealth::family($db, 1)[2]['auto_start'] === 'background_location', 'A registration from an older app changes nothing');
+check(!isset(PhoneHealth::family($db, 2)[2]) && !isset(PhoneHealth::forMap($db, 2)[2]), "Another family cannot read this family's phones");
+$onMap = PhoneHealth::forMap($db, 1)[2];
+check($onMap['auto_start'] === 'background_location' && $onMap['reports'] === true && array_keys($onMap) === ['auto_start', 'heard_ms', 'reports'],
+    'The map receives only the verdict and the last contact');
+
+// Push receipts: the server learns that a start push arrived and what the phone could do with it.
+$viewerC = TrackingWake::newId();
+$receiptSession = $live->view($sender, $viewerC, true)['session']['id'];
+$answer = $db->prepare('SELECT state, reason, received_ms IS NOT NULL AND received_ms >= invited_ms AS answered
+    FROM tracking_live_phones WHERE device_id = ?');
+$answerOf = static function (string $device) use ($answer): array {
+    $answer->execute([$device]);
+    return $answer->fetch();
+};
+check($live->presence(1)[2]['answered'] === false && (int) $answerOf($deviceId)['answered'] === 0, 'An invited phone has not answered yet');
+check($live->received($recipient, $receiptSession, $deviceId, false, 'ready') === true
+    && $live->presence(1)[2] === ['state' => 'starting', 'last_seen_ms' => null, 'phones' => 2, 'live_phones' => 0,
+        'answered' => true, 'reason' => 'ready'],
+    'A phone that acknowledges its start push is shown as answered while it starts');
+check($live->received($recipient, TrackingWake::newId(), $deviceId, true, 'battery') === false
+    && $answerOf($deviceId)['state'] === 'starting', 'A receipt for another session changes nothing');
+$live->received($otherSession, $receiptSession, $deviceId, true, 'battery');
+check($answerOf($deviceId)['state'] === 'starting' && $answerOf($deviceId)['reason'] === 'ready',
+    'Another sign-in cannot answer for this phone');
+$live->received($recipient, $receiptSession, $deviceId, true, 'background_location');
+$shown = $live->presence(1)[2];
+check($shown['state'] === 'open_required' && $shown['reason'] === 'background_location' && $shown['answered'] === true,
+    'A phone that Android would not start says why, and the map shows it ahead of a phone that said nothing');
+$db->prepare('UPDATE tracking_live_phones SET invited_ms = invited_ms - 301000 WHERE device_id = ?')->execute([$deviceId]);
+check(in_array($deviceId, array_column($live->view($sender, $viewerC, true)['targets'], 'installation_id'), true)
+    && (int) $answerOf($deviceId)['answered'] === 0, 'A phone that is asked again has not answered the new push');
+PhoneHealth::receipt($db, 2, 1, $deviceId, 'family_live_start', 'normal', 'open_required', 'battery');
+$phone = PhoneHealth::family($db, 1)[2];
+check($phone['push_priority'] === 'normal' && $phone['push_result'] === 'open_required' && $phone['push_ms'] > 0
+    && $phone['auto_start'] === 'battery', 'A receipt records how the push arrived and refreshes the verdict');
+PhoneHealth::receipt($db, 2, 1, $deviceId, 'tracking_revive', 'high', 'alive', null);
+$phone = PhoneHealth::family($db, 1)[2];
+check($phone['push_result'] === 'alive' && $phone['push_priority'] === 'high' && $phone['auto_start'] === 'battery',
+    'A receipt without a verdict keeps the last one');
+$live->view($sender, $viewerC, false);
+$db->exec('UPDATE tracking_live_sessions SET expires_ms = 0 WHERE family_id = 1');
+echo "Phone health and push receipt checks passed.\n";
+
+// Watchdog: a sharing phone that has gone quiet is asked to start again, with nobody on the map.
+$asked = [];
+$accept = static function (array $phones) use (&$asked): array {
+    $asked = array_column($phones, 'installation_id');
+    return array_fill_keys(array_keys($phones), 'accepted');
+};
+$silentFor = static fn(int $minutes): int|false => $db->exec("UPDATE tracking_current
+    SET updated_at = NOW() - INTERVAL $minutes MINUTE, seen_ms = NULL WHERE user_id = 2");
+$silentFor(40);
+check(PhoneWatchdog::quietPhones($db, Time::nowMs()) === [], 'A quiet phone whose app cannot act on a revive push is left alone');
+$db->prepare("UPDATE fcm_tokens SET device_info = '{\"family_live\":true,\"revive\":true}'
+    WHERE installation_id = ? AND device_type = 'android'")->execute([$deviceId]);
+check(PhoneHealth::family($db, 1)[2]['can_test'] === true, 'A phone that can act on a revive push can be tested from settings');
+$silentFor(10);
+check(PhoneWatchdog::quietPhones($db, Time::nowMs()) === [], 'A phone heard from 10 minutes ago is not quiet');
+$silentFor(40);
+$quiet = PhoneWatchdog::quietPhones($db, Time::nowMs());
+check(count($quiet) === 1 && $quiet[0]['installation_id'] === $deviceId && $quiet[0]['attempts'] === 0,
+    'A sharing phone silent for 40 minutes is due, and only that phone');
+check(PhoneWatchdog::run($db, 1000, $accept) === ['quiet' => 1, 'asked' => 1, 'notices' => 0] && $asked === [$deviceId],
+    'The watchdog asks a quiet phone once');
+check(PhoneWatchdog::run($db, 1000, $accept)['quiet'] === 0, 'It does not ask again within the hour');
+$refused = static fn(array $phones): array => array_fill_keys(array_keys($phones), 'temporary');
+// Time passes with the phone still silent: the last attempt and the last contact both move into the past.
+$later = new class($db) {
+    public function __construct(private PDO $db) {}
+    public function execute(array $values): void
+    {
+        $this->db->prepare('UPDATE tracking_phone_health SET revive_ms = revive_ms - ? WHERE user_id = 2 AND device_id = ?')->execute($values);
+        $this->db->exec('UPDATE tracking_current SET updated_at = updated_at - INTERVAL ' . intdiv((int) $values[0], 1000) . ' SECOND WHERE user_id = 2');
+    }
+};
+$attempts = static fn(): int => (int) $db->query('SELECT revives FROM tracking_phone_health WHERE user_id = 2 AND revives > 0')->fetchColumn();
+$later->execute([1800000, $deviceId]);
+check(PhoneWatchdog::run($db, 1000, $refused)['asked'] === 0 && $attempts() === 1, 'A push Firebase did not accept is not counted as an attempt');
+check(PhoneWatchdog::run($db, 1000, $accept)['asked'] === 1 && $attempts() === 2, 'A second attempt follows 30 minutes after the first');
+$later->execute([1800000, $deviceId]);
+check(PhoneWatchdog::run($db, 1000, $accept)['quiet'] === 0, 'The third attempt waits 2 hours');
+$later->execute([5400000, $deviceId]);
+$noticesBefore = $trackingNotices();
+check(PhoneWatchdog::run($db, 1000, $accept) === ['quiet' => 1, 'asked' => 1, 'notices' => 1] && $trackingNotices() === $noticesBefore + 1,
+    'After three unanswered attempts the rest of the family is told');
+$notice = $db->query("SELECT user_id, from_user_id, title, message FROM notifications WHERE type = 'tracking' ORDER BY id DESC LIMIT 1")->fetch();
+check((int) $notice['user_id'] === 1 && (int) $notice['from_user_id'] === 2 && $notice['title'] === 'Location sharing stopped'
+    && str_starts_with($notice['message'], "Recipient's phone stopped sharing its location. Last heard from at "),
+    'The notice names the member and when their phone was last heard from');
+$later->execute([21600000, $deviceId]);
+check(PhoneWatchdog::run($db, 1000, $accept) === ['quiet' => 1, 'asked' => 1, 'notices' => 0] && $trackingNotices() === $noticesBefore + 1,
+    'The family is told once a day, however many attempts follow');
+$db->exec('UPDATE tracking_current SET seen_ms = ' . (Time::nowMs() - 1560000) . ', updated_at = updated_at WHERE user_id = 2');
+$db->exec('UPDATE tracking_phone_health SET revive_ms = ' . (Time::nowMs() - 1800000) . ' WHERE user_id = 2');
+$quiet = PhoneWatchdog::quietPhones($db, Time::nowMs());
+check(count($quiet) === 1 && $quiet[0]['attempts'] === 0, 'A phone heard from after an attempt starts a new count when it goes quiet again');
+$db->exec('UPDATE tracking_phone_health SET revive_ms = NULL, revives = 0 WHERE user_id = 2');
+$due = static fn(): int => count(PhoneWatchdog::quietPhones($db, Time::nowMs()));
+$toggle = static function (string $off, string $on) use ($db, $due): bool {
+    $db->exec($off);
+    $skipped = $due() === 0;
+    $db->exec($on);
+    return $skipped && $due() === 1;
+};
+check($toggle("UPDATE fcm_tokens SET wake_capability = 'paused' WHERE id = 1", "UPDATE fcm_tokens SET wake_capability = 'silent_ready' WHERE id = 1"),
+    'A phone whose sharing is paused on purpose is not asked');
+check($toggle('UPDATE users SET location_sharing = 0 WHERE id = 2', 'UPDATE users SET location_sharing = 1 WHERE id = 2'),
+    'A member who stopped sharing is not asked');
+check($toggle('UPDATE tracking_family_settings SET mode = 0 WHERE family_id = 1', 'UPDATE tracking_family_settings SET mode = 1 WHERE family_id = 1'),
+    'A family with tracking off is not asked');
+$signIn = $db->quote($recipient->sessionHash());
+check($toggle("UPDATE sessions SET expires_at = NOW() - INTERVAL 1 MINUTE WHERE session_token = $signIn",
+    "UPDATE sessions SET expires_at = NOW() + INTERVAL 1 DAY WHERE session_token = $signIn"), 'A signed-out phone is not asked');
+$_ENV['TRACKING_WATCHDOG'] = '0';
+check(PhoneWatchdog::run($db, 1000, $accept) === ['quiet' => 0, 'asked' => 0, 'notices' => 0], 'TRACKING_WATCHDOG=0 switches the watchdog off');
+unset($_ENV['TRACKING_WATCHDOG']);
+check(LocationNotice::content(['event_type' => 'sharing_stopped', 'captured_at_ms' => 0, 'tracking_family_id' => 1], 'Recipient', null) === null,
+    'A phone that was never heard from produces no notice');
+echo "Tracking watchdog checks passed.\n";

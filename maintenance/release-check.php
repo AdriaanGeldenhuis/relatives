@@ -98,6 +98,7 @@ try {
         'tracking migration 004' => 'RELATIVES_TRACKING_EVIDENCE_SQL',
         'tracking migration 005' => 'RELATIVES_TRACKING_LIVE_SQL',
         'tracking migration 006' => 'RELATIVES_TRACKING_INVITES_SQL',
+        'tracking migration 007' => 'RELATIVES_TRACKING_PHONE_HEALTH_SQL',
         'Flash ranked rounds migration' => 'RELATIVES_FLASH_ROUNDS_SQL',
         'Rumblejack scores migration' => 'RELATIVES_RUMBLEJACK_SCORES_SQL',
         'Who Did That? migration' => 'RELATIVES_WHO_DID_THAT_SQL',
@@ -134,14 +135,15 @@ try {
         'tracking_geofences' => ['revision_ms'],
         'tracking_live_sessions' => ['session_id', 'expires_ms'],
         'tracking_live_viewers' => ['viewer_id', 'expires_ms'],
-        'tracking_live_phones' => ['device_id', 'last_seen_ms', 'invited_ms', 'invites'],
+        'tracking_live_phones' => ['device_id', 'last_seen_ms', 'invited_ms', 'invites', 'received_ms', 'reason'],
+        'tracking_phone_health' => ['device_id', 'auto_start', 'push_ms', 'revive_ms', 'notice_ms', 'test_ms'],
     ] as $table => $columns) {
         $lookup->execute([$table]);
         if (array_diff($columns, $lookup->fetchAll(PDO::FETCH_COLUMN))) {
             $fail("Apply the tracking schema migrations for $table.");
         }
     }
-    echo "Tracking accuracy, geofence and live session schema is ready.\n";
+    echo "Tracking accuracy, geofence, live session and phone health schema is ready.\n";
     if (getenv('RELATIVES_FLASH_ROUNDS_SQL') !== false) {
         $lookup->execute(['flash_ranked_rounds']);
         if (array_diff(['challenge_date', 'user_id', 'started_ms', 'locked_ms', 'answer_text'], $lookup->fetchAll(PDO::FETCH_COLUMN))) {

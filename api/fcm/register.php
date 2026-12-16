@@ -47,7 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once __DIR__ . '/../../core/bootstrap.php';
+require_once __DIR__ . '/../../tracking/core/Time.php';
 require_once __DIR__ . '/../../tracking/core/services/TrackingPolicy.php';
+require_once __DIR__ . '/../../tracking/core/services/PhoneHealth.php';
 
 $auth = new Auth($db);
 $user = $auth->getCurrentUser();
@@ -125,6 +127,10 @@ try {
                     wake_session_hash = VALUES(wake_session_hash), updated_at = NOW()');
             $stmt->execute([$user['id'], $token, $deviceType, $deviceInfo, $installation, $capability,
                 hash('sha256', (string) ($_SESSION['session_token'] ?? ''))]);
+            // App 1.9.9 and newer also say whether Android lets this phone start sharing by itself.
+            if (is_array($input['device_info'] ?? null)) {
+                PhoneHealth::report($db, (int) $user['id'], (int) $user['family_id'], $installation, $input['device_info']);
+            }
         } else {
             $stmt = $db->prepare('DELETE FROM fcm_tokens WHERE token = ? AND (user_id <> ? OR device_type <> ?)');
             $stmt->execute([$token, $user['id'], $deviceType]);

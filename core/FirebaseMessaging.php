@@ -84,6 +84,15 @@ class FirebaseMessaging {
         if (!function_exists('openssl_sign') || !function_exists('curl_init')) {
             return $this->tokenFailure('firebase_php_extension_missing');
         }
+        // Another request fetched one within the hour: use it, so this send's time budget goes
+        // to sending instead of to Google's sign-in.
+        [$sharedToken, $sharedExpiry] = $this->sharedToken($cacheKey);
+        if ($sharedToken !== null) {
+            $this->accessToken = $sharedToken;
+            $this->tokenExpiry = $sharedExpiry;
+            self::$tokenCache[$cacheKey] = [$sharedToken, $sharedExpiry];
+            return $sharedToken;
+        }
 
         try {
             // Create JWT
@@ -138,6 +147,7 @@ class FirebaseMessaging {
                 $this->accessToken = $data['access_token'];
                 $this->tokenExpiry = $now + (int) ($data['expires_in'] ?? 3600);
                 self::$tokenCache[$cacheKey] = [$this->accessToken, $this->tokenExpiry];
+                $this->shareToken($cacheKey, $this->accessToken, $this->tokenExpiry);
                 return $this->accessToken;
             }
 
@@ -147,6 +157,63 @@ class FirebaseMessaging {
         } catch (Throwable) {
             return $this->tokenFailure('firebase_auth_unavailable');
         }
+    }
+
+    /**
+     * The access token lasts an hour, but PHP keeps nothing between web requests, so without this
+     * every request that sends a push first signs in to Google. The token is kept in the shared
+     * cache, encrypted with a key derived from the service account's private key: the cache table
+     * alone gives nobody a usable token.
+     *
+     * @return array{0: ?string, 1: int} the token and its expiry, or [null, 0]
+     */
+    private function sharedToken(string $cacheKey): array {
+        try {
+            $cache = $this->sharedCache();
+            $entry = $cache?->get('fcm:oauth:' . sha1($cacheKey));
+            if (is_string($entry)) {
+                $entry = json_decode($entry, true);
+            }
+            if (!is_array($entry) || !is_string($entry['v'] ?? null) || (int) ($entry['e'] ?? 0) - 300 <= time()) {
+                return [null, 0];
+            }
+            $raw = base64_decode($entry['v'], true);
+            if ($raw === false || strlen($raw) < 29) {
+                return [null, 0];
+            }
+            $token = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', $this->sharedKey(), OPENSSL_RAW_DATA,
+                substr($raw, 0, 12), substr($raw, 12, 16));
+            return is_string($token) && $token !== '' ? [$token, (int) $entry['e']] : [null, 0];
+        } catch (Throwable) {
+            return [null, 0];
+        }
+    }
+
+    private function shareToken(string $cacheKey, string $token, int $expiry): void {
+        try {
+            $cache = $this->sharedCache();
+            $ttl = $expiry - 300 - time();
+            if ($cache === null || $ttl < 60) {
+                return;
+            }
+            $iv = random_bytes(12);
+            $tag = '';
+            $sealed = openssl_encrypt($token, 'aes-256-gcm', $this->sharedKey(), OPENSSL_RAW_DATA, $iv, $tag);
+            if ($sealed === false) {
+                return;
+            }
+            $cache->set('fcm:oauth:' . sha1($cacheKey), ['v' => base64_encode($iv . $tag . $sealed), 'e' => $expiry], $ttl);
+        } catch (Throwable) {
+            // The token still works for this request; the next one signs in again.
+        }
+    }
+
+    private function sharedCache(): ?object {
+        return class_exists('Cache', false) && function_exists('openssl_encrypt') ? Cache::getInstance() : null;
+    }
+
+    private function sharedKey(): string {
+        return hash('sha256', 'relatives-fcm-token|' . $this->serviceAccount['private_key'], true);
     }
 
     private function tokenFailure(string $reason, int $httpCode = 0, int $transportCode = 0): ?string {

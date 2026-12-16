@@ -769,11 +769,37 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         return '<span data-location-age="' + member.user_id + '">' + memberAgeText(member) + '</span>';
     }
 
+    // ── PHONE STATUS TEXT
+    // What stops a phone starting by itself, as the phone last reported it (app 1.9.9 and newer).
+    var PHONE_FIXES = {
+        background_location: 'set Location to Allow all the time',
+        battery: 'set Battery to Unrestricted',
+        notifications: 'allow notifications',
+        location_off: 'switch Location on',
+        off: 'sharing is paused there'
+    };
+
+    function phoneFix(member, phone) {
+        var reason = (phone && phone.reason) || (member.phone_health && member.phone_health.auto_start);
+        return typeof reason === 'string' && Object.prototype.hasOwnProperty.call(PHONE_FIXES, reason) ? PHONE_FIXES[reason] : '';
+    }
+
+    // A phone in the live session that is checking in right now.
+    function phoneCheckingIn(member) {
+        var phone = liveLeaseActive() && member.location_sharing ? member.live_phone : null;
+        return !!(phone && phone.last_seen_ms && serverNow() - phone.last_seen_ms < 60000);
+    }
+
     function memberAgeText(member) {
         var captured = captureTime(member);
         var live = liveLeaseActive();
+        var quality = member.approximate ? ' · Approximate' : '';
+        // A still phone keeps its last position: say when it was taken and that the phone is here now.
+        if (live && phoneCheckingIn(member) && serverNow() - captured >= 60000) {
+            return 'Position from ' + formatTimeAgo(captured) + quality;
+        }
         var text = (live ? 'Location ' : (getStatusClass(member) === 'offline' ? 'Last known · ' : '')) + formatTimeAgo(captured)
-            + (member.approximate ? ' · Approximate' : '');
+            + quality;
         if (!live && member.seen_at_ms && member.seen_at_ms - captured > 60000) {
             text += ' · checked in ' + formatTimeAgo(member.seen_at_ms);
         }
@@ -784,15 +810,20 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         if (!liveLeaseActive() || !member.location_sharing) return '';
         var phone = member.live_phone;
         var update = needsAppUpdate(member) ? ' · Update the app for real-time' : '';
-        if (phone?.state === 'open_required') return 'Open the app on this phone to join' + update;
+        var fix = phoneFix(member, phone);
+        if (phone?.state === 'open_required') {
+            return 'Open Relatives on this phone' + (fix ? ' · ' + fix : ' to join') + update;
+        }
         if (phone?.last_seen_ms) {
             if (serverNow() - phone.last_seen_ms >= 60000) {
                 return 'Delayed · Phone checked in ' + formatTimeAgo(phone.last_seen_ms) + update;
             }
-            // Checked in but not sending fresh positions (asleep and still, or an older app).
+            // Checked in but not sending fresh positions: just joined, standing still, or an older app.
             if (!positionFresh(member)) {
-                return (member.has_location ? 'Connected · position ' + formatTimeAgo(captureTime(member))
-                    : 'Connected · no position yet') + update;
+                if (!member.has_location) return 'Connected · no position yet' + update;
+                return (serverNow() - captureTime(member) < 60000
+                    ? 'Connected · position ' + formatTimeAgo(captureTime(member))
+                    : 'Live · standing still, checked in ' + formatTimeAgo(phone.last_seen_ms)) + update;
             }
             var status = 'Live';
             if (Number.isInteger(phone.phones) && Number.isInteger(phone.live_phones) && phone.phones > 1) {
@@ -800,8 +831,11 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             }
             return status + update;
         }
-        if (phone?.state === 'starting' && performance.now() - liveViewer.started < 60000) return 'Starting' + update;
-        return (phone ? 'Waiting for phone' : 'Open Tracking to join') + update;
+        // Invited, and its tracking has not reported yet.
+        if (phone?.answered) return 'Phone answered · getting position' + update;
+        if (phone?.state === 'starting' && performance.now() - liveViewer.started < 45000) return 'Waking phone…' + update;
+        if (phone) return 'No answer · ' + (fix || 'phone asleep or offline') + update;
+        return (fix ? 'Not joining · ' + fix : 'Open Tracking to join') + update;
     }
 
     function updateLocationAges() {

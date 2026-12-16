@@ -8,6 +8,27 @@ const page = fs.readFileSync(new URL('../app/index.php', `file://${__filename}`)
 const handler = page.slice(page.indexOf('    var wakeFab ='), page.indexOf('    // ── TRACKING INTEGRATION'));
 const liveHandler = page.slice(page.indexOf('    function liveViewerOptions'), page.indexOf('    function startPolling()'));
 
+const statusText = page.slice(page.indexOf('    // ── PHONE STATUS TEXT'), page.indexOf('    function updateLocationAges()'));
+
+// The status lines of one member row, as the map shows them `sinceOpen` ms after it was opened.
+function phoneStatus(member, { sinceOpen = 10_000, live = true } = {}) {
+    const now = 1_000_000;
+    const context = vm.createContext({
+        liveViewer: { started: 0 }, performance: { now: () => sinceOpen },
+        serverNow: () => now, liveLeaseActive: () => live,
+        captureTime: item => item.recorded_at_ms || 0,
+        positionFresh: item => !!item.has_location && now - (item.recorded_at_ms || 0) < 20_000,
+        needsAppUpdate: () => false, getStatusClass: () => 'idle',
+        formatTimeAgo(timestamp) {
+            const seconds = Math.max(0, (now - timestamp) / 1000);
+            return seconds < 60 ? Math.floor(seconds) + 's ago' : Math.floor(seconds / 60) + 'm ago';
+        },
+    });
+    vm.runInContext(statusText, context);
+    const row = { location_sharing: true, has_location: true, recorded_at_ms: now - 7 * 3600_000, ...member };
+    return { phone: context.livePhoneText(row), age: context.memberAgeText(row) };
+}
+
 function harness(replies, { nativeMode = 'enabled', own = null } = {}) {
     let clock = 0;
     let localWakes = 0;
@@ -135,6 +156,46 @@ test('a delayed start response releases a viewer after the Tracking screen has c
     assert.deepEqual(requests, [['/tracking/api/live_session.php', { viewer_id: 'viewer', action: 'leave' }, true]]);
 });
 
+test('an invited phone that has not answered says so, with the setting its owner must change', () => {
+    const invited = { state: 'starting', last_seen_ms: null, answered: false, reason: null };
+    assert.equal(phoneStatus({ live_phone: invited }).phone, 'Waking phone…');
+    assert.equal(phoneStatus({ live_phone: invited }, { sinceOpen: 50_000 }).phone, 'No answer · phone asleep or offline');
+    assert.equal(phoneStatus({ live_phone: invited, phone_health: { auto_start: 'background_location' } }, { sinceOpen: 50_000 }).phone,
+        'No answer · set Location to Allow all the time');
+    assert.equal(phoneStatus({ live_phone: invited, phone_health: { auto_start: 'ready' } }, { sinceOpen: 50_000 }).phone,
+        'No answer · phone asleep or offline');
+    assert.equal(phoneStatus({ live_phone: { ...invited, answered: true } }, { sinceOpen: 50_000 }).phone,
+        'Phone answered · getting position');
+    assert.doesNotMatch(page, /'Waiting for phone'|'Starting'/);
+});
+
+test('a phone Android would not start names its own reason, ahead of an older report', () => {
+    const blocked = { state: 'open_required', last_seen_ms: null, answered: true, reason: 'battery' };
+    assert.equal(phoneStatus({ live_phone: blocked, phone_health: { auto_start: 'background_location' } }).phone,
+        'Open Relatives on this phone · set Battery to Unrestricted');
+    assert.equal(phoneStatus({ live_phone: { ...blocked, reason: null } }).phone, 'Open Relatives on this phone to join');
+    // A reason the page does not know, or one that names an object property, adds nothing.
+    assert.equal(phoneStatus({ live_phone: { ...blocked, reason: 'constructor' } }).phone, 'Open Relatives on this phone to join');
+    assert.equal(phoneStatus({ live_phone: null, phone_health: { auto_start: 'off' } }).phone, 'Not joining · sharing is paused there');
+    assert.equal(phoneStatus({ live_phone: null }).phone, 'Open Tracking to join');
+    assert.equal(phoneStatus({ live_phone: blocked, location_sharing: false }).phone, '');
+    assert.equal(phoneStatus({ live_phone: blocked }, { live: false }).phone, '');
+});
+
+test('a live phone that is standing still reads as live, not as a stale position', () => {
+    const now = 1_000_000;
+    const still = { state: 'live', last_seen_ms: now - 4000, phones: 1, live_phones: 1 };
+    const resting = phoneStatus({ live_phone: still });
+    assert.equal(resting.phone, 'Live · standing still, checked in 4s ago');
+    assert.equal(resting.age, 'Position from 420m ago');
+    const joining = phoneStatus({ live_phone: still, recorded_at_ms: now - 27_000 });
+    assert.equal(joining.phone, 'Connected · position 27s ago');
+    assert.equal(joining.age, 'Location 27s ago');
+    assert.equal(phoneStatus({ live_phone: still, recorded_at_ms: now - 3000 }).phone, 'Live');
+    assert.equal(phoneStatus({ live_phone: { ...still, last_seen_ms: now - 90_000 } }).phone, 'Delayed · Phone checked in 1m ago');
+    assert.equal(phoneStatus({ live_phone: { state: 'starting', last_seen_ms: null } }).age, 'Location 420m ago');
+});
+
 test('every inline script on the map page compiles', () => {
     const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
     assert.ok(scripts.length >= 3);
@@ -145,7 +206,8 @@ test('every inline script on the map page compiles', () => {
 });
 
 test('the code slices these tests run are still present once and in order', () => {
-    const markers = ['    var wakeFab =', '    // ── TRACKING INTEGRATION', '    function liveViewerOptions', '    function startPolling()'];
+    const markers = ['    // ── PHONE STATUS TEXT', '    function updateLocationAges()', '    var wakeFab =',
+        '    // ── TRACKING INTEGRATION', '    function liveViewerOptions', '    function startPolling()'];
     let previous = -1;
     for (const marker of markers) {
         const at = page.indexOf(marker);

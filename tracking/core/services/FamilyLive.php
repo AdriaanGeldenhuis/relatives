@@ -13,6 +13,8 @@ final class FamilyLive
     private const LIVE_WINDOW_MS = 60000;
     private const RECENT_MS = 300000;
     private const FIRST_RETRY_MS = 30000;
+    /** A second early ask, a minute after the first push, before the slow cadence takes over. */
+    private const SECOND_RETRY_MS = 30000;
     private const RECENT_RETRY_MS = 90000;
     private const RETRY_MS = 185000;
     private const OPEN_RETRY_MS = 300000;
@@ -131,10 +133,17 @@ final class FamilyLive
         }
     }
 
+    /** Whether invited phones can acknowledge their start push (migration 007). */
+    private function receiptsAvailable(): bool
+    {
+        return TrackingPolicy::hasColumn($this->db, 'tracking_live_phones', 'received_ms');
+    }
+
     /**
      * Invite eligible phones that are not live in the running session. Called with the session row
-     * locked. A phone that never answered is retried after 30 seconds and then about every 3 minutes,
-     * which stays within Firebase's refill of one collapsible message per 3 minutes per device.
+     * locked. A phone that never answered is retried after 30 and 60 seconds and then about every
+     * 3 minutes, which stays within Firebase's allowance for one device (a burst of 20 collapsible
+     * messages, refilled at one per 3 minutes).
      */
     private function reinvite(SiteContext $ctx, int $now): array
     {
@@ -174,7 +183,11 @@ final class FamilyLive
         }
         $interval = match (true) {
             $phone['state'] === 'open_required' => self::OPEN_RETRY_MS,
-            $seen === null => (int) $phone['invites'] <= 1 ? self::FIRST_RETRY_MS : self::RETRY_MS,
+            $seen === null => match (true) {
+                (int) $phone['invites'] <= 1 => self::FIRST_RETRY_MS,
+                (int) $phone['invites'] === 2 => self::SECOND_RETRY_MS,
+                default => self::RETRY_MS,
+            },
             $seen > $now - self::RECENT_MS => self::RECENT_RETRY_MS,
             default => self::RETRY_MS,
         };
@@ -283,18 +296,38 @@ final class FamilyLive
      */
     public function requireOpen(SiteContext $ctx, string $session, string $device): void
     {
+        $this->received($ctx, $session, $device, true, null);
+    }
+
+    /**
+     * The phone acknowledged its start push. $needsOpening is true when Android would not let it
+     * start by itself; $reason is the phone's own verdict (PhoneHealth::AUTO_START) or null.
+     * Returns whether the push belonged to the running session.
+     */
+    public function received(SiteContext $ctx, string $session, string $device, bool $needsOpening, ?string $reason): bool
+    {
         $db = $this->db;
         $db->beginTransaction();
         try {
             $row = $this->row($ctx->familyId, ' LOCK IN SHARE MODE');
             $now = Time::nowMs();
-            if ($row && $row['session_id'] === $session && (int) $row['expires_ms'] > $now) {
-                $db->prepare("UPDATE tracking_live_phones SET state = 'open_required', last_seen_ms = NULL
-                    WHERE family_id = ? AND user_id = ? AND device_id = ? AND auth_session = ?
-                      AND (state = 'starting' OR last_seen_ms IS NULL OR last_seen_ms <= ?)")
-                    ->execute([$ctx->familyId, $ctx->userId, $device, $ctx->sessionHash(), $now - self::LIVE_WINDOW_MS]);
+            $current = $row && $row['session_id'] === $session && (int) $row['expires_ms'] > $now;
+            if ($current) {
+                $phone = [$ctx->familyId, $ctx->userId, $device, $ctx->sessionHash()];
+                if ($this->receiptsAvailable()) {
+                    $db->prepare('UPDATE tracking_live_phones SET received_ms = ?, reason = ?
+                        WHERE family_id = ? AND user_id = ? AND device_id = ? AND auth_session = ?')
+                        ->execute([$now, $reason, ...$phone]);
+                }
+                if ($needsOpening) {
+                    $db->prepare("UPDATE tracking_live_phones SET state = 'open_required', last_seen_ms = NULL
+                        WHERE family_id = ? AND user_id = ? AND device_id = ? AND auth_session = ?
+                          AND (state = 'starting' OR last_seen_ms IS NULL OR last_seen_ms <= ?)")
+                        ->execute([...$phone, $now - self::LIVE_WINDOW_MS]);
+                }
             }
             $db->commit();
+            return $current;
         } catch (Throwable $error) {
             $db->rollBack();
             throw $error;
@@ -303,18 +336,24 @@ final class FamilyLive
 
     public function presence(int $family): array
     {
-        $stmt = $this->db->prepare("SELECT p.user_id, p.state, p.last_seen_ms FROM tracking_live_phones p
+        // answered: the phone acknowledged the latest push it was sent in this session. A member's
+        // phone that answered is shown before one that has said nothing.
+        $receipt = $this->receiptsAvailable() && $this->invitesAvailable()
+            ? ', p.reason, (p.received_ms IS NOT NULL AND p.received_ms >= COALESCE(p.invited_ms, 0)) AS answered' : '';
+        $stmt = $this->db->prepare("SELECT p.user_id, p.state, p.last_seen_ms$receipt FROM tracking_live_phones p
             JOIN tracking_live_sessions l USING (family_id)
             JOIN users u ON u.id = p.user_id AND u.family_id = p.family_id AND u.status = 'active' AND u.location_sharing = 1
             JOIN sessions s ON s.user_id = p.user_id AND s.session_token = p.auth_session AND s.expires_at > NOW()
-            WHERE p.family_id = ? AND l.expires_ms > ? ORDER BY p.last_seen_ms DESC, p.state = 'starting' DESC");
+            WHERE p.family_id = ? AND l.expires_ms > ?
+            ORDER BY p.last_seen_ms DESC" . ($receipt === '' ? '' : ', answered DESC') . ", p.state = 'starting' DESC");
         $now = Time::nowMs();
         $stmt->execute([$family, $now]);
         $presence = [];
         foreach ($stmt->fetchAll() as $phone) {
             $last = (int) $phone['last_seen_ms'];
             $user = (int) $phone['user_id'];
-            $presence[$user] ??= ['state' => $phone['state'], 'last_seen_ms' => $last ?: null, 'phones' => 0, 'live_phones' => 0];
+            $presence[$user] ??= ['state' => $phone['state'], 'last_seen_ms' => $last ?: null, 'phones' => 0, 'live_phones' => 0,
+                'answered' => (bool) ($phone['answered'] ?? false), 'reason' => $phone['reason'] ?? null];
             $presence[$user]['phones']++;
             $presence[$user]['live_phones'] += (int) ($last > $now - 2 * self::PULSE_MS);
         }

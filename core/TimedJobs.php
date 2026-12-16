@@ -4,8 +4,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/ScheduledJobs.php';
 
 /**
- * The jobs that must run within a minute of their time: push retries, calendar reminders and
- * the daily weather update. Each has its own cron script, and tick() runs all three at most once
+ * The jobs that must run within a minute of their time: push retries, calendar reminders, the
+ * daily weather update and the tracking watchdog. tick() runs them all at most once
  * a minute so that a web request can drive them where the host's cron cannot run every minute
  * (xneelo's Cronjob Manager allows one run every two hours). See cron/SETUP.md.
  */
@@ -279,7 +279,24 @@ final class TimedJobs
     }
 
     /**
-     * Run the three jobs unless a tick started less than 55 seconds ago. $source names the caller
+     * Ask sharing phones that have gone quiet to start again (tracking/core/services/PhoneWatchdog.php),
+     * so a phone whose tracking was stopped by Android comes back without anyone opening the app.
+     */
+    public static function trackingWatchdog(PDO $db, int $budgetMs = 5000): void
+    {
+        $tracking = __DIR__ . '/../tracking/core/';
+        foreach (['Time.php', 'services/TrackingPolicy.php', 'services/TrackingCache.php', 'repos/AlertsRepo.php',
+            'services/PhoneHealth.php', 'services/PhoneWatchdog.php'] as $file) {
+            require_once $tracking . $file;
+        }
+        require_once __DIR__ . '/NotificationManager.php';
+        require_once __DIR__ . '/LocationNotice.php';
+        $result = PhoneWatchdog::run($db, $budgetMs);
+        printf("Tracking watchdog: quiet %d, asked %d, family notices %d.\n", $result['quiet'], $result['asked'], $result['notices']);
+    }
+
+    /**
+     * Run the jobs unless a tick started less than 55 seconds ago. $source names the caller
      * ('url' or 'traffic') in scheduled_job_status, so the notification doctor can tell what drives
      * them. Output is discarded: this runs inside a web request. Returns whether the jobs ran.
      */
@@ -296,6 +313,7 @@ final class TimedJobs
             // Push last, so it also sends what the reminder and weather jobs have just queued.
             ScheduledJobs::run($db, 'calendar-reminders', static fn () => self::calendarReminders($db));
             ScheduledJobs::run($db, 'weather-notifications', static fn () => self::weather($db, $cache, 30));
+            ScheduledJobs::run($db, 'tracking-watchdog', static fn () => self::trackingWatchdog($db));
             ScheduledJobs::run($db, 'push-deliveries', static fn () => self::pushDeliveries($db, 15));
             ScheduledJobs::mark($db, 'minute-tick-' . $source);
         } finally {

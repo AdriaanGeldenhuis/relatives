@@ -16,6 +16,8 @@ $locationRepo = new LocationRepo($db, $trackingCache);
 $policy = TrackingPolicy::native((new SettingsRepo($db, $trackingCache))->get($ctx->familyId), $ctx->locationSharing);
 $quality = TrackingPolicy::locationQuality($db);
 $presence = $policy['mode'] !== 0 && FamilyLive::available($db) ? (new FamilyLive($db))->presence($ctx->familyId) : [];
+// Why a phone may not start by itself (app 1.9.9 and newer report it), for the map's status line.
+$health = $policy['mode'] !== 0 ? PhoneHealth::forMap($db, $ctx->familyId) : [];
 
 $locations = $locationRepo->getFamilyCurrentLocations(
     $ctx->familyId, TrackingPolicy::hasColumn($db, 'tracking_current', 'recorded_ms'), $policy
@@ -47,6 +49,7 @@ foreach ($locations as $row) {
         'platform' => $hasLocation ? ($row['platform'] ?? null) : null,
         'location_sharing' => (bool) $row['location_sharing'],
         'live_phone' => $presence[(int) $row['user_id']] ?? null,
+        'phone_health' => (bool) $row['location_sharing'] ? ($health[(int) $row['user_id']] ?? null) : null,
         'approximate' => $hasLocation && ($quality ? !LocationQuality::reliable($row, $policy)
             : ($row['accuracy_m'] === null || (float) $row['accuracy_m'] > $policy['min_accuracy_m'])),
     ];

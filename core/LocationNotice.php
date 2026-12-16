@@ -10,6 +10,9 @@ final class LocationNotice
         $capture = $data['captured_at_ms'] ?? null;
         $id = $data['event_id'] ?? null;
         $family = $data['tracking_family_id'] ?? null;
+        if ($type === 'sharing_stopped') {
+            return self::sharingStopped($family, $capture, $member, $timezone);
+        }
         if (!is_int($id) || $id <= 0 || !is_int($family) || $family <= 0 || !is_int($capture) || $capture <= 0
             || !is_string($place) || trim($place) === '' || !is_string($member) || trim($member) === '') {
             return null;
@@ -37,6 +40,31 @@ final class LocationNotice
         return [
             'title' => in_array($type, ['enter_geofence', 'exit_geofence'], true) ? 'Geofence alert' : 'Place alert',
             'body' => "$member $verb $place at $clock",
+        ];
+    }
+
+    /** The tracking watchdog's notice: a member's phone has gone quiet (no place or event). */
+    private static function sharingStopped(mixed $family, mixed $capture, ?string $member, ?string $timezone): ?array
+    {
+        if (!is_int($family) || $family <= 0 || !is_int($capture) || $capture <= 0 || !is_string($member)) {
+            return null;
+        }
+        $member = trim(preg_replace('/[\p{C}\s]+/u', ' ', $member) ?? '');
+        if ($member === '') {
+            return null;
+        }
+        try {
+            $zone = new DateTimeZone($timezone ?: 'Africa/Johannesburg');
+        } catch (Exception) {
+            $zone = new DateTimeZone('Africa/Johannesburg');
+        }
+        $seen = (new DateTimeImmutable('@' . intdiv($capture, 1000)))->setTimezone($zone);
+        $today = (new DateTimeImmutable('now', $zone))->format('Y-m-d');
+        $when = $seen->format('Y-m-d') === $today ? $seen->format('H:i') : $seen->format('j M H:i');
+        return [
+            'title' => 'Location sharing stopped',
+            'body' => "$member's phone stopped sharing its location. Last heard from at $when. "
+                . 'Open Relatives on that phone to resume.',
         ];
     }
 

@@ -16,7 +16,7 @@ sql() {
     docker exec -i -e MYSQL_PWD=release-fixture "$db_container" mariadb -uroot relatives_release_ci "$@"
 }
 sql < tests/reliability-fixture.sql
-for migration in 001_tracking_tables 002_place_state 003_tracking_reliability 004_tracking_evidence 005_family_live_sessions 006_live_invites; do
+for migration in 001_tracking_tables 002_place_state 003_tracking_reliability 004_tracking_evidence 005_family_live_sessions 006_live_invites 007_phone_health; do
     sql < "tracking/migrations/$migration.sql"
 done
 sql < migrations/app-reliability-v1.sql
@@ -358,6 +358,45 @@ curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" | php 
     $r=json_decode(stream_get_contents(STDIN), true);
     foreach ($r["data"] as $m) if ($m["user_id"] === 2) exit($m["live_phone"]["state"] === "live" && $m["has_location"] ? 0 : 1);
     exit(1);'
+# The phone acknowledges its start push and says why Android would not start it; the map and
+# Tracking settings read that, and only the phone's own sign-in may send it.
+receipt() {
+    curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/$1.cookie" -H 'Content-Type: application/json' \
+        --data "$2" "$base/tracking/api/phone_receipt.php"
+}
+receipt_body="{\"type\":\"family_live_start\",\"device_id\":\"$phone\",\"session_id\":\"$live_session\",\"priority\":\"normal\",\"result\":\"open_required\",\"reason\":\"battery\"}"
+[[ $(receipt recipient "$receipt_body") == 200 ]]
+[[ $(receipt sender "$receipt_body") == 404 ]]
+[[ $(receipt recipient "{\"type\":\"family_live_start\",\"device_id\":\"$phone\",\"session_id\":\"$live_session\",\"priority\":\"urgent\",\"result\":\"joining\"}") == 422 ]]
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/recipient.cookie" --data "$receipt_body" "$base/tracking/api/phone_receipt.php") == 415 ]]
+[[ $(sql -Nse "SELECT CONCAT(reason, ':', received_ms IS NOT NULL) FROM tracking_live_phones WHERE device_id='$phone'") == battery:1 ]]
+curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" | php -r '
+    $r=json_decode(stream_get_contents(STDIN), true);
+    foreach ($r["data"] as $m) if ($m["user_id"] === 2)
+        exit($m["phone_health"]["auto_start"] === "battery" && $m["live_phone"]["answered"] === true ? 0 : 1);
+    exit(1);'
+curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/phone_health.php" | php -r '
+    $r=json_decode(stream_get_contents(STDIN), true)["data"];
+    foreach ($r["phones"] as $m) if ($m["user_id"] === 2)
+        exit($m["phone"]["push_priority"] === "normal" && $m["phone"]["push_result"] === "open_required"
+            && $m["phone"]["auto_start"] === "battery" && !isset($m["phone"]["device_id"]) && $m["phone"]["can_test"] === false ? 0 : 1);
+    exit(1);'
+curl -fsS -b "$smoke_root/other.cookie" "$base/tracking/api/phone_health.php" | php -r '
+    $r=json_decode(stream_get_contents(STDIN), true)["data"];
+    exit(array_column($r["phones"], "user_id") === [3] && $r["phones"][0]["phone"] === null ? 0 : 1);'
+phone_test() {
+    curl -sS -o /dev/null -w '%{http_code}' -b "$smoke_root/$1.cookie" -H 'Content-Type: application/json' "${@:3}" \
+        --data "{\"action\":\"test\",\"user_id\":$2}" "$base/tracking/api/phone_health.php"
+}
+[[ $(phone_test sender 2) == 403 ]]
+[[ $(phone_test sender 2 -H "X-CSRF-Token: $csrf") == 409 ]]
+sql -e "UPDATE fcm_tokens SET device_type='android', device_info='{\"family_live\":true,\"revive\":true}' WHERE user_id=2"
+[[ $(phone_test sender 2 -H "X-CSRF-Token: $csrf") == 200 ]]
+[[ $(phone_test sender 2 -H "X-CSRF-Token: $csrf") == 429 ]]
+other_csrf=$(chat_csrf other)
+[[ $(phone_test other 2 -H "X-CSRF-Token: $other_csrf") == 409 ]]
+printf 'Push receipt, phone health and phone test checks passed.\n'
+
 live_view leave >/dev/null
 live_pulse | php -r '
     $r=json_decode(stream_get_contents(STDIN), true)["data"];
@@ -418,7 +457,7 @@ sql -e "UPDATE scheduled_job_status SET last_started_at = last_started_at - INTE
 sql -e "UPDATE scheduled_job_status SET last_started_at = last_started_at - INTERVAL 2 MINUTE WHERE job_name = 'minute-tick'"
 [[ $(tick "?key=$tick_key") == 204 && $(reminded 12) == 1 ]]
 [[ $(sql -Nse "SELECT COUNT(*) FROM scheduled_job_status WHERE last_success_at >= last_started_at
-    AND job_name IN ('push-deliveries', 'calendar-reminders', 'weather-notifications')") == 3 ]]
+    AND job_name IN ('push-deliveries', 'calendar-reminders', 'weather-notifications', 'tracking-watchdog')") == 4 ]]
 [[ $(sql -Nse "SELECT COUNT(*) FROM scheduled_job_status WHERE job_name = 'minute-tick-url' AND last_success_at IS NOT NULL") == 1 ]]
 [[ $(sql -Nse "SELECT COUNT(*) FROM notifications WHERE user_id = 2 AND type = 'calendar'") == 3 ]]
 php "$smoke_root/cron/minute-jobs.php" >/dev/null

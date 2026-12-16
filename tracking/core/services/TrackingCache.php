@@ -19,6 +19,7 @@ declare(strict_types=1);
  *   trk:alerts:{familyId}        - 600s  Alert rules
  *   trk:alerts_cd:{fam}:{rule}:{uid}:{tid} - cooldown  Alert cooldown
  *   trk:silent:{tokenId}         - var   Silent push hold for one iPhone
+ *   trk:live_retry:{familyId}    - 120s  A failed start dispatch was already retried
  */
 class TrackingCache
 {
@@ -219,6 +220,18 @@ class TrackingCache
     public function setSilentPushHold(int $tokenId, int $ttl): bool
     {
         return $this->cache->set("trk:silent:{$tokenId}", '1', $ttl);
+    }
+
+    // --- Live start retry ---
+
+    public function getLiveRetryHold(int $familyId): bool
+    {
+        return $this->cache->get("trk:live_retry:{$familyId}") !== null;
+    }
+
+    public function setLiveRetryHold(int $familyId, int $ttl = 120): bool
+    {
+        return $this->cache->set("trk:live_retry:{$familyId}", '1', $ttl);
     }
 
     // --- Helpers ---

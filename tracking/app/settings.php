@@ -39,6 +39,8 @@ $settings = $settingsRepo->get($familyId);
 
 $alertsRepo = new AlertsRepo($db, $trackingCache);
 $alertRules = $alertsRepo->get($familyId);
+// For the "Test this phone" button (tracking/api/phone_health.php).
+$phoneCsrf = CSRF::generate();
 
 $pageTitle = 'Tracking Settings';
 $pageCSS = ['/tracking/app/assets/css/tracking.css?build=' . filemtime(__DIR__ . '/assets/css/tracking.css')];
@@ -107,17 +109,28 @@ require_once __DIR__ . '/../../shared/components/header.php';
             ready: 'Yes, even when Relatives is closed',
             background_location: 'Only while Relatives is open. Set Location to Allow all the time',
             battery: 'Can be late or missed. Set Battery to Unrestricted',
+            notifications: 'No. Allow notifications for Relatives',
+            location_off: 'No. Turn Location on for this phone',
             off: 'Turn on location sharing first',
         };
         var autoJoin = autoJoinLabels[status.autoJoin];
         document.getElementById('trackingHealthAutoJoinRow').hidden = !autoJoin;
         document.getElementById('trackingHealthAutoJoin').textContent = autoJoin || '';
-        document.getElementById('trackingHealthAppSettings').hidden =
-            !(status.autoJoin === 'background_location' || status.autoJoin === 'battery');
+        // App 1.9.9 and newer open the exact system screen; older apps open the app's settings page.
+        var fixable = status.autoJoin === 'background_location' || status.autoJoin === 'battery';
+        var fixButton = document.getElementById('trackingHealthAppSettings');
+        fixButton.hidden = !fixable;
+        fixButton.dataset.fix = fixable ? status.autoJoin : '';
+        fixButton.textContent = !window.TrackingBridge?.fixAutoStart ? 'Open phone settings'
+            : (status.autoJoin === 'battery' ? 'Allow background use' : 'Allow all the time');
         document.getElementById('trackingDeviceHealth').hidden = false;
     });
     document.getElementById('trackingHealthAppSettings').addEventListener('click', function() {
-        window.TrackingBridge?.openAppSettings?.();
+        if (window.TrackingBridge?.fixAutoStart && this.dataset.fix) {
+            window.TrackingBridge.fixAutoStart(this.dataset.fix);
+        } else {
+            window.TrackingBridge?.openAppSettings?.();
+        }
     });
     function refreshTrackingHealth() {
         if (!document.hidden) window.TrackingBridge?.requestTrackingHealth?.();
@@ -125,6 +138,16 @@ require_once __DIR__ . '/../../shared/components/header.php';
     refreshTrackingHealth();
     document.addEventListener('visibilitychange', refreshTrackingHealth);
     </script>
+
+    <section class="settings-card phone-health" id="phones">
+        <h2 class="settings-card-title">Family phones</h2>
+        <p class="phone-health-intro">A phone joins the live map and sends zone alerts without being opened
+            only when it can start sharing by itself. This shows what each phone last reported.</p>
+        <div id="phoneHealthList" class="phone-health-list" aria-live="polite">
+            <p class="phone-health-empty">Loading…</p>
+        </div>
+        <p class="phone-health-note" id="phoneHealthNote" hidden></p>
+    </section>
 
     <form id="settingsForm" autocomplete="off">
 
@@ -409,10 +432,12 @@ require_once __DIR__ . '/../../shared/components/header.php';
     window.TrackingConfig.apiBase = '/tracking/api';
     window.TrackingConfig.familyId = <?php echo $familyId; ?>;
     window.TrackingConfig.isAdmin = <?php echo json_encode($isAdmin); ?>;
+    window.TrackingConfig.csrf = <?php echo json_encode($phoneCsrf); ?>;
 </script>
 
 <?php
-$pageJS = [];
+$pageJS = ['/tracking/app/assets/js/phone-health.js'];
+$pageJSVersion = filemtime(__DIR__ . '/assets/js/phone-health.js');
 require_once __DIR__ . '/../../shared/components/footer.php';
 ?>
 

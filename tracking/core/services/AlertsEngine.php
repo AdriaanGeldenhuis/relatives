@@ -11,8 +11,12 @@ final class AlertsEngine
      * the crossing's own time, so one that arrives a few minutes later is still right.
      */
     private const PUSH_WINDOW_SECONDS = 900;
-    /** A crossing that reaches the server late still notifies; the text carries its real time. */
-    private const LATE_CROSSING_MS = 600000;
+    /**
+     * A crossing that reaches the server up to half an hour late still notifies; the text carries
+     * its real time. A phone that was asleep or out of signal uploads its queued positions when
+     * it comes back, and the family should still hear about the crossing they held.
+     */
+    private const LATE_CROSSING_MS = 1800000;
 
     public function __construct(
         private PDO $db,

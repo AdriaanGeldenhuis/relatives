@@ -1337,6 +1337,37 @@ body.tracking-page .consent-overlay {
 
 .settings-card-title svg { width: 20px; height: 20px; stroke: var(--trk-primary); fill: none; stroke-width: 2; }
 
+/* Settings: family phones */
+.phone-health-intro { font-size: 13px; line-height: 1.5; color: var(--trk-text-muted); margin: 0 0 16px; }
+.phone-health-list { display: grid; gap: 12px; }
+.phone-health-row {
+    border: 1px solid var(--trk-card-border); border-radius: var(--trk-radius-sm);
+    background: var(--trk-glass); padding: 14px;
+}
+.phone-health-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.phone-health-name { font-size: 15px; font-weight: 700; color: var(--trk-text); overflow-wrap: anywhere; }
+.phone-health-badge { font-size: 12px; font-weight: 700; line-height: 1.2; padding: 5px 10px; border-radius: 999px; }
+.phone-health-badge.ok { color: #06281a; background: var(--trk-green); }
+.phone-health-badge.warn { color: #2b2000; background: var(--trk-yellow); }
+.phone-health-badge.fix { color: #2b0610; background: var(--trk-red); }
+.phone-health-badge.off { color: var(--trk-text); background: var(--trk-glass-heavy); }
+.phone-health-fix { font-size: 13px; line-height: 1.5; color: var(--trk-text); margin: 10px 0 0; }
+.phone-health-facts {
+    list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px;
+    font-size: 12px; line-height: 1.45; color: var(--trk-text-muted);
+}
+.phone-health-actions { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; margin-top: 12px; }
+.phone-health-test {
+    min-height: 44px; padding: 0 16px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--trk-glass-border); background: var(--trk-glass-heavy);
+    color: var(--trk-text); font-size: 13px; font-weight: 600;
+}
+.phone-health-test:focus-visible { outline: 2px solid var(--trk-primary); outline-offset: 2px; }
+.phone-health-test:disabled { opacity: 0.55; cursor: default; }
+.phone-health-result { flex: 1 1 180px; font-size: 13px; line-height: 1.45; color: var(--trk-text); }
+.phone-health-note, .phone-health-empty { font-size: 12px; line-height: 1.5; color: var(--trk-text-dim); margin: 12px 0 0; }
+.phone-health-empty { margin-top: 0; }
+
 .form-group { margin-bottom: 20px; }
 .form-group:last-child { margin-bottom: 0; }
 .form-label { display: block; font-size: 13px; font-weight: 600; color: var(--trk-text); margin-bottom: 8px; }

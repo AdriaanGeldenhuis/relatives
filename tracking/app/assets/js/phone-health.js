@@ -1,0 +1,223 @@
+/**
+ * Tracking settings: the family's phones. Shows whether each phone can start location sharing
+ * by itself, when it was last heard from and how it answered its last push, and lets a family
+ * member send one test push to a phone. Data: /tracking/api/phone_health.php.
+ */
+(function () {
+    'use strict';
+
+    var list = document.getElementById('phoneHealthList');
+    if (!list) return;
+    var note = document.getElementById('phoneHealthNote');
+    var config = window.TrackingConfig || {};
+    var api = (config.apiBase || '/tracking/api') + '/phone_health.php';
+    var TEST_WAIT_MS = 20000;
+    var clockOffset = 0;      // server clock minus this device's clock
+    var test = null;          // { userId, testMs, deadline, message, done }
+    var refreshTimer = null;
+    var loading = false;
+    var lastData = null;
+
+    // [badge class, badge text, what to do on that phone]
+    var VERDICTS = {
+        ready: ['ok', 'Starts by itself', ''],
+        background_location: ['fix', 'Only while Relatives is open',
+            'On that phone, set Location for Relatives to “Allow all the time”. Until then it cannot join the live map or send zone alerts while the app is closed.'],
+        battery: ['warn', 'Can start late or not at all',
+            'On that phone, set Battery for Relatives to “Unrestricted”. Battery saving stops location sharing after a while and can hold back the push that restarts it.'],
+        notifications: ['fix', 'Cannot share',
+            'Notifications for Relatives are blocked on that phone. Location sharing needs its notification to run.'],
+        location_off: ['fix', 'Cannot share',
+            'Location is switched off on that phone, or Relatives has no location permission.'],
+        off: ['off', 'Sharing is paused on that phone', 'Open Relatives → Tracking on that phone and turn sharing on.']
+    };
+    var RESULTS = {
+        alive: 'Sharing is running.',
+        revived: 'Sharing had stopped and was started again.',
+        joining: 'It joined the live map.',
+        open_required: 'The phone answered but could not start sharing by itself.'
+    };
+
+    function serverNow() {
+        return Date.now() + clockOffset;
+    }
+
+    function ago(ms) {
+        if (!ms) return 'never';
+        var seconds = Math.max(0, (serverNow() - ms) / 1000);
+        if (seconds < 60) return Math.floor(seconds) + ' s ago';
+        if (seconds < 3600) return Math.floor(seconds / 60) + ' min ago';
+        if (seconds < 86400) return Math.floor(seconds / 3600) + ' h ago';
+        return Math.floor(seconds / 86400) + ' d ago';
+    }
+
+    function element(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function verdictFor(member) {
+        var phone = member.phone;
+        if (!member.location_sharing) return ['off', 'Sharing is off', 'This person turned location sharing off in their account.'];
+        if (!phone) return ['off', 'No phone signed in', 'Sign in to the Relatives app on their phone and turn on location sharing.'];
+        if (!phone.reports) {
+            if (phone.capability === 'paused') return VERDICTS.off;
+            return ['off', 'Not reported', 'Update the Relatives app on that phone to see whether it can start by itself.'];
+        }
+        return Object.prototype.hasOwnProperty.call(VERDICTS, phone.auto_start) ? VERDICTS[phone.auto_start]
+            : ['off', 'Not reported', 'Open Relatives on that phone once so it can report its settings.'];
+    }
+
+    function pushLine(phone) {
+        if (!phone.push_ms) return phone.reports ? 'No push answered yet' : '';
+        var text = 'Last push answered ' + ago(phone.push_ms);
+        if (phone.push_priority === 'normal') text += ', delivered late (lowered priority)';
+        return text + '. ' + (RESULTS[phone.push_result] || '');
+    }
+
+    function row(member) {
+        var phone = member.phone;
+        var verdict = verdictFor(member);
+        var item = element('div', 'phone-health-row');
+        var head = element('div', 'phone-health-head');
+        head.appendChild(element('span', 'phone-health-name', member.name || 'Family member'));
+        head.appendChild(element('span', 'phone-health-badge ' + verdict[0], verdict[1]));
+        item.appendChild(head);
+        if (verdict[2]) item.appendChild(element('p', 'phone-health-fix', verdict[2]));
+        if (!phone || !member.location_sharing) return item;
+
+        var facts = element('ul', 'phone-health-facts');
+        facts.appendChild(element('li', '', 'Last heard from ' + ago(phone.heard_ms)));
+        var push = pushLine(phone);
+        if (push) facts.appendChild(element('li', '', push));
+        var about = [];
+        if (phone.app_version) about.push('App ' + phone.app_version);
+        if (phone.phones > 1) about.push(phone.phones + ' phones signed in');
+        if (about.length) facts.appendChild(element('li', '', about.join(' · ')));
+        item.appendChild(facts);
+
+        if (phone.can_test) {
+            var actions = element('div', 'phone-health-actions');
+            var button = element('button', 'phone-health-test', 'Test this phone');
+            button.type = 'button';
+            var running = test && test.userId === member.user_id;
+            button.disabled = !!(test && !test.done);
+            button.addEventListener('click', function () { startTest(member.user_id); });
+            actions.appendChild(button);
+            var result = element('span', 'phone-health-result', running ? test.message : '');
+            result.setAttribute('role', 'status');
+            actions.appendChild(result);
+            item.appendChild(actions);
+        }
+        return item;
+    }
+
+    function render(data) {
+        list.textContent = '';
+        if (!data.available) {
+            list.appendChild(element('p', 'phone-health-empty', 'Phone status is not available on this server yet.'));
+            return;
+        }
+        if (!data.tracking_on) {
+            list.appendChild(element('p', 'phone-health-empty', 'Family tracking is off.'));
+            return;
+        }
+        data.phones.forEach(function (member) { list.appendChild(row(member)); });
+        if (note) {
+            var watchdog = data.watchdog;
+            note.hidden = !watchdog;
+            if (watchdog) {
+                note.textContent = !watchdog.enabled ? 'Automatic restart of quiet phones is switched off.'
+                    : 'A phone that goes quiet for ' + Math.round(watchdog.quiet_ms / 60000) + ' minutes is asked to start again'
+                        + (watchdog.last_run_ms ? ' (last checked ' + ago(watchdog.last_run_ms) + ').' : '.');
+            }
+        }
+    }
+
+    function finishTest(message) {
+        if (!test) return;
+        test.message = message;
+        test.done = true;
+    }
+
+    // Only a push answered after the test was sent counts: testMs is set once the server sent it.
+    function judgeTest(data) {
+        if (!test || test.done || !test.testMs) return;
+        var member = data.phones.filter(function (item) { return item.user_id === test.userId; })[0];
+        var phone = member && member.phone;
+        if (phone && phone.push_ms && phone.push_ms >= test.testMs) {
+            var seconds = Math.max(1, Math.round((phone.push_ms - test.testMs) / 1000));
+            var late = phone.push_priority === 'normal' ? ' It arrived at lowered priority, which cannot start a stopped phone.' : '';
+            finishTest('Answered in ' + seconds + ' s. ' + (RESULTS[phone.push_result] || '') + late);
+        } else if (Date.now() >= test.deadline) {
+            finishTest('No answer in ' + TEST_WAIT_MS / 1000 + ' seconds. The push did not reach the phone: it may be off, '
+                + 'without data, or held asleep by its battery settings.');
+        }
+    }
+
+    function load() {
+        if (loading || document.hidden) return;
+        loading = true;
+        fetch(api, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (response) { return response.ok ? response.json() : Promise.reject(response.status); })
+            .then(function (body) {
+                if (!body || !body.success || !body.data) return Promise.reject(0);
+                clockOffset = (body.data.server_time_ms || Date.now()) - Date.now();
+                lastData = body.data;
+                judgeTest(lastData);
+                render(lastData);
+            })
+            .catch(function () {
+                if (!list.querySelector('.phone-health-row')) {
+                    list.textContent = '';
+                    list.appendChild(element('p', 'phone-health-empty', 'Could not load phone status. Check your connection.'));
+                }
+            })
+            .then(function () {
+                loading = false;
+                schedule();
+            });
+    }
+
+    function schedule() {
+        clearTimeout(refreshTimer);
+        if (document.hidden) return;
+        refreshTimer = setTimeout(load, test && !test.done ? 2000 : 30000);
+    }
+
+    function startTest(userId) {
+        if (test && !test.done) return;
+        test = { userId: userId, testMs: 0, deadline: Date.now() + TEST_WAIT_MS, message: 'Sending…', done: false };
+        fetch(api, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': config.csrf || '' },
+            body: JSON.stringify({ action: 'test', user_id: userId })
+        }).then(function (response) {
+            return response.json().catch(function () { return {}; }).then(function (body) {
+                if (response.status === 429) return finishTest('Wait a minute before testing this phone again.');
+                if (response.status === 409) return finishTest('This phone cannot be tested until its app is updated.');
+                if (!response.ok || !body.success) return finishTest('The test could not be sent. Reload this page and try again.');
+                if (!body.data.sent) return finishTest('The push could not be sent just now. Try again in a minute.');
+                test.testMs = body.data.test_ms;
+                test.deadline = Date.now() + TEST_WAIT_MS;
+                test.message = 'Sent. Waiting for the phone to answer…';
+            });
+        }).catch(function () {
+            finishTest('The test could not be sent. Check your connection.');
+        }).then(function () {
+            if (lastData) render(lastData);
+            clearTimeout(refreshTimer);
+            load();
+        });
+        if (lastData) render(lastData);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) clearTimeout(refreshTimer);
+        else load();
+    });
+    load();
+})();

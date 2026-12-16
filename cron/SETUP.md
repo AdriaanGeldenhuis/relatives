@@ -10,7 +10,7 @@
 
 ## Cron
 
-Push retries, calendar reminders and the daily weather update must run within a minute of their time. Everything else runs every two hours or nightly. Three things can drive the minute jobs, and they never overlap (each job holds its own lock, and a tick runs at most once every 55 seconds):
+Push retries, calendar reminders, the daily weather update and the tracking watchdog must run within a minute of their time. Everything else runs every two hours or nightly. Three things can drive the minute jobs, and they never overlap (each job holds its own lock, and a tick runs at most once every 55 seconds):
 
 1. **The tick URL (use this on xneelo).** xneelo's Cronjob Manager allows at most 10 jobs and none more often than once every two hours. Add a key to the site's `.env` (at least 32 random characters, for example from `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`):
 
@@ -57,9 +57,9 @@ The same schedule as a crontab, for a host with a normal crontab and every-minut
 
 Remove the old duplicate reminder entries (`birthday-reminders.php`, `event-reminders.php`, now aliases) and the retired `tracking/jobs/wake_keepalive.php` entry. `reconcile-google-play.php` exits with an error until Google Play is configured; leave it out if the Android app sells no subscriptions.
 
-Tracking does not depend on cron. Family live sessions and Wake never use it. A location alert is sent right after the upload that caused the crossing, and a send that failed is tried again by the minute jobs and, where PHP runs under PHP-FPM or LiteSpeed, also after later phone uploads (`PushOutbox::drainAfterResponse` in `tracking/api/batch.php`). Elsewhere a phone would have to wait for that retry, so it is skipped and the tick URL above is what retries alerts: set it up when this is deployed. `recompute_geofence_states.php` is optional: zone sides are recorded when a zone is saved and by every upload, and the job never sends an alert, so it is left out on xneelo.
+Live tracking does not depend on cron. Family live sessions and Wake never use it. The tracking watchdog does: once a minute it asks sharing phones that have been silent for 25 minutes to start again (job `tracking-watchdog`, `TRACKING_WATCHDOG=0` switches it off), so a phone whose tracking Android stopped comes back without anyone opening the app. Site traffic alone runs it only while someone is using Relatives, so set up the tick URL above. A location alert is sent right after the upload that caused the crossing, and a send that failed is tried again by the minute jobs and, where PHP runs under PHP-FPM or LiteSpeed, also after later phone uploads (`PushOutbox::drainAfterResponse` in `tracking/api/batch.php`). Elsewhere a phone would have to wait for that retry, so it is skipped and the tick URL above is what retries alerts: set it up when this is deployed. `recompute_geofence_states.php` is optional: zone sides are recorded when a zone is saved and by every upload, and the job never sends an alert, so it is left out on xneelo.
 
-Check `scheduled_job_status` for the push, weather, reminder, geofence, and maintenance jobs; `minute-tick-url` and `minute-tick-traffic` show when the URL and site traffic last ran the minute jobs. The push job logs the age of the oldest due delivery. Review failed delivery states and distinguish provider acceptance from a device receipt.
+Check `scheduled_job_status` for the push, weather, reminder, tracking watchdog, geofence, and maintenance jobs; `minute-tick-url` and `minute-tick-traffic` show when the URL and site traffic last ran the minute jobs. The push job logs the age of the oldest due delivery. Review failed delivery states and distinguish provider acceptance from a device receipt.
 
 ## Notifications: behaviour and diagnosis
 
