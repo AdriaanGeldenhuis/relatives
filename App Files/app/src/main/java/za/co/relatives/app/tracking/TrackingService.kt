@@ -440,16 +440,14 @@ class TrackingService : Service() {
         internal fun answerRevive(context: Context, highPriorityPush: Boolean): String {
             // Sharing switched off on this phone is the person's choice: nothing starts, nothing is shown.
             if (!isTrackingEnabled(context)) return PhoneRevival.answer(running = false, started = false, live = false)
-            val service = activeService
-            val running = isRunning && service != null && service.started
-            if (running && service != null) {
-                // Pushes arrive on their own thread; service state belongs to the main thread.
-                service.handler.post {
-                    if (service !== activeService) return@post
-                    service.holdUploadLock()
-                    service.updateTrackingNotification()
-                    service.onCheckInAlarm()
-                }
+            val service = activeService?.takeIf { isRunning && it.started }
+            val running = service != null
+            // Pushes arrive on their own thread; service state belongs to the main thread.
+            service?.handler?.post {
+                if (service !== activeService) return@post
+                service.holdUploadLock()
+                service.updateTrackingNotification()
+                service.onCheckInAlarm()
             }
             val started = !running && (appVisible || backgroundStartAllowed(context, highPriorityPush)) &&
                 safeStart(context, ACTION_REVIVE)

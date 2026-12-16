@@ -306,6 +306,6 @@ Paste into the release notes for reviewers or the App access box if a review com
 ## 11. What could not be checked from the repository
 
 - Google's help pages (`support.google.com`) were not reachable from the build environment. Policy facts here come from web search results in December 2026; confirm deadlines in Play Console's **Policy status** page.
-- The Android project was not built here (no Android SDK). Run the checks in [ANDROID_PLAY_RELEASE.md](ANDROID_PLAY_RELEASE.md) on your machine.
+- Version 1.9.9 was built in the cloud build environment without the upload key: unit tests, release lint, the debug APK and an unsigned release bundle. It was not installed on a phone there. Build the signed bundle and run the phone checklist in [ANDROID_PLAY_RELEASE.md](ANDROID_PLAY_RELEASE.md) on your machine.
 - Game art and text were not reviewed for the content rating answers.
 - The name of the game "30 Seconds Party" is close to a trademarked South African board game. Rename it before featuring it in the listing.

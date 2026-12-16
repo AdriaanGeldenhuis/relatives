@@ -17,6 +17,7 @@
     var refreshTimer = null;
     var loading = false;
     var lastData = null;
+    var quietMs = 25 * 60 * 1000;   // the server's own figure replaces this once loaded
 
     // [badge class, badge text, what to do on that phone]
     var VERDICTS = {
@@ -66,8 +67,28 @@
             if (phone.capability === 'paused') return VERDICTS.off;
             return ['off', 'Not reported', 'Update the Relatives app on that phone to see whether it can start by itself.'];
         }
+        if (phone.auto_start === 'ready') return quietVerdict(phone) || VERDICTS.ready;
         return Object.prototype.hasOwnProperty.call(VERDICTS, phone.auto_start) ? VERDICTS[phone.auto_start]
             : ['off', 'Not reported', 'Open Relatives on that phone once so it can report its settings.'];
+    }
+
+    // A phone whose settings allow it to start by itself, yet has gone quiet: say so instead of
+    // showing it as healthy. A sharing phone checks in at least every ten minutes.
+    function quietVerdict(phone) {
+        var heard = phone.heard_ms || phone.health_ms || 0;
+        if (serverNow() - heard < quietMs) return null;
+        var asked = phone.revives > 0 && phone.revive_ms && phone.revive_ms >= heard;
+        if (asked && phone.push_ms && phone.push_ms >= phone.revive_ms && phone.push_result === 'open_required') {
+            return ['warn', 'Answers but does not start',
+                'This phone answers, but Android will not let it start sharing by itself. Open Relatives on that phone once.'];
+        }
+        if (asked) {
+            return ['warn', 'Not answering',
+                'Asked to start again ' + (phone.revives === 1 ? 'once' : phone.revives + ' times') + ', last ' + ago(phone.revive_ms)
+                + ', with no answer. The phone may be off, without data, or held asleep by its battery settings '
+                + '(on Samsung: Sleeping or Deep sleeping apps). Open Relatives on that phone once.'];
+        }
+        return ['warn', 'Quiet', 'Not heard from for longer than expected. Use “Test this phone”, or open Relatives on that phone once.'];
     }
 
     function pushLine(phone) {
@@ -124,6 +145,7 @@
             list.appendChild(element('p', 'phone-health-empty', 'Family tracking is off.'));
             return;
         }
+        if (data.watchdog && data.watchdog.quiet_ms > 0) quietMs = data.watchdog.quiet_ms;
         data.phones.forEach(function (member) { list.appendChild(row(member)); });
         if (note) {
             var watchdog = data.watchdog;

@@ -196,6 +196,62 @@ test('a live phone that is standing still reads as live, not as a stale position
     assert.equal(phoneStatus({ live_phone: { state: 'starting', last_seen_ms: null } }).age, 'Location 420m ago');
 });
 
+// The "Family phones" settings panel as it renders one reply of phone_health.php.
+async function phonePanel(phones) {
+    const now = 1_700_000_000_000;
+    const node = () => ({
+        className: '', textContent: '', children: [],
+        appendChild(child) { this.children.push(child); return child; },
+        setAttribute() {}, addEventListener() {}, querySelector: () => null,
+    });
+    const list = node();
+    const context = vm.createContext({
+        window: { TrackingConfig: { apiBase: '/tracking/api', csrf: 'csrf' } },
+        document: {
+            hidden: false, addEventListener() {}, createElement: node,
+            getElementById: id => (id === 'phoneHealthList' ? list : null),
+        },
+        Date: class extends Date { static now() { return now; } },
+        setTimeout() {}, clearTimeout() {},
+        fetch: async () => ({ ok: true, json: async () => ({ success: true, data: {
+            available: true, tracking_on: true, server_time_ms: now, phones,
+            watchdog: { enabled: true, last_run_ms: now - 60_000, quiet_ms: 1_500_000 },
+        } }) }),
+    });
+    vm.runInContext(fs.readFileSync(new URL('../app/assets/js/phone-health.js', `file://${__filename}`), 'utf8'), context);
+    await new Promise(resolve => setImmediate(resolve));
+    return { now, rows: list.children.map(row => ({
+        badge: row.children[0].children[1].textContent,
+        kind: row.children[0].children[1].className.split(' ').pop(),
+        fix: row.children[1]?.className === 'phone-health-fix' ? row.children[1].textContent : '',
+    })) };
+}
+
+test('the Family phones panel does not call a silent phone healthy', async () => {
+    const now = 1_700_000_000_000;
+    const phone = extra => ({ user_id: 1, name: 'Member', location_sharing: true, phone: {
+        sharing: true, capability: 'silent_ready', reports: true, can_test: true, auto_start: 'ready',
+        health_ms: now - 86_400_000, heard_ms: now - 60_000, push_ms: null, push_result: null,
+        revive_ms: null, revives: 0, phones: 1, ...extra } });
+    const { rows } = await phonePanel([
+        phone({}),
+        phone({ heard_ms: now - 86_400_000, revive_ms: now - 3_600_000, revives: 3 }),
+        phone({ heard_ms: now - 86_400_000, revive_ms: now - 3_600_000, revives: 1,
+            push_ms: now - 3_590_000, push_result: 'open_required' }),
+        phone({ heard_ms: now - 7_200_000 }),
+        // An answered restart request from before the phone was last heard from no longer counts.
+        phone({ heard_ms: now - 600_000, revive_ms: now - 3_600_000, revives: 2 }),
+        phone({ auto_start: 'battery', heard_ms: now - 86_400_000 }),
+    ]);
+    assert.deepEqual(rows.map(row => [row.kind, row.badge]), [
+        ['ok', 'Starts by itself'], ['warn', 'Not answering'], ['warn', 'Answers but does not start'],
+        ['warn', 'Quiet'], ['ok', 'Starts by itself'], ['warn', 'Can start late or not at all'],
+    ]);
+    assert.match(rows[1].fix, /^Asked to start again 3 times, last 1 h ago, with no answer\./);
+    assert.match(rows[1].fix, /Sleeping or Deep sleeping apps/);
+    assert.equal(rows[0].fix, '');
+});
+
 test('every inline script on the map page compiles', () => {
     const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
     assert.ok(scripts.length >= 3);

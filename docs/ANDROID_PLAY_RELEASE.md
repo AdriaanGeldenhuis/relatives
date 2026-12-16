@@ -94,6 +94,7 @@ Use two phones on 1.9.9 in one family (a Samsung if the family has one) and one 
 8. Sign out and in as the same person: the tracking notification returns within a few seconds without tapping Enable. Sign in as a different family member: sharing stays off.
 9. Restart the phone and do not open the app: sharing resumes, or the phone sounds "Location sharing stopped".
 10. A phone still on 1.9.8 keeps joining as before, is never sent a revive push, and reads "Not reported" in Family phones.
+11. Switch a phone with both settings right off (or put it in flight mode) for an hour: Family phones shows it as "Not answering" with the number of restart requests, not as "Starts by itself". Switch it on again: it returns to "Starts by itself" once it has uploaded.
 
 ## Play launch release (1.9.8)
 
