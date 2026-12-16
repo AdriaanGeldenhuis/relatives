@@ -1,13 +1,13 @@
 # Relatives: Google Play submission kit
 
-Everything to paste into Play Console for `za.co.relatives.app`, written from what the code does as of version 1.9.8 (code 18). Build and phone checks are in [ANDROID_PLAY_RELEASE.md](ANDROID_PLAY_RELEASE.md).
+Everything to paste into Play Console for `za.co.relatives.app`, written from what the code does as of version 1.9.9 (code 19). Build and phone checks are in [ANDROID_PLAY_RELEASE.md](ANDROID_PLAY_RELEASE.md).
 
 Play Console changes its labels now and then. Where a label below differs from what you see, pick the option with the same meaning. Lines marked **You decide** or **Fill in** need your input; nothing there was invented for you.
 
 ## 1. Order of work
 
 1. Merge the launch branch to `main` so the website deploys (sign-up age check, legal pages, Report in chat, support page, account deletion). Check that the deploy run passes.
-2. Build and sign 1.9.8 and upload it to the **Closed testing** track.
+2. Build and sign the current version (1.9.9) and upload it to the **Closed testing** track.
 3. Fill in every **App content** item (section 3) and the store listing (section 6). Closed testing is reviewed too.
 4. Get at least 12 testers opted in and keep them opted in for 14 days in a row. Recruit 15 to 20 so a few can drop out.
 5. Apply for production access (section 8), then roll out to production in stages.
@@ -168,6 +168,12 @@ Permission declared: `FOREGROUND_SERVICE_LOCATION` (service `TrackingService`, t
 | COVID-19 contact tracing or status | No |
 | Data safety → independent security review | No |
 
+**Battery optimisation exemption (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, from 1.9.9).** Play Console has no form for this permission, but Google's policy allows it only where an app's core function is adversely affected, and a reviewer may ask. The app shows Android's "Allow background use" dialog only after the person has turned on location sharing, and only as a step they can skip. If asked:
+
+> Relatives' core feature is opt-in family location sharing through a foreground service the user starts themselves. Android stops that service from time to time, and from Android 12 it may only be restarted from the background when the app is exempt from battery optimisation. Without the exemption a family member's phone silently stops sharing until they open the app again, and arrival and departure alerts stop with it. The request is shown once, after the user enables sharing, with an explanation, and can be declined; sharing then still works while the service runs.
+
+If a review still rejects it, remove the permission as described under "Phones that start by themselves (1.9.9)" in [ANDROID_PLAY_RELEASE.md](ANDROID_PLAY_RELEASE.md); the app falls back to Android's battery settings list.
+
 ### 3.11 App category and the monitoring flag
 
 - **Category: Lifestyle** (or Parenting). Avoid **Social**: apps in the Social and Dating categories must also publish child-safety standards and name a child-safety contact.
@@ -177,7 +183,7 @@ Listing and screenshots must match this: say "location sharing", show the notifi
 
 ## 4. Review video (location declarations)
 
-One video, about a minute, recorded on a real phone with the 1.9.8 build. Upload it to YouTube as **Unlisted** and paste the link into the background location and foreground service forms. No music or editing is needed; captions help.
+One video, about a minute, recorded on a real phone with the current build. Upload it to YouTube as **Unlisted** and paste the link into the background location and foreground service forms. No music or editing is needed; captions help.
 
 | # | Show | What the reviewer needs to see |
 |---|---|---|
@@ -185,7 +191,7 @@ One video, about a minute, recorded on a real phone with the 1.9.8 build. Upload
 | 2 | The in-app dialog "Location Sharing" with its full text, then tap **Allow location sharing** | The prominent disclosure appears **before** any Android prompt and says location is collected when the app is closed |
 | 3 | Android's location prompt: choose Precise and **While using the app** | Runtime permission after the disclosure |
 | 4 | Android's notification prompt: Allow | The service can show its notification |
-| 5 | The dialog "Keep family location sharing available", then Android settings: **Allow all the time** | Background access is asked separately, with its own explanation and a way to decline |
+| 5 | The dialog "Keep family location sharing available" (buttons **Continue** and **Skip for now**), then Android settings: **Allow all the time** | Background access is asked separately, with its own explanation and a way to decline |
 | 6 | Pull down the notification shade: "Sharing your location with family" with **Stop sharing** | The ongoing notification |
 | 7 | Press Home, swipe the app away, lock the phone. On a second phone signed in as another family member, show the pin on the map updating | The feature working in the background, for a family member |
 | 8 | Back on the first phone, tap **Stop sharing** in the notification. The notification disappears | The person can stop at any time |
@@ -262,7 +268,7 @@ Support: https://www.relatives.co.za/legal/?doc=support
 
 ## 7. Closed test
 
-1. Testing → Closed testing → create a track, add a tester list (Google accounts or a Google Group), upload the 1.9.8 bundle, and send testers the opt-in link.
+1. Testing → Closed testing → create a track, add a tester list (Google accounts or a Google Group), upload the current bundle, and send testers the opt-in link.
 2. Each tester opens the link, taps **Become a tester**, installs from Play, and keeps the app installed. Google counts testers who stay opted in for 14 continuous days.
 3. Ask testers to do real things: create or join a family, add list items, chat, turn location sharing on and off, and try a test purchase if they are license testers. Collect their feedback in one place (a form or a group chat); you will be asked about it.
 4. Ship at least one update during the test if testers find problems. It shows Google that feedback was used.

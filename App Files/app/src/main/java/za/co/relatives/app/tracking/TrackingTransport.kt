@@ -49,6 +49,27 @@ internal class TrackingTransport(context: Context, timeoutSeconds: Long = 8) {
 
     suspend fun pendingWake(cookie: String, deviceId: String): Reply? = read("wake_pending.php?device_id=$deviceId", cookie)
 
+    /**
+     * Tell the server how a tracking push arrived and what this phone could do with it
+     * (phone_receipt.php). [sessionId] is the live session of a family_live_start push.
+     */
+    suspend fun receipt(
+        cookie: String, deviceId: String, type: String, sessionId: String?, highPriority: Boolean, result: String, reason: String?,
+    ): Reply? = try {
+        call("phone_receipt.php", cookie, JsonObject().apply {
+            addProperty("type", type)
+            addProperty("device_id", deviceId)
+            if (sessionId != null) addProperty("session_id", sessionId)
+            addProperty("priority", if (highPriority) "high" else "normal")
+            addProperty("result", result)
+            if (reason != null) addProperty("reason", reason)
+        })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun read(path: String, cookie: String): Reply? = try {
         call(path, cookie)
     } catch (cancelled: CancellationException) {

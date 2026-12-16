@@ -11,12 +11,16 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import za.co.relatives.app.R
 import za.co.relatives.app.MainActivity
 import za.co.relatives.app.RelativesApplication
 import za.co.relatives.app.tracking.FamilyWake
+import za.co.relatives.app.tracking.PhoneRevival
 import za.co.relatives.app.tracking.TrackingClock
 import za.co.relatives.app.tracking.TrackingService
+import za.co.relatives.app.tracking.TrackingTransport
 import za.co.relatives.app.tracking.WakeReceiptWorker
 import za.co.relatives.app.utils.NotificationHelper
 import za.co.relatives.app.utils.PreferencesManager
@@ -31,6 +35,11 @@ import za.co.relatives.app.utils.PreferencesManager
  * - `message`, `shopping`, `calendar`, `schedule`, `tracking`, `weather`,
  *   `note`, `system` -- displayed as a visible notification with optional deep link.
  * - `wake_tracking` -- requests one fix if sharing is active.
+ * - `family_live_start` -- someone opened the family map: join the live session.
+ * - `tracking_revive` -- the server has not heard from this phone: check in, or start sharing again.
+ *
+ * The last two are answered with a receipt while the push is still being handled, so the family map
+ * can tell "the push never arrived" from "it arrived, but Android would not let the phone start".
  */
 class RelativesFirebaseService : FirebaseMessagingService() {
 
@@ -39,6 +48,11 @@ class RelativesFirebaseService : FirebaseMessagingService() {
         private val LIVE_ID = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
         private const val JOIN_PROMPTS = "family_live_prompts"
         private const val KEY_JOIN_PROMPT_SESSION = "last_session_id"
+        private const val PUSH_LIVE_START = "family_live_start"
+        private const val PUSH_REVIVE = "tracking_revive"
+        private val TRACKING_PUSHES = setOf("wake_tracking", PUSH_LIVE_START, PUSH_REVIVE)
+        /** A push keeps the phone awake for about 20 seconds; the receipt takes at most this much of it. */
+        private const val RECEIPT_TIMEOUT_MS = 6_000L
     }
 
     // ------------------------------------------------------------------ //
@@ -68,14 +82,25 @@ class RelativesFirebaseService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
-        if (!PreferencesManager(this).isPushRecipient(data["recipient_user_id"])) return
+        val prefs = PreferencesManager(this)
         val type = data["type"] ?: "system"
+        if (!prefs.isPushRecipient(data["recipient_user_id"])) {
+            // Never shown: it is for a sign-in this phone does not hold. A tracking push that names this
+            // installation means the server's record of the phone is out of date, so the phone registers
+            // again and the next push is acted on instead of being dropped in silence.
+            if (type in TRACKING_PUSHES && data["installation_id"] == prefs.deviceUuid) {
+                prefs.forgetPushRegistration()
+                FcmRegistrationWorker.enqueue(this)
+            }
+            return
+        }
 
         Log.d(TAG, "Message received: type=$type")
 
         when (type) {
             "wake_tracking" -> FamilyWake.receive(this, data, message.priority == RemoteMessage.PRIORITY_HIGH)
-            "family_live_start" -> handleFamilyLive(message, data)
+            PUSH_LIVE_START -> handleFamilyLive(message, data)
+            PUSH_REVIVE -> handleRevive(message, data)
             else -> handleVisibleNotification(type, data, message.notification)
         }
     }
@@ -84,37 +109,51 @@ class RelativesFirebaseService : FirebaseMessagingService() {
         val prefs = PreferencesManager(this)
         val id = data["session_id"]?.takeIf(LIVE_ID::matches) ?: return
         val expiry = data["expires_at_ms"]?.toLongOrNull() ?: return
-        if (data["installation_id"] != prefs.deviceUuid || prefs.trackingConsent() == null) return
+        if (data["installation_id"] != prefs.deviceUuid) return
         // A lowered priority means Android will not let this push start the service in the background.
+        val high = message.priority == RemoteMessage.PRIORITY_HIGH
         Log.i(TAG, "Live start push priority=${message.priority} original=${message.originalPriority}")
-        val capability = TrackingService.wakeCapability(this)
-        // Sharing paused on purpose: nothing to ask. Any other state that stops this phone joining (Location
-        // off, notifications blocked) is reported below, so the map says why the phone is missing.
-        if (capability == "paused") return
+        val autoStart = TrackingService.autoStartState(this)
+        // Sharing paused on this phone on purpose: nothing starts and nothing is shown, but the map is told.
+        if (autoStart == "off") {
+            sendReceipt(PUSH_LIVE_START, id, high, "open_required", autoStart)
+            return
+        }
         // The session id is enough: the first upload reply confirms or ends the short provisional lease,
         // so a phone whose clock disagrees with the server's expiry still joins.
         val running = TrackingService.isRunning
-        val starting = TrackingService.joinFamilyLive(this, message.priority == RemoteMessage.PRIORITY_HIGH, id)
-        if (starting && running) return
+        val starting = TrackingService.joinFamilyLive(this, high, id)
+        val answer = PhoneRevival.answer(running && starting, starting && !running, live = true)
+        val reason = PhoneRevival.reason(autoStart, answer)
 
         if (!starting) {
-            WakeReceiptWorker.enqueue(this, id, "open_required", maxOf(expiry, TrackingClock.now() + 60_000), live = true, urgent = true)
-            val text = when {
-                capability == "permission" && TrackingService.hasLocationPermission(this) -> R.string.tracking_live_join_location_off
-                capability == "silent_ready" && !TrackingService.hasBackgroundLocation(this) -> R.string.tracking_live_join_background
+            val text = when (autoStart) {
+                "location_off" -> R.string.tracking_live_join_location_off
+                "background_location" -> R.string.tracking_live_join_background
+                "battery" -> R.string.tracking_live_join_battery
                 else -> R.string.tracking_live_join
             }
             // Heard and shown (the tracking channel is silent), so the person opens Relatives while the family still watches.
-            // The server asks again about every 5 minutes while the map stays open: only the first ask of a session makes a sound.
+            // The server asks again while the map stays open: only the first ask of a session makes a sound.
             val prompts = getSharedPreferences(JOIN_PROMPTS, Context.MODE_PRIVATE)
             val repeat = prompts.getString(KEY_JOIN_PROMPT_SESSION, null) == id
             val posted = TrackingService.postSharingRequest(this, TrackingService.LIVE_JOIN_NOTIFICATION_ID,
                 getString(R.string.tracking_live_notification), getString(text), "https://www.relatives.co.za/tracking/app/",
                 TrackingService.LIVE_JOIN_TAG, silent = repeat)
             if (posted && !repeat) prompts.edit().putString(KEY_JOIN_PROMPT_SESSION, id).apply()
+            // The map says "open Relatives on this phone" and names the setting. If the receipt cannot be
+            // sent right now, WorkManager delivers the plain "needs opening" answer when it can.
+            if (!sendReceipt(PUSH_LIVE_START, id, high, answer, reason)) {
+                WakeReceiptWorker.enqueue(this, id, "open_required", maxOf(expiry, TrackingClock.now() + 60_000), live = true, urgent = true)
+            }
             return
         }
         // A cold start is under way: a quiet note that the service cancels once the server confirms the phone.
+        if (!running) showJoiningNote()
+        sendReceipt(PUSH_LIVE_START, id, high, answer, reason)
+    }
+
+    private fun showJoiningNote() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -136,6 +175,38 @@ class RelativesFirebaseService : FirebaseMessagingService() {
             .setTimeoutAfter(5 * 60_000L)
             .build()
         runCatching { NotificationManagerCompat.from(this).notify(TrackingService.LIVE_JOIN_TAG, TrackingService.LIVE_JOIN_NOTIFICATION_ID, notification) }
+    }
+
+    /**
+     * The server has not heard from this phone for a while, or someone pressed "Test this phone".
+     * A running service checks in, a stopped one is started again where Android allows it, and
+     * otherwise the person is told with sound what to change. The server gets the answer each time.
+     */
+    private fun handleRevive(message: RemoteMessage, data: Map<String, String>) {
+        if (data["installation_id"] != PreferencesManager(this).deviceUuid) return
+        val high = message.priority == RemoteMessage.PRIORITY_HIGH
+        Log.i(TAG, "Revive push priority=${message.priority} original=${message.originalPriority}")
+        val autoStart = TrackingService.autoStartState(this)
+        val answer = TrackingService.answerRevive(this, high)
+        sendReceipt(PUSH_REVIVE, null, high, answer, PhoneRevival.reason(autoStart, answer))
+    }
+
+    /**
+     * Answer a tracking push while it is being handled: the push keeps the phone awake for these few
+     * seconds, which WorkManager does not get on a sleeping phone. Returns whether the server took it.
+     */
+    private fun sendReceipt(type: String, sessionId: String?, highPriority: Boolean, result: String, reason: String?): Boolean {
+        val prefs = PreferencesManager(this)
+        val cookie = prefs.sessionToken ?: return false
+        val reply = runCatching {
+            runBlocking {
+                withTimeoutOrNull(RECEIPT_TIMEOUT_MS) {
+                    TrackingTransport(this@RelativesFirebaseService, timeoutSeconds = 5)
+                        .receipt(cookie, prefs.deviceUuid, type, sessionId, highPriority, result, reason)
+                }
+            }
+        }.getOrNull()
+        return reply != null && reply.code in 200..299
     }
 
     // ------------------------------------------------------------------ //

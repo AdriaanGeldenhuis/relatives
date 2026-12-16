@@ -356,15 +356,13 @@ class MainActivity : ComponentActivity() {
         else -> "disabled"
     }
 
-    /** Whether this phone can join the family map by itself while Relatives is closed. */
-    fun autoJoinState(): String = when {
-        !TrackingService.isTrackingEnabled(this) -> "off"
-        !TrackingService.hasBackgroundLocation(this) -> "background_location"
-        !TrackingService.ignoresBatteryOptimizations(this) -> "battery"
-        else -> "ready"
-    }
+    /** Whether this phone can join the family map by itself while Relatives is closed, or what stops it. */
+    fun autoJoinState(): String = TrackingService.autoStartState(this)
 
     fun openAppSettings() = permissionGate.openAppSettings()
+
+    /** Open the Android screen for the setting [reason] names (an autoJoinState value). */
+    fun fixAutoStart(reason: String) = permissionGate.fixAutoStart(reason)
 
     fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1025,8 +1023,12 @@ class MainActivity : ComponentActivity() {
         }
         setChatVisible(false)
         val hadSession = prefs.sessionToken != null
+        // Sharing stops with the sign-in. When the same person signs in again on this phone it resumes
+        // (FcmRegistrationWorker); anyone else starts with sharing off.
+        val sharer = prefs.currentSharer()
         if (hadSession) TrackingService.stop(this)
         prefs.clearSession()
+        prefs.rememberSharer(sharer)
         if (hadSession) NotificationHelper.clearChatAlerts(this)
         FcmRegistrationWorker.cancel(this)
         trackingStore.clearFamilyLocations()

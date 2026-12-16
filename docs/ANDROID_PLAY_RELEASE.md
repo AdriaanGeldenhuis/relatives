@@ -1,6 +1,6 @@
 # Relatives Android release checks
 
-The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.8, version code 18, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
+The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.9, version code 19, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
 
 ## Build and deploy
 
@@ -47,6 +47,53 @@ Use two accounts and at least two Android phones. Include a Huawei or Honor devi
 5. Replay at least 100 known circle and polygon crossings and repeat representative routes with phones locked. For supported, well-observed crossings require 99% detection and zero duplicates. For phones online and actively tracking, aim for 95% of alerts within 45 seconds. Record OS-only delays separately. Verify quick re-entry, boundary jitter, small zones, edits, delayed uploads and muted preferences. Tap a notification to open the exact event.
 6. Run three matched battery tests per phone against sharing off and the previous build. Use a median budget of one additional percentage point over eight stationary hours and two points per moving hour. Record GPS active time and retries. Widen the Android rollout once these phone checks pass.
 7. To pause specific changes, set `TRACKING_SILENT_WAKE=0`, `TRACKING_LOCATION_QUALITY=0`, `TRACKING_DRIVING_ACCURACY=0`, or `TRACKING_GEOFENCE_DELIVERY=0` independently. The silent Wake switch pauses remote refreshes. Leave the additive columns in place.
+
+## Phones that start by themselves (1.9.9)
+
+Why: a phone whose tracking service Android had stopped stayed silent until someone opened Relatives on it. The family map showed it as "Starting" or "Waiting for phone" for hours, and place alerts for that person only arrived after the app was opened, because the server works out a crossing from an uploaded position.
+
+### Deploy order
+
+1. Deploy the website first (a push to `main`). The deploy applies `tracking/migrations/007_phone_health.sql` through `maintenance/release-check.php`. Phones on 1.9.8 keep working unchanged against the new server; in Tracking → Settings → Family phones they read "Not reported".
+2. Set up the one-minute scheduler from [cron/SETUP.md](../cron/SETUP.md) if it is not running yet. The watchdog runs with the minute jobs: site traffic also drives them, but at night nobody is browsing. Check with `SELECT job_name, last_success_at FROM scheduled_job_status WHERE job_name IN ('minute-tick-url', 'tracking-watchdog');`.
+3. Build and release 1.9.9. Ask each family member to open the app once after updating, and to tap **Finish setup** on the map if it shows.
+
+### What changes on phones
+
+- **The phone says whether it can start by itself.** With every push registration it reports `ready`, or the one setting that stops it: Location not "Allow all the time", battery use not unrestricted (Android 12+), notifications blocked, Location switched off, or sharing paused. It registers again when that changes (checked when the app opens, when sharing starts and at every 10-minute check-in).
+- **Every tracking push is answered at once**, from the push itself (up to 6 seconds): how it was delivered (high or normal priority) and whether the phone joined, was already running, was restarted, or needs opening and why. The map and Tracking → Settings → Family phones show that answer.
+- **New push `tracking_revive`.** The server sends it when it has not heard from a sharing phone for 25 minutes, and when someone taps **Test this phone**. A running phone checks in; a stopped one restarts sharing where Android allows; otherwise the phone shows "Location sharing stopped" with the setting to change.
+- **"Location sharing stopped" is heard.** It moved from the silent tracking channel to "Family map requests". Each stop is shown once and again every 6 hours while sharing stays stopped; it makes a sound at most once an hour and never between 21:00 and 07:00. Tapping it resumes sharing.
+- **Restart attempts.** The half-hourly background job and the 10-minute check-in alarm both try to restart a stopped service, and show the notice when Android refuses. A restart that Android refuses after it killed the service now shows the notice too, instead of ending in silence.
+- **Setup.** The "Allow all the time" step now says plainly what does not work without it; its second button reads "Skip for now". The battery step opens Android's own "Allow background use" dialog (one tap) instead of the app's settings page. A phone that is sharing but cannot start by itself shows a yellow **Finish setup** button on the map, which opens the missing Android screen.
+- **Signing in again keeps sharing** when it is the same person on the same phone (signed out by the server, or signed out and in again). The phone knows it is the same person from the server's reply to its push registration. Turning sharing off, or anyone else signing in, starts with sharing off as before.
+- **A push for a sign-in the phone no longer holds** is still not shown, but a tracking push that names this installation now makes the phone register again, so the next one is acted on.
+
+### Play Console
+
+- The manifest adds `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Google allows it only where the app's core function needs it; see section 3.10 of [PLAY_CONSOLE_SUBMISSION.md](PLAY_CONSOLE_SUBMISSION.md) for the text to give a reviewer. If a review rejects it, delete that `<uses-permission>` from `AndroidManifest.xml` and the first entry of `screens` in `PermissionGate.requestBatteryExemption()`; the battery step then opens Android's battery optimisation list instead, and everything else works as before.
+- Data safety is unchanged: app version, device model and Android version were already declared under Diagnostics, and the app standby bucket is a device state, not personal data.
+- The review video (section 4 of the submission kit) still matches, except that the second button of the "Keep family location sharing available" dialog now reads **Skip for now**.
+
+### Server switches
+
+- `TRACKING_WATCHDOG` (default on, `0` turns it off): revive pushes to quiet phones and the daily family notice.
+- `TRACKING_LIVE_REINVITE` (unchanged): repeat invitations while a viewer stays on the map, now at 30 seconds, 60 seconds and then about every 3 minutes.
+
+### Phone checklist
+
+Use two phones on 1.9.9 in one family (a Samsung if the family has one) and one viewer. `adb logcat -s RelativesFCM` on the tested phone shows each push with its priority.
+
+1. Both settings right (Location "Allow all the time", battery Unrestricted), app swiped away, phone locked for 30 minutes. Open Tracking on the viewer: the phone is Live within 15 seconds. Tracking → Settings → Family phones shows "Starts by itself" and "Last push answered … It joined the live map." without "delivered late".
+2. Set Location to "Only while using the app", lock the phone, open Tracking on the viewer: within 45 seconds the map says "Open Relatives on this phone · set Location to Allow all the time", and the phone sounds its prompt. Open the map on that phone: the yellow **Finish setup · Allow all the time** button shows; tap it, choose Allow all the time, and it disappears.
+3. Set battery use to Optimized: the map on that phone shows **Finish setup · Allow background use**; tapping it shows Android's dialog, and after Allow the button disappears.
+4. Tap **Test this phone** for each family member: each answers within 20 seconds, with the answer shown under the name.
+5. Stop the service without the app knowing: set battery use to Restricted for a minute, then back to Unrestricted, and leave the phone locked. Within about 30 minutes the phone is sharing again by itself (check-in alarm, background job or the server's revive push). Repeat with battery left Optimized and Location "Only while using the app": the phone sounds "Location sharing stopped", and tapping it resumes.
+6. Nobody opens the app on a locked phone; carry it out of and into a saved place. Both alerts arrive on the other phones.
+7. Leave a phone switched off for two hours: the rest of the family gets one "Location sharing stopped" notice (after the third unanswered revive, about 2.5 hours in), and no second one that day.
+8. Sign out and in as the same person: the tracking notification returns within a few seconds without tapping Enable. Sign in as a different family member: sharing stays off.
+9. Restart the phone and do not open the app: sharing resumes, or the phone sounds "Location sharing stopped".
+10. A phone still on 1.9.8 keeps joining as before, is never sent a revive push, and reads "Not reported" in Family phones.
 
 ## Play launch release (1.9.8)
 

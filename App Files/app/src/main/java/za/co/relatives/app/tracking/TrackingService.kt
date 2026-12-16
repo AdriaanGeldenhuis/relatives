@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -61,7 +62,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 import com.google.gson.JsonObject
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import kotlin.math.abs
+import za.co.relatives.app.BuildConfig
 import za.co.relatives.app.MainActivity
 import za.co.relatives.app.R
 import za.co.relatives.app.data.TrackingStore
@@ -137,6 +140,10 @@ class TrackingService : Service() {
         /** Without a network, routine fixes are queued at most this often. */
         private const val OFFLINE_SPACING_MS = 30_000L
         private const val CHECK_IN_REFUSAL_MS = 24 * 60 * 60_000L
+        /** When the "sharing stopped" notice was last shown; kept across restarts to space its sound. */
+        private const val KEY_PAUSED_NOTICE_MS = "paused_notice_ms"
+        /** True once the current stop has been shown; cleared when sharing runs again. */
+        private const val KEY_PAUSED_NOTICE_SHOWN = "paused_notice"
         @Volatile
         private var activeService: TrackingService? = null
 
@@ -229,6 +236,42 @@ class TrackingService : Service() {
             else -> "silent_ready"
         }
 
+        /**
+         * Whether Android lets this phone start sharing while Relatives is closed, and if not the one
+         * setting that stops it: off | location_off | notifications | background_location | battery |
+         * ready. Sent to the server with the push registration and every push receipt, so the family
+         * map names the setting instead of waiting for a phone that cannot answer.
+         */
+        fun autoStartState(context: Context): String = PhoneRevival.autoStart(
+            sharing = isTrackingEnabled(context) && PreferencesManager(context).trackingPolicy().canCollect,
+            locationPermission = hasLocationPermission(context),
+            locationOn = providersEnabled(context),
+            notifications = canShowTrackingNotification(context),
+            allTheTime = hasBackgroundLocation(context),
+            batteryRuleApplies = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            batteryUnrestricted = ignoresBatteryOptimizations(context),
+        )
+
+        /** Everything a push registration says about this phone; a change in it registers again. */
+        internal fun registrationState(context: Context): String =
+            "${wakeCapability(context)}|${autoStartState(context)}|${BuildConfig.VERSION_NAME}"
+
+        /** device_info of the push registration (api/fcm/register.php): what this app can do and how the phone is set. */
+        internal fun deviceInfo(context: Context): JsonObject = JsonObject().apply {
+            addProperty("family_live", true)
+            // This app acts on a tracking_revive push; an older one would show it as an empty alert.
+            addProperty("revive", true)
+            addProperty("auto_start", autoStartState(context))
+            addProperty("app", BuildConfig.VERSION_NAME)
+            addProperty("os", "Android ${Build.VERSION.RELEASE}")
+            addProperty("maker", "${Build.MANUFACTURER} ${Build.MODEL}".take(40))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                context.getSystemService(UsageStatsManager::class.java)?.let { usage ->
+                    runCatching { addProperty("standby", PhoneRevival.standbyName(usage.appStandbyBucket)) }
+                }
+            }
+        }
+
         fun providersEnabled(context: Context): Boolean =
             context.getSystemService(LocationManager::class.java)?.let(LocationManagerCompat::isLocationEnabled) == true
 
@@ -239,8 +282,12 @@ class TrackingService : Service() {
 
         internal fun signInRequired(context: Context) {
             val wasSharing = isTrackingEnabled(context)
+            val prefs = PreferencesManager(context)
+            val sharer = prefs.currentSharer()
             stop(context)
-            PreferencesManager(context).clearSession()
+            prefs.clearSession()
+            // The same person signing in again on this phone keeps sharing.
+            prefs.rememberSharer(sharer)
             NetworkClient.clearCookies()
             // Without this the phone stops sharing in silence and the family only sees it go stale.
             if (wasSharing && !appVisible) postSharingRequest(context, PAUSED_NOTIFICATION_ID,
@@ -372,6 +419,45 @@ class TrackingService : Service() {
         }
 
         /**
+         * The same person signed in again on this phone (the server named them in the push
+         * registration): sharing continues under the new sign-in, as it was before the old one ended.
+         */
+        internal fun resumeAfterSignIn(context: Context) {
+            if (!hasLocationPermission(context) || !canShowTrackingNotification(context)) return
+            val prefs = PreferencesManager(context)
+            if (!prefs.enableTracking()) return
+            // The alarm brings sharing back, or says that it stopped, should this start be refused.
+            TrackingHeartbeatReceiver.schedule(context, prefs.trackingPolicy().idleSeconds * 1000L)
+            if (!isRunning && !safeStart(context, ACTION_START)) showSharingPaused(context)
+        }
+
+        /**
+         * A tracking_revive push: the server has not heard from this phone for a while, or someone
+         * pressed "Test this phone". A running service checks in at once; a stopped one is started
+         * again when Android allows it; otherwise the person is told, with sound, what to change.
+         * Returns the answer for the receipt: alive | revived | open_required.
+         */
+        internal fun answerRevive(context: Context, highPriorityPush: Boolean): String {
+            // Sharing switched off on this phone is the person's choice: nothing starts, nothing is shown.
+            if (!isTrackingEnabled(context)) return PhoneRevival.answer(running = false, started = false, live = false)
+            val service = activeService
+            val running = isRunning && service != null && service.started
+            if (running && service != null) {
+                // Pushes arrive on their own thread; service state belongs to the main thread.
+                service.handler.post {
+                    if (service !== activeService) return@post
+                    service.holdUploadLock()
+                    service.updateTrackingNotification()
+                    service.onCheckInAlarm()
+                }
+            }
+            val started = !running && (appVisible || backgroundStartAllowed(context, highPriorityPush)) &&
+                safeStart(context, ACTION_REVIVE)
+            if (!running && !started) showSharingPaused(context)
+            return PhoneRevival.answer(running, started, live = false)
+        }
+
+        /**
          * Stop tracking. Persists the disabled flag first so that even if the
          * service is already stopped, subsequent events respect the disabled flag.
          */
@@ -395,6 +481,7 @@ class TrackingService : Service() {
             val prefs = PreferencesManager(context)
             val previous = prefs.trackingConsent()
             prefs.disableTracking()
+            prefs.forgetSharer()
             context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
             if (previous != null) TrackingRestartWorker.discard(context, previous.scope)
             TrackingRestartWorker.cancel(context)
@@ -444,28 +531,35 @@ class TrackingService : Service() {
         }
 
         /**
-         * Shown when Android stopped sharing and would not let it restart by itself; once per pause, so
-         * a notice the person swiped away does not return every check-in. Cleared when sharing runs again.
+         * Bring a stopped service back from background work (the half-hourly worker). False when it
+         * is not running and Android refuses the start, so the caller can tell the person.
+         */
+        internal fun reviveFromBackground(context: Context): Boolean =
+            isRunning || (hasBackgroundLocation(context) && safeStart(context, ACTION_REVIVE))
+
+        /**
+         * Shown when Android stopped sharing and would not let it restart by itself. The family cannot
+         * see this phone until its person acts, so the notice is heard and shown and names the setting
+         * that lets the phone restart by itself. Each stop is shown once and again every six hours while
+         * sharing stays stopped; it makes a sound at most once an hour and never between 21:00 and
+         * 07:00. The notice is removed when sharing runs again.
          */
         internal fun showSharingPaused(context: Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) return
+            if (!isTrackingEnabled(context)) return
             val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
-            if (state.getBoolean("paused_notice", false)) return
-            state.edit().putBoolean("paused_notice", true).apply()
-            val open = PendingIntent.getActivity(context, PAUSED_NOTIFICATION_ID,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val notification = NotificationCompat.Builder(context, ensureTrackingChannel(context))
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(context.getString(R.string.tracking_paused_title))
-                .setContentText(context.getString(R.string.tracking_paused_body))
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .build()
-            runCatching { NotificationManagerCompat.from(context).notify(PAUSED_NOTIFICATION_ID, notification) }
+            val now = System.currentTimeMillis()
+            val last = state.getLong(KEY_PAUSED_NOTICE_MS, 0L)
+            if (!PhoneRevival.noticeDue(state.getBoolean(KEY_PAUSED_NOTICE_SHOWN, false), last, now)) return
+            val body = when (autoStartState(context)) {
+                "background_location" -> R.string.tracking_paused_background
+                "battery" -> R.string.tracking_paused_battery
+                "location_off" -> R.string.tracking_paused_location_off
+                else -> R.string.tracking_paused_body
+            }
+            val quiet = PhoneRevival.noticeSilent(last, now, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+            if (postSharingRequest(context, PAUSED_NOTIFICATION_ID, context.getString(R.string.tracking_paused_title),
+                    context.getString(body), null, silent = quiet)
+            ) state.edit().putLong(KEY_PAUSED_NOTICE_MS, now).putBoolean(KEY_PAUSED_NOTICE_SHOWN, true).apply()
         }
 
         fun motionStopped(context: Context) {
@@ -722,6 +816,9 @@ class TrackingService : Service() {
         if (!promoteToForeground(hasPermission)) {
             Log.w(TAG, "Cannot run as foreground service; shutting down.")
             shutdown()
+            // Android restarted the service after stopping it but will not let it share from the
+            // background: without this the phone goes quiet and nobody is told.
+            if (enabled && !appVisible) showSharingPaused(this)
             return START_NOT_STICKY
         }
 
@@ -737,7 +834,7 @@ class TrackingService : Service() {
         }
         isRunning = true
         getSystemService(NotificationManager::class.java)?.cancel(PAUSED_NOTIFICATION_ID)
-        getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit().remove("paused_notice").apply()
+        getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit().remove(KEY_PAUSED_NOTICE_SHOWN).apply()
         val wake = FamilyWake.from(intent)
         if (intent?.action == ACTION_FAMILY_WAKE && wake != null) {
             captureFamilyWake(wake)

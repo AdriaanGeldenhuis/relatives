@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import za.co.relatives.app.services.FcmRegistrationWorker
 import za.co.relatives.app.utils.PreferencesManager
 
 /**
@@ -64,6 +65,9 @@ class TrackingHeartbeatReceiver : BroadcastReceiver() {
             return
         }
         schedule(context, policy.idleSeconds * 1000L)
+        // A setting changed since the last check-in (Location, battery use): the server is told, so
+        // the family map can name it. Nothing is sent while the phone's state is as registered.
+        FcmRegistrationWorker.enqueue(context)
         if (!TrackingService.checkInAlarm(context)) TrackingService.showSharingPaused(context)
     }
 }

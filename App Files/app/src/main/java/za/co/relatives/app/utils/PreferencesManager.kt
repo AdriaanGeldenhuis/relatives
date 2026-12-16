@@ -36,6 +36,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_FCM_REGISTRATION = "fcm_registration"
         private const val KEY_FCM_REGISTERED_AT = "fcm_registered_at"
         private const val KEY_PUSH_COOKIE_HASH = "push_cookie_hash"
+        private const val KEY_RESUME_SHARER = "resume_sharer"
 
     }
 
@@ -99,8 +100,12 @@ class PreferencesManager(context: Context) {
 
     internal fun sessionBinding(): String? = sessionToken?.let(::fingerprint)
 
-    internal fun registrationMatches(cookie: String, token: String, capability: String): Boolean =
-        prefs.getString(KEY_FCM_REGISTRATION, null) == fingerprint("$cookie:$token:$capability:family-live") &&
+    /**
+     * [state] is everything the registration tells the server about this phone (sharing state, the
+     * setting that stops it starting by itself, app version), so a change in any of it registers again.
+     */
+    internal fun registrationMatches(cookie: String, token: String, state: String): Boolean =
+        prefs.getString(KEY_FCM_REGISTRATION, null) == fingerprint("$cookie:$token:$state:family-live") &&
             System.currentTimeMillis() - prefs.getLong(KEY_FCM_REGISTERED_AT, 0) in 0L..86_400_000L
 
     /** Make the next registration attempt send the push token again. */
@@ -108,9 +113,9 @@ class PreferencesManager(context: Context) {
         prefs.edit().remove(KEY_FCM_REGISTRATION).remove(KEY_FCM_REGISTERED_AT).apply()
     }
 
-    internal fun recordRegistration(cookie: String, token: String, capability: String) {
+    internal fun recordRegistration(cookie: String, token: String, state: String) {
         if (sessionToken == cookie && fcmToken == token) {
-            prefs.edit().putString(KEY_FCM_REGISTRATION, fingerprint("$cookie:$token:$capability:family-live"))
+            prefs.edit().putString(KEY_FCM_REGISTRATION, fingerprint("$cookie:$token:$state:family-live"))
                 .putLong(KEY_FCM_REGISTERED_AT, System.currentTimeMillis()).apply()
         }
     }
@@ -139,6 +144,33 @@ class PreferencesManager(context: Context) {
         val cookie = values[KEY_SESSION_TOKEN] as? String ?: return false
         return recipient != null && values[KEY_PUSH_RECIPIENT] == recipient &&
             values[KEY_PUSH_COOKIE_HASH] == fingerprint(cookie)
+    }
+
+    // ── Sharing across a new sign-in ───────────────────────────────────────
+
+    /** The signed-in person, when this phone is sharing their location right now. */
+    internal fun currentSharer(): String? {
+        if (trackingConsent() == null) return null
+        return (prefs.all[KEY_PUSH_RECIPIENT] as? String)?.takeIf(::isPushRecipient)
+    }
+
+    /**
+     * Called as a sign-in ends while [sharer] was sharing: the same person signing in again on this
+     * phone keeps sharing. Turning sharing off, or anyone else signing in, forgets it.
+     */
+    internal fun rememberSharer(sharer: String?) {
+        if (sharer != null) prefs.edit().putString(KEY_RESUME_SHARER, sharer).apply()
+    }
+
+    internal fun forgetSharer() {
+        if (prefs.contains(KEY_RESUME_SHARER)) prefs.edit().remove(KEY_RESUME_SHARER).apply()
+    }
+
+    /** True once, when [recipient] is the person who was sharing before the last sign-in ended. */
+    internal fun takeSharer(recipient: String): Boolean {
+        val remembered = prefs.getString(KEY_RESUME_SHARER, null) ?: return false
+        prefs.edit().remove(KEY_RESUME_SHARER).apply()
+        return remembered == recipient
     }
 
     // ── Notification bookkeeping ───────────────────────────────────────────

@@ -54,6 +54,11 @@ internal class TrackingBridge(private val activity: MainActivity) {
                     .put("autoJoin", activity.autoJoinState()))
             } else if (path == "/tracking/app/settings.php" && command == "app_settings") {
                 activity.openAppSettings()
+            } else if (command.startsWith("fix_auto_start:") &&
+                (path == "/tracking/app/settings.php" || activity.isTrackingMap(view.url))
+            ) {
+                // Opens the one Android screen that stops this phone starting to share by itself.
+                activity.fixAutoStart(command.substringAfter(':'))
             } else if (activity.isTrackingMap(view.url)) {
                 handleTrackingCommand(command, reply)
             }
@@ -92,6 +97,7 @@ internal class TrackingBridge(private val activity: MainActivity) {
         val state = JSONObject().put("type", "state")
             .put("mode", activity.getTrackingMode())
             .put("remoteWake", activity.supportsRemoteWake())
+            .put("autoJoin", activity.autoJoinState())
             .put("cacheAge", store.familyCacheAgeMillis())
             .put("family", store.familyLocationsJson())
         sendReply(reply, state)

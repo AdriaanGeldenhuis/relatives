@@ -28,6 +28,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Lets Relatives show Android's one-tap "Allow background use" dialog. Without unrestricted
+         battery use Android 12+ refuses to restart location sharing from the check-in alarm, and the
+         family stops seeing the phone until its person opens the app. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife" />
 
     <!-- Vibration for web game haptics: navigator.vibrate in the WebView (MIRTHMORA) is silent without it -->
     <uses-permission android:name="android.permission.VIBRATE" />

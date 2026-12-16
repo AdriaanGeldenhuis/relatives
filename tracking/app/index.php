@@ -1492,6 +1492,12 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         : 'Update Android System WebView to enable live location sharing.';
     var setupDialog = document.getElementById('trackingSetupDialog');
     var activeNativeModes = ['enabled', 'battery_saver', 'approximate'];
+    // What still stops this phone joining the family map by itself, as the app reports it (1.9.9 and
+    // newer): the button label, and what the person is told.
+    var AUTO_JOIN_STEPS = {
+        background_location: ['Allow all the time', 'This phone only shares while Relatives stays open'],
+        battery: ['Allow background use', 'Android may stop this phone sharing while Relatives is closed']
+    };
 
     var webPollOwner = !nativeBridge || typeof nativeBridge.claimFamilyPolling === 'function';
     if (nativeBridge) {
@@ -1600,6 +1606,16 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             setTimeout(updateNativeSharingButton, 1000);
         };
         toolbar.insertBefore(button, toolbar.firstChild);
+        if (typeof nativeBridge.fixAutoStart === 'function' && typeof nativeBridge.getAutoJoin === 'function') {
+            var setup = document.createElement('button');
+            setup.id = 'finishTrackingSetup';
+            setup.type = 'button';
+            setup.className = 'tracking-toolbar-btn setup-btn';
+            setup.hidden = true;
+            // Opens the one Android screen that is still missing; the app reports back when it returns.
+            setup.onclick = function() { nativeBridge.fixAutoStart(setup.dataset.reason); };
+            toolbar.insertBefore(setup, button.nextSibling);
+        }
         if (typeof nativeBridge.refreshMyLocation === 'function') {
             var refresh = document.createElement('button');
             refresh.id = 'refreshMyLocation';
@@ -1638,6 +1654,18 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             battery_saver: 'Saving battery · slower location updates'
         };
         nativeTrackingStatus = messages[mode] || '';
+        var setup = document.getElementById('finishTrackingSetup');
+        if (setup) {
+            var reason = activeNativeModes.includes(mode) ? nativeBridge.getAutoJoin() : '';
+            var step = Object.prototype.hasOwnProperty.call(AUTO_JOIN_STEPS, reason) ? AUTO_JOIN_STEPS[reason] : null;
+            setup.hidden = !step;
+            if (step) {
+                setup.dataset.reason = reason;
+                setup.textContent = 'Finish setup · ' + step[0];
+                setup.title = step[1];
+                if (!nativeTrackingStatus) nativeTrackingStatus = step[1];
+            }
+        }
         if (nativeTrackingStatus && !localTrackingStatus) {
             document.getElementById('trackingStatus').textContent = nativeTrackingStatus;
         }

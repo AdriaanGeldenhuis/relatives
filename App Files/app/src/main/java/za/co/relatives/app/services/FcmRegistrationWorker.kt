@@ -47,7 +47,7 @@ class FcmRegistrationWorker(
             val prefs = PreferencesManager(ctx)
             val token = prefs.fcmToken ?: return
             val cookie = prefs.sessionToken ?: return
-            if (prefs.registrationMatches(cookie, token, TrackingService.wakeCapability(ctx))) return
+            if (prefs.registrationMatches(cookie, token, TrackingService.registrationState(ctx))) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -69,13 +69,19 @@ class FcmRegistrationWorker(
         val session = prefs.sessionToken ?: return Result.success()
 
         return try {
-            val capability = TrackingService.wakeCapability(applicationContext)
-            if (prefs.registrationMatches(session, token, capability)) return Result.success()
-            val registration = ApiClient(applicationContext).registerFcmToken(token, session, prefs.deviceUuid, capability)
+            // Read together, so the recorded state is the one that was sent.
+            val state = TrackingService.registrationState(applicationContext)
+            if (prefs.registrationMatches(session, token, state)) return Result.success()
+            val registration = ApiClient(applicationContext).registerFcmToken(
+                token, session, prefs.deviceUuid, TrackingService.wakeCapability(applicationContext),
+                TrackingService.deviceInfo(applicationContext),
+            )
             val recipient = registration.get("recipient_user_id")?.asString ?: return Result.failure()
             if (prefs.sessionToken == session && prefs.fcmToken == token) {
                 prefs.bindPushRecipient(session, recipient)
-                prefs.recordRegistration(session, token, capability)
+                prefs.recordRegistration(session, token, state)
+                // Signing in again as the person who was sharing keeps this phone on the family map.
+                if (prefs.takeSharer(recipient)) TrackingService.resumeAfterSignIn(applicationContext)
             }
             Result.success()
         } catch (cancelled: CancellationException) {

@@ -551,6 +551,13 @@ body.tracking-page .menu-backdrop {
 }
 
 .tracking-toolbar-btn.wake-btn:hover { background: #edffb5; }
+/* This phone cannot yet start sharing by itself: one Android screen is still missing. */
+.tracking-toolbar-btn.setup-btn {
+    background: #ffe9a8;
+    border-color: #e0b84a;
+    color: #4a3500;
+}
+.tracking-toolbar-btn.setup-btn:hover { background: #fff1c4; }
 .tracking-toolbar-btn.home-btn { text-decoration: none; }
 .tracking-toolbar-btn.wake-btn.active {
     background: #d3ec9a;

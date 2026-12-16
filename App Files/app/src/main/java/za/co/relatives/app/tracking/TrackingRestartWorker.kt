@@ -14,7 +14,10 @@ import za.co.relatives.app.data.TrackingStore
 import za.co.relatives.app.utils.PreferencesManager
 import java.util.concurrent.TimeUnit
 
-/** Connected queue recovery for an opted-in device. Android controls service restarts. */
+/**
+ * Every half hour with a network: sends rows still queued, and brings sharing back when Android
+ * stopped the service. Where Android refuses that restart, the person is told that sharing stopped.
+ */
 class TrackingRestartWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     companion object {
         private const val WATCHDOG_NAME = "tracking_watchdog"
@@ -52,9 +55,9 @@ class TrackingRestartWorker(context: Context, params: WorkerParameters) : Corout
         }
         val prefs = PreferencesManager(context)
         val consent = prefs.trackingConsent() ?: return Result.success()
-        if (prefs.trackingPolicy().canCollect && store.unsentCount(consent.scope) > 0) {
-            LocationUploadWorker.enqueue(context)
-        }
+        if (!prefs.trackingPolicy().canCollect) return Result.success()
+        if (store.unsentCount(consent.scope) > 0) LocationUploadWorker.enqueue(context)
+        if (!TrackingService.reviveFromBackground(context)) TrackingService.showSharingPaused(context)
         return Result.success()
     }
 }

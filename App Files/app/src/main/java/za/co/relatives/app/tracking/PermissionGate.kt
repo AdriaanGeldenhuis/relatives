@@ -1,10 +1,12 @@
 package za.co.relatives.app.tracking
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +22,9 @@ class PermissionGate(private val activity: ComponentActivity) {
     private var purpose: Purpose? = null
     private var result: ((Boolean) -> Unit)? = null
     private var dialog: AlertDialog? = null
+    /** Set while "Allow all the time" is asked for outside the setup flow (the Finish setup button). */
+    private var fixingBackground = false
+    private var backgroundAskedAt = 0L
 
     private val location = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -37,8 +42,15 @@ class PermissionGate(private val activity: ComponentActivity) {
 
     private val background = activity.registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) {
-        if (purpose == Purpose.TRACKING) finishTracking()
+    ) { granted ->
+        if (purpose == Purpose.TRACKING) {
+            finishTracking()
+        } else if (fixingBackground) {
+            fixingBackground = false
+            // Android answers at once, showing nothing, when it will not ask again: the person then
+            // chooses Allow all the time on the app's own settings page.
+            if (!granted && SystemClock.elapsedRealtime() - backgroundAskedAt < 700) openAppSettings()
+        }
     }
 
     private val motion = activity.registerForActivityResult(
@@ -138,10 +150,68 @@ class PermissionGate(private val activity: ComponentActivity) {
             .setPositiveButton(R.string.dialog_continue) { _, _ ->
                 background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }
+            // Sharing still starts; the map keeps a "Finish setup" button until this is allowed.
             .setNegativeButton(R.string.background_dialog_without) { _, _ -> finishTracking() }
             .setOnCancelListener { finish(false) }
             .show()
     }
+
+    /**
+     * Open the Android screen for the one setting that stops this phone starting to share by itself.
+     * [reason] is a TrackingService.autoStartState value. Sharing is already on, so nothing new is
+     * collected: this takes the person to the setting the map told them about.
+     */
+    fun fixAutoStart(reason: String) {
+        if (purpose != null || activity.isFinishing || activity.isDestroyed) return
+        when (reason) {
+            "background_location" -> requestAllTheTime()
+            "battery" -> requestBatteryExemption()
+            "notifications" -> open(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
+            )
+            "location_off" -> open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            else -> openAppSettings()
+        }
+    }
+
+    private fun requestAllTheTime() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) return
+        if (!hasForegroundLocation()) {
+            openAppSettings()
+            return
+        }
+        // The same explanation as in setup, before Android's own screen.
+        dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.background_dialog_title)
+            .setMessage(R.string.background_dialog_message)
+            .setPositiveButton(R.string.dialog_continue) { _, _ ->
+                fixingBackground = true
+                backgroundAskedAt = SystemClock.elapsedRealtime()
+                background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+            .setNegativeButton(R.string.dialog_not_now, null)
+            .show()
+    }
+
+    /**
+     * Ask Android to let Relatives run in the background: one system dialog with Allow. A phone that
+     * does not offer it shows Android's battery optimisation list, and failing that the app's page.
+     * Declared in the manifest for this purpose: without it Android 12+ will not restart location
+     * sharing from the check-in alarm, which is what the family relies on.
+     */
+    @SuppressLint("BatteryLife")
+    fun requestBatteryExemption() {
+        if (TrackingService.ignoresBatteryOptimizations(activity)) return
+        val app = Uri.fromParts("package", activity.packageName, null)
+        val screens = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app),
+        )
+        screens.firstOrNull(::open)
+    }
+
+    private fun open(screen: Intent): Boolean = runCatching { activity.startActivity(screen) }.isSuccess
 
     private fun finishTracking() {
         val allowed = hasForegroundLocation() && TrackingService.canShowTrackingNotification(activity)
@@ -163,7 +233,7 @@ class PermissionGate(private val activity: ComponentActivity) {
             .setMessage(R.string.battery_dialog_message)
             .setPositiveButton(R.string.battery_dialog_open) { _, _ ->
                 finish(true)
-                openAppSettings()
+                requestBatteryExemption()
             }
             .setNegativeButton(R.string.dialog_not_now) { _, _ -> finish(true) }
             .setOnCancelListener { finish(true) }
@@ -212,5 +282,6 @@ class PermissionGate(private val activity: ComponentActivity) {
         dialog?.dismiss()
         result = null
         purpose = null
+        fixingBackground = false
     }
 }
