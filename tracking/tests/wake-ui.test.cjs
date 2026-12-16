@@ -159,11 +159,11 @@ test('a delayed start response releases a viewer after the Tracking screen has c
 test('an invited phone that has not answered says so, with the setting its owner must change', () => {
     const invited = { state: 'starting', last_seen_ms: null, answered: false, reason: null };
     assert.equal(phoneStatus({ live_phone: invited }).phone, 'Waking phone…');
-    assert.equal(phoneStatus({ live_phone: invited }, { sinceOpen: 50_000 }).phone, 'No answer · phone asleep or offline');
+    assert.equal(phoneStatus({ live_phone: invited }, { sinceOpen: 50_000 }).phone, 'Waiting · phone asleep or offline');
     assert.equal(phoneStatus({ live_phone: invited, phone_health: { auto_start: 'background_location' } }, { sinceOpen: 50_000 }).phone,
-        'No answer · set Location to Allow all the time');
+        'Waiting · set Location to Allow all the time');
     assert.equal(phoneStatus({ live_phone: invited, phone_health: { auto_start: 'ready' } }, { sinceOpen: 50_000 }).phone,
-        'No answer · phone asleep or offline');
+        'Waiting · phone asleep or offline');
     assert.equal(phoneStatus({ live_phone: { ...invited, answered: true } }, { sinceOpen: 50_000 }).phone,
         'Phone answered · getting position');
     assert.doesNotMatch(page, /'Waiting for phone'|'Starting'/);
@@ -215,7 +215,7 @@ async function phonePanel(phones) {
         setTimeout() {}, clearTimeout() {},
         fetch: async () => ({ ok: true, json: async () => ({ success: true, data: {
             available: true, tracking_on: true, server_time_ms: now, phones,
-            watchdog: { enabled: true, last_run_ms: now - 60_000, quiet_ms: 1_500_000 },
+            watchdog: { enabled: true, last_run_ms: now - 60_000, quiet_ms: 900_000 },
         } }) }),
     });
     vm.runInContext(fs.readFileSync(new URL('../app/assets/js/phone-health.js', `file://${__filename}`), 'utf8'), context);
@@ -239,16 +239,19 @@ test('the Family phones panel does not call a silent phone healthy', async () =>
         phone({ heard_ms: now - 86_400_000, revive_ms: now - 3_600_000, revives: 1,
             push_ms: now - 3_590_000, push_result: 'open_required' }),
         phone({ heard_ms: now - 7_200_000 }),
+        // Quiet for one missed check-in and nothing asked of it yet: Doze delays, so say nothing.
+        phone({ heard_ms: now - 1_000_000 }),
         // An answered restart request from before the phone was last heard from no longer counts.
         phone({ heard_ms: now - 600_000, revive_ms: now - 3_600_000, revives: 2 }),
         phone({ auto_start: 'battery', heard_ms: now - 86_400_000 }),
     ]);
     assert.deepEqual(rows.map(row => [row.kind, row.badge]), [
-        ['ok', 'Starts by itself'], ['warn', 'Not answering'], ['warn', 'Answers but does not start'],
-        ['warn', 'Quiet'], ['ok', 'Starts by itself'], ['warn', 'Can start late or not at all'],
+        ['ok', 'Starts by itself'], ['warn', 'Not reachable right now'], ['warn', 'Answers, needs opening'],
+        ['warn', 'No recent check-in'], ['ok', 'Starts by itself'], ['ok', 'Starts by itself'],
+        ['warn', 'May start late'],
     ]);
-    assert.match(rows[1].fix, /^Asked to start again 3 times, last 1 h ago, with no answer\./);
-    assert.match(rows[1].fix, /Sleeping or Deep sleeping apps/);
+    assert.match(rows[1].fix, /^Asked to start again 3 times, last 1 h ago, with no reply\./);
+    assert.match(rows[1].fix, /check Sleeping apps/);
     assert.equal(rows[0].fix, '');
 });
 

@@ -62,7 +62,7 @@ Why: a phone whose tracking service Android had stopped stayed silent until some
 
 - **The phone says whether it can start by itself.** With every push registration it reports `ready`, or the one setting that stops it: Location not "Allow all the time", battery use not unrestricted (Android 12+), notifications blocked, Location switched off, or sharing paused. It registers again when that changes (checked when the app opens, when sharing starts and at every 10-minute check-in).
 - **Every tracking push is answered at once**, from the push itself (up to 6 seconds): how it was delivered (high or normal priority) and whether the phone joined, was already running, was restarted, or needs opening and why. The map and Tracking → Settings → Family phones show that answer.
-- **New push `tracking_revive`.** The server sends it when it has not heard from a sharing phone for 25 minutes, and when someone taps **Test this phone**. A running phone checks in; a stopped one restarts sharing where Android allows; otherwise the phone shows "Location sharing stopped" with the setting to change.
+- **New push `tracking_revive`.** The server sends it when it has not heard from a sharing phone for 15 minutes, and when someone taps **Test this phone**. A running phone checks in; a stopped one restarts sharing where Android allows; otherwise the phone shows "Location sharing stopped" with the setting to change.
 - **"Location sharing stopped" is heard.** It moved from the silent tracking channel to "Family map requests". Each stop is shown once and again every 6 hours while sharing stays stopped; it makes a sound at most once an hour and never between 21:00 and 07:00. Tapping it resumes sharing.
 - **Restart attempts.** The half-hourly background job and the 10-minute check-in alarm both try to restart a stopped service, and show the notice when Android refuses. A restart that Android refuses after it killed the service now shows the notice too, instead of ending in silence.
 - **Setup.** The "Allow all the time" step now says plainly what does not work without it; its second button reads "Skip for now". The battery step opens Android's own "Allow background use" dialog (one tap) instead of the app's settings page. A phone that is sharing but cannot start by itself shows a yellow **Finish setup** button on the map, which opens the missing Android screen.
@@ -94,7 +94,7 @@ Use two phones on 1.9.9 in one family (a Samsung if the family has one) and one 
 8. Sign out and in as the same person: the tracking notification returns within a few seconds without tapping Enable. Sign in as a different family member: sharing stays off.
 9. Restart the phone and do not open the app: sharing resumes, or the phone sounds "Location sharing stopped".
 10. A phone still on 1.9.8 keeps joining as before, is never sent a revive push, and reads "Not reported" in Family phones.
-11. Switch a phone with both settings right off (or put it in flight mode) for an hour: Family phones shows it as "Not answering" with the number of restart requests, not as "Starts by itself". Switch it on again: it returns to "Starts by itself" once it has uploaded.
+11. Switch a phone with both settings right off (or put it in flight mode) for an hour: Family phones shows it as "Not reachable right now" with the number of restart requests, not as "Starts by itself". Switch it on again: it returns to "Starts by itself" once it has uploaded.
 
 ## Play launch release (1.9.8)
 

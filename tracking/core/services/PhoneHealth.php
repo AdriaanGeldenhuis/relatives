@@ -14,8 +14,6 @@ final class PhoneHealth
     /** Pushes a phone acknowledges. */
     public const PUSH_TYPES = ['family_live_start', 'tracking_revive'];
     public const RESULTS = ['joining', 'revived', 'alive', 'open_required'];
-    /** A phone is "heard from" when it uploaded a position or checked in within this window. */
-    public const HEARD_WINDOW_MS = 1500000;
 
     public static function available(PDO $db): bool
     {

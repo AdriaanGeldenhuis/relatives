@@ -15,8 +15,12 @@ declare(strict_types=1);
  */
 final class PhoneWatchdog
 {
-    /** Two missed 10-minute check-ins, with slack for Android's Doze alarm delay. */
-    public const QUIET_MS = 1500000;
+    /**
+     * A still phone checks in on its family's idle interval: 5 minutes by default, 10 at most
+     * (TrackingPolicy). Fifteen minutes is one missed check-in with slack for Android's Doze
+     * alarm delay, so a phone that has really stopped is asked back within a quarter of an hour.
+     */
+    public const QUIET_MS = 900000;
     /** Wait after the 1st, 2nd and 3rd unanswered attempt; every later one waits LATER_MS. */
     private const BACKOFF_MS = [1 => 1800000, 2 => 7200000, 3 => 21600000];
     private const LATER_MS = 43200000;

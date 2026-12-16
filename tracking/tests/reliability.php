@@ -636,6 +636,8 @@ $db->prepare("UPDATE fcm_tokens SET device_info = '{\"family_live\":true,\"reviv
 check(PhoneHealth::family($db, 1)[2]['can_test'] === true, 'A phone that can act on a revive push can be tested from settings');
 $silentFor(10);
 check(PhoneWatchdog::quietPhones($db, Time::nowMs()) === [], 'A phone heard from 10 minutes ago is not quiet');
+$silentFor(20);
+check(count(PhoneWatchdog::quietPhones($db, Time::nowMs())) === 1, 'A phone silent for 20 minutes is already due');
 $silentFor(40);
 $quiet = PhoneWatchdog::quietPhones($db, Time::nowMs());
 check(count($quiet) === 1 && $quiet[0]['installation_id'] === $deviceId && $quiet[0]['attempts'] === 0,

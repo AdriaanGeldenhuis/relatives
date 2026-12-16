@@ -834,7 +834,7 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         // Invited, and its tracking has not reported yet.
         if (phone?.answered) return 'Phone answered · getting position' + update;
         if (phone?.state === 'starting' && performance.now() - liveViewer.started < 45000) return 'Waking phone…' + update;
-        if (phone) return 'No answer · ' + (fix || 'phone asleep or offline') + update;
+        if (phone) return 'Waiting · ' + (fix || 'phone asleep or offline') + update;
         return (fix ? 'Not joining · ' + fix : 'Open Tracking to join') + update;
     }
 

@@ -24,11 +24,11 @@
         ready: ['ok', 'Starts by itself', ''],
         background_location: ['fix', 'Only while Relatives is open',
             'On that phone, set Location for Relatives to “Allow all the time”. Until then it cannot join the live map or send zone alerts while the app is closed.'],
-        battery: ['warn', 'Can start late or not at all',
+        battery: ['warn', 'May start late',
             'On that phone, set Battery for Relatives to “Unrestricted”. Battery saving stops location sharing after a while and can hold back the push that restarts it.'],
-        notifications: ['fix', 'Cannot share',
-            'Notifications for Relatives are blocked on that phone. Location sharing needs its notification to run.'],
-        location_off: ['fix', 'Cannot share',
+        notifications: ['fix', 'Needs notifications on',
+            'Turn notifications for Relatives back on: location sharing needs its notification to run.'],
+        location_off: ['fix', 'Needs location on',
             'Location is switched off on that phone, or Relatives has no location permission.'],
         off: ['off', 'Sharing is paused on that phone', 'Open Relatives → Tracking on that phone and turn sharing on.']
     };
@@ -79,16 +79,19 @@
         if (serverNow() - heard < quietMs) return null;
         var asked = phone.revives > 0 && phone.revive_ms && phone.revive_ms >= heard;
         if (asked && phone.push_ms && phone.push_ms >= phone.revive_ms && phone.push_result === 'open_required') {
-            return ['warn', 'Answers but does not start',
+            return ['warn', 'Answers, needs opening',
                 'This phone answers, but Android will not let it start sharing by itself. Open Relatives on that phone once.'];
         }
         if (asked) {
-            return ['warn', 'Not answering',
+            return ['warn', 'Not reachable right now',
                 'Asked to start again ' + (phone.revives === 1 ? 'once' : phone.revives + ' times') + ', last ' + ago(phone.revive_ms)
-                + ', with no answer. The phone may be off, without data, or held asleep by its battery settings '
-                + '(on Samsung: Sleeping or Deep sleeping apps). Open Relatives on that phone once.'];
+                + ', with no reply. It may be switched off, out of signal, or asleep '
+                + '(on Samsung, check Sleeping apps). Opening Relatives on that phone brings it back.'];
         }
-        return ['warn', 'Quiet', 'Not heard from for longer than expected. Use “Test this phone”, or open Relatives on that phone once.'];
+        // Nothing has been asked of it yet (the watchdog is off, or its turn has not come).
+        // Android's Doze can delay one check-in, so wait for a second before saying anything.
+        if (serverNow() - heard < quietMs * 2) return null;
+        return ['warn', 'No recent check-in', 'Not heard from for longer than expected. Use “Test this phone”, or open Relatives on that phone once.'];
     }
 
     function pushLine(phone) {

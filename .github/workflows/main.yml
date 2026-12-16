@@ -245,10 +245,17 @@ jobs:
             "shared/js/weather-hero.js?v=$version" "shared/js/welcome-sky.js?v=$version"
             "weather/css/weather.css?v=$version" "weather/js/weather.js?v=$version"
             "messages/js/messages.js?v=$version" "messages/js/outbox.js?v=$version" "sw.js?v=$version")
+          # Download first, then compare: piping into cmp closes the pipe on the first difference,
+          # which kills curl's own retry when the host is slow for a moment.
+          fetched=$(mktemp)
+          trap 'rm -f "$fetched"' EXIT
+          fetch_public() {
+            curl --fail --silent --show-error --compressed --max-time 60 --retry 3 --retry-all-errors \
+              -o "$fetched" "https://www.relatives.co.za/$1"
+          }
           verify_asset() {
             local asset=$1 source_file=$2
-            if ! curl --fail --silent --show-error --compressed --max-time 20 --retry 2 \
-              "https://www.relatives.co.za/$asset" | cmp -s "$source_file" -; then
+            if ! fetch_public "$asset" || ! cmp -s "$source_file" "$fetched"; then
               printf '::error::Could not verify public asset %s\n' "$source_file"
               exit 1
             fi
@@ -286,8 +293,7 @@ jobs:
             "https://www.relatives.co.za/games/who_did_that/demo.php?guess=2&v=$version")
           [[ $demo == *'It was Grandpa.'* && $demo == *'Make a round for your family'* ]]
           printf 'Verified Who Did That? public demo\n'
-          if ! curl --fail --silent --show-error --compressed --max-time 20 --retry 2 \
-            "https://www.relatives.co.za/home/offline.php?offline=$version" | cmp -s <(php home/offline.php) -; then
+          if ! fetch_public "home/offline.php?offline=$version" || ! cmp -s <(php home/offline.php) "$fetched"; then
             printf '::error::Could not verify the public Home offline page\n'
             exit 1
           fi
