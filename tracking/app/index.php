@@ -1656,7 +1656,9 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         nativeTrackingStatus = messages[mode] || '';
         var setup = document.getElementById('finishTrackingSetup');
         if (setup) {
-            var reason = activeNativeModes.includes(mode) ? nativeBridge.getAutoJoin() : '';
+            // Apps built before 1.9.9 (and the iPhone app) have a bridge without getAutoJoin.
+            var reason = activeNativeModes.includes(mode) && typeof nativeBridge.getAutoJoin === 'function'
+                ? nativeBridge.getAutoJoin() : '';
             var step = Object.prototype.hasOwnProperty.call(AUTO_JOIN_STEPS, reason) ? AUTO_JOIN_STEPS[reason] : null;
             setup.hidden = !step;
             if (step) {

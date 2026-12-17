@@ -8,6 +8,9 @@ const page = fs.readFileSync(new URL('../app/index.php', `file://${__filename}`)
 const handler = page.slice(page.indexOf('    var wakeFab ='), page.indexOf('    // ── TRACKING INTEGRATION'));
 const liveHandler = page.slice(page.indexOf('    function liveViewerOptions'), page.indexOf('    function startPolling()'));
 
+const autoJoinSteps = page.slice(page.indexOf('    var AUTO_JOIN_STEPS = {'), page.indexOf('    var webPollOwner'));
+const sharingButton = page.slice(page.indexOf('    function updateNativeSharingButton(nextMode) {'), page.indexOf('    function trackingSetupState(mode) {'));
+
 const statusText = page.slice(page.indexOf('    // ── PHONE STATUS TEXT'), page.indexOf('    function updateLocationAges()'));
 
 // The status lines of one member row, as the map shows them `sinceOpen` ms after it was opened.
@@ -255,6 +258,41 @@ test('the Family phones panel does not call a silent phone healthy', async () =>
     assert.equal(rows[0].fix, '');
 });
 
+// The sharing button of the map page as it runs inside an app whose bridge is `bridge`.
+function sharingButton_(bridge, mode) {
+    const element = () => ({ hidden: false, disabled: false, textContent: '', title: '', dataset: {} });
+    const elements = { nativeLocationSharing: element(), refreshMyLocation: element(),
+        finishTrackingSetup: element(), trackingStatus: element() };
+    const context = vm.createContext({
+        document: { getElementById: id => elements[id] || null },
+        nativeBridge: bridge, activeNativeModes: ['enabled', 'battery_saver', 'approximate'], nativeTrackingStatus: '',
+        localTrackingStatus: '', updateTrackingSetup() {},
+    });
+    vm.runInContext(autoJoinSteps + sharingButton, context);
+    context.updateNativeSharingButton(mode);
+    return elements;
+}
+
+test('a bridge older than 1.9.9 still gets its sharing button updated', () => {
+    // Android 1.9.8 and the iPhone app have no getAutoJoin; the call used to throw part-way through.
+    const old = { getTrackingMode: () => 'enabled' };
+    const elements = sharingButton_(old, 'enabled');
+    assert.equal(elements.nativeLocationSharing.textContent, 'Stop sharing');
+    assert.equal(elements.finishTrackingSetup.hidden, true);
+});
+
+test('a 1.9.9 bridge shows Finish setup for the one setting that is missing', () => {
+    const bridge = reason => ({ getTrackingMode: () => 'enabled', getAutoJoin: () => reason });
+    let elements = sharingButton_(bridge('battery'), 'enabled');
+    assert.equal(elements.finishTrackingSetup.hidden, false);
+    assert.equal(elements.finishTrackingSetup.textContent, 'Finish setup · Allow background use');
+    assert.equal(elements.finishTrackingSetup.dataset.reason, 'battery');
+    elements = sharingButton_(bridge('ready'), 'enabled');
+    assert.equal(elements.finishTrackingSetup.hidden, true);
+    elements = sharingButton_(bridge('battery'), 'disabled');
+    assert.equal(elements.finishTrackingSetup.hidden, true);
+});
+
 test('every inline script on the map page compiles', () => {
     const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
     assert.ok(scripts.length >= 3);
@@ -267,6 +305,11 @@ test('every inline script on the map page compiles', () => {
 test('the code slices these tests run are still present once and in order', () => {
     const markers = ['    // ── PHONE STATUS TEXT', '    function updateLocationAges()', '    var wakeFab =',
         '    // ── TRACKING INTEGRATION', '    function liveViewerOptions', '    function startPolling()'];
+    for (const marker of ['    var AUTO_JOIN_STEPS = {', '    var webPollOwner', '    function updateNativeSharingButton(nextMode) {',
+        '    function trackingSetupState(mode) {']) {
+        assert.equal(page.indexOf(marker, page.indexOf(marker) + 1), -1, marker);
+        assert.ok(page.indexOf(marker) > 0, marker);
+    }
     let previous = -1;
     for (const marker of markers) {
         const at = page.indexOf(marker);

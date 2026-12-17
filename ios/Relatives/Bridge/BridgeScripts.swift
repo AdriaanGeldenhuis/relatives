@@ -37,7 +37,9 @@ enum BridgeScripts {
     if (window.top !== window || !window.RelativesNative) return;
 
     const port = window.RelativesNative;
-    const snapshot = { mode: 'loading', age: Infinity, receivedAt: 0, family: '[]', remoteWake: true };
+    const snapshot = { mode: 'loading', age: Infinity, receivedAt: 0, family: '[]', remoteWake: true, autoJoin: 'unknown' };
+    // The Android screens the app can open to let this phone start sharing by itself.
+    const autoStartFixes = ['background_location', 'battery', 'notifications', 'location_off'];
     let lastRequest = -Infinity;
 
     function send(command) {
@@ -88,6 +90,7 @@ enum BridgeScripts {
             snapshot.receivedAt = performance.now();
             snapshot.family = data.family;
             snapshot.remoteWake = data.remoteWake !== false;
+            snapshot.autoJoin = typeof data.autoJoin === 'string' ? data.autoJoin : 'unknown';
             window.dispatchEvent(new CustomEvent('relativestrackingstate', { detail: snapshot.mode }));
         } else if (data.type === 'tracking_health') {
             window.dispatchEvent(new CustomEvent('relativestrackinghealth', { detail: data }));
@@ -122,6 +125,14 @@ enum BridgeScripts {
         claimFamilyPolling: function () { send('web_family_polling'); },
         requestTrackingHealth: function () { send('tracking_health'); },
         openAppSettings: function () { send('app_settings'); },
+        // off | location_off | notifications | background_location | battery | ready
+        getAutoJoin: function () {
+            requestState();
+            return snapshot.autoJoin;
+        },
+        fixAutoStart: function (reason) {
+            send('fix_auto_start:' + (autoStartFixes.includes(reason) ? reason : 'settings'));
+        },
         refreshTrackingPolicy: function () { send('refresh_tracking_policy'); },
         onTrackingScreenVisible: function () { send('map_visible'); },
         onTrackingScreenHidden: function () { send('map_hidden'); },
