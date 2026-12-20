@@ -712,6 +712,10 @@ class TrackingService : Service() {
     private var boundaryUntil = 0L
     private var lastBoundaryProbe = -30_000L
     private var boundaryProbe: Job? = null
+    /** The GPS attempt for a pulse that its own rough fix could not confirm. */
+    private var precisePulse: Job? = null
+    private var lastPrecisePulse = -TrackingMotion.PRECISE_PULSE_RETRY_MS
+    private var precisePulseFailed = false
     private var monitoredRegions: Job? = null
     private var lastWakeMs: Long? = null
     private var platformIdleFixes: Job? = null
@@ -961,6 +965,7 @@ class TrackingService : Service() {
         pendingTrigger = PendingTrigger.NONE
         pendingHint = null
         boundaryProbe?.cancel()
+        precisePulse?.cancel()
         monitoredRegions?.cancel()
         stopLocationUpdates()
         unregisterBatteryReceiver()
@@ -1975,8 +1980,10 @@ class TrackingService : Service() {
             .build()
     }
 
+    // Someone is looking at the map while the phone is live, so it uses GPS whatever the battery level:
+    // a nearly empty battery only slows the live fixes to one every 30 seconds.
     private fun shouldSamplePrecisely(): Boolean = hasPreciseLocation(this) &&
-        (lease.active && getBatteryBucket() != BatteryBucket.CRITICAL ||
+        (lease.active ||
             getBatteryBucket() != BatteryBucket.CRITICAL && SystemClock.elapsedRealtime() < boundaryUntil ||
             getBatteryBucket() == BatteryBucket.NORMAL && currentMode == Mode.MOVING && driving && policy.drivingAccuracy)
 
@@ -2058,6 +2065,8 @@ class TrackingService : Service() {
             else -> TrackingMotion.intervalGate(lastReportedNanos(), nanos, interval)
         }
         if (!requireFirstFix && lastQueued != null && !due) return
+        // A GPS attempt for this pulse is under way and reports the best fix it gets.
+        if (!good && precisePulse?.isActive == true) return
         if (requireFirstFix) Log.d(TAG, "First fix age_ms=${TrackingFix.ageMs(location)}")
         val urgent = requireFirstFix || lastQueued == null
         requireFirstFix = false
@@ -2077,8 +2086,45 @@ class TrackingService : Service() {
                 // Contact without moving the pin; when the server cannot record it, the fix goes instead.
                 if (!sendCheckIn(consent)) enqueue(location, SystemClock.elapsedRealtime(), urgent)
             }
+        } else if (consent != null && wantsPrecisePulse(location, good, now)) {
+            capturePrecisePulse(location, consent, now, urgent)
         } else {
             enqueue(location, now, urgent)
+        }
+    }
+
+    /** See [TrackingMotion.wantsPrecisePulse]. The last good position counts however old it is. */
+    private fun wantsPrecisePulse(location: Location, good: Boolean, now: Long): Boolean {
+        if (good || now < boundaryUntil) return false
+        val known = lastGood
+        val agrees = known != null && TrackingMotion.coarseAgrees(
+            FamilyBoundaryMonitor.distance(known.lat, known.lng, location.latitude, location.longitude),
+            known.accuracyM, if (location.hasAccuracy()) location.accuracy else 0f,
+        )
+        return TrackingMotion.wantsPrecisePulse(
+            good = false, agreesWithLastGood = agrees, live = lease.active,
+            preciseAllowed = hasPreciseLocation(this), batteryCritical = getBatteryBucket() == BatteryBucket.CRITICAL,
+            sinceLastAttemptMs = now - lastPrecisePulse, lastAttemptFailed = precisePulseFailed,
+        )
+    }
+
+    /**
+     * Tries GPS briefly and reports the better of that and the pulse's own rough fix, so a phone that
+     * moved shows where it is and a wrong network position does not replace a good one. The rough fix
+     * still goes when GPS finds nothing.
+     */
+    private fun capturePrecisePulse(
+        rough: Location, consent: PreferencesManager.TrackingConsent, now: Long, urgent: Boolean,
+    ) {
+        lastPrecisePulse = now
+        precisePulse = launchLocked {
+            val fix = captureFreshFix(now, now + TrackingMotion.PRECISE_PULSE_BUDGET_MS)
+            val found = fix != null && fix.hasAccuracy() && fix.accuracy <= goodAccuracyM()
+            precisePulseFailed = !found
+            Log.d(TAG, "Precise pulse found=$found")
+            if (!sampling || !canCapture(consent)) return@launchLocked
+            val better = fix != null && fix.hasAccuracy() && (!rough.hasAccuracy() || fix.accuracy < rough.accuracy)
+            enqueue(if (better) fix!! else rough, SystemClock.elapsedRealtime(), urgent)
         }
     }
 

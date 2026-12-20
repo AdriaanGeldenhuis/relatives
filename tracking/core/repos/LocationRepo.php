@@ -75,7 +75,7 @@ class LocationRepo
     {
         $candidate = array_intersect_key($fix, array_flip([
             'lat', 'lng', 'accuracy_m', 'speed_mps', 'bearing_deg', 'altitude_m', 'motion_state',
-            'recorded_ms', 'recorded_at', 'received_at_unix', 'updated_at', 'visible_after_ms',
+            'recorded_ms', 'recorded_at', 'received_at_unix', 'updated_at', 'visible_after_ms', 'first_ms',
         ]));
         $json = json_encode($candidate, JSON_THROW_ON_ERROR);
         $this->db->prepare('UPDATE tracking_current SET pending_fix_json = ?, updated_at = updated_at
@@ -101,6 +101,27 @@ class LocationRepo
         $this->db->prepare('UPDATE tracking_current SET seen_ms = ?, updated_at = updated_at WHERE user_id = ? AND family_id = ?')
             ->execute([Time::nowMs(), $userId, $familyId]);
         return true;
+    }
+
+    /**
+     * A rough fix from the pin's own phone that agrees with the pin: the phone was heard from, any
+     * disagreeing fix kept aside is dropped, and the pin stays where it is. A pin that was moving
+     * comes to rest when $settled. The caller holds the member's write lock.
+     */
+    public function confirmCurrent(int $userId, int $familyId, int $nowMs, bool $settled): void
+    {
+        $sets = ['pending_fix_json = NULL', 'updated_at = updated_at'];
+        $params = [];
+        if ($this->hasCheckIns()) {
+            $sets[] = 'seen_ms = ?';
+            $params[] = $nowMs;
+        }
+        if ($settled) {
+            $sets[] = "motion_state = 'idle'";
+            $sets[] = 'speed_mps = 0';
+        }
+        $this->db->prepare('UPDATE tracking_current SET ' . implode(', ', $sets) . ' WHERE user_id = ? AND family_id = ?')
+            ->execute([...$params, $userId, $familyId]);
     }
 
     /** Remember (or forget) the latest fix from a member's other phone. The caller holds the member's write lock. */

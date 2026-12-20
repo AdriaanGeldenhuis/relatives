@@ -85,6 +85,16 @@ $settings = new SettingsRepo($db, $cache);
 $defaults = $settings->get(1);
 check(TrackingPolicy::native($defaults, true)['idle_interval'] === 300, 'Normal idle interval');
 check(TrackingPolicy::native(['mode' => 2] + $defaults, true)['moving_interval'] === 15, 'Active moving interval');
+$normal = TrackingPolicy::native($defaults, true);
+check($normal['moving_interval'] === $normal['idle_interval'] && $normal['driving_accuracy'] === false,
+    'Normal sends one position per idle interval with the map closed and does not follow movement');
+check(TrackingPolicy::native(['mode' => 2] + $defaults, true)['driving_accuracy'] === true, 'Active follows driving');
+$_ENV['TRACKING_ADAPTIVE_CADENCE'] = '0';
+$fixed = TrackingPolicy::native($defaults, true);
+$followed = TrackingPolicy::native(['mode' => 2] + $defaults, true);
+check($fixed['moving_interval'] === 600 && $fixed['idle_interval'] === 600 && $followed['moving_interval'] === 30
+    && $followed['idle_interval'] === 600, 'Default cadence: a ten-minute pulse, and 30 seconds while moving for Active only');
+$_ENV['TRACKING_ADAPTIVE_CADENCE'] = '1';
 check(TrackingPolicy::native($defaults, true)['driving_interval'] === 5, 'Updated apps sample every 5 seconds while driving');
 check(Time::captureMs('2026-11-25T08:00:00.555+02:00') === Time::captureMs('2026-11-25 06:00:00.555'), 'UTC conversion');
 
@@ -277,16 +287,76 @@ $fix = $base + ['platform' => 'android', 'speed_mps' => 15];
 $first = ['client_event_id' => 'accurate', 'recorded_at_ms' => $start] + $fix;
 $result = $ingest->process($recipient, [$first]);
 check($result['results'][0]['advanced_current'], 'Current source accepts an accurate fix');
-$coarse = ['client_event_id' => 'coarse-jump', 'recorded_at_ms' => $start + 1000, 'lat' => -26.205, 'accuracy_m' => 700] + $fix;
+$db->exec('UPDATE tracking_current SET seen_ms = NULL WHERE user_id = 2');
+$near = ['client_event_id' => 'coarse-near', 'recorded_at_ms' => $start + 500, 'lat' => -26.205, 'accuracy_m' => 700] + $fix;
+$result = $ingest->process($recipient, [$near]);
+check($result['results'][0]['selection'] === 'confirm' && !$result['results'][0]['advanced_current'],
+    'A 700 m fix whose circle covers a 15 m pin confirms the pin instead of replacing it');
+$selected = array_column($repo->getFamilyCurrentLocations(1, true, $policy), null, 'user_id')[2];
+check((float) $selected['lat'] === (float) $first['lat'] && (float) $selected['accuracy_m'] === 15.0
+    && (int) $selected['recorded_ms'] === $start
+    && (int) $db->query('SELECT seen_ms FROM tracking_current WHERE user_id = 2')->fetchColumn() >= $now,
+    'A confirmed pin keeps its coordinate, accuracy and capture time, and the phone counts as heard from');
+$coarse = ['client_event_id' => 'coarse-jump', 'recorded_at_ms' => $start + 1000, 'lat' => -26.22, 'accuracy_m' => 700] + $fix;
 $result = $ingest->process($recipient, [$coarse]);
-check($result['results'][0]['selection'] === 'hold_coarse', 'A 700 m fix cannot replace a fresh 15 m pin');
+check($result['results'][0]['selection'] === 'hold_coarse', 'A 700 m fix two kilometres off cannot replace a fresh 15 m pin');
 $selected = array_column($repo->getFamilyCurrentLocations(1, true, $policy), null, 'user_id')[2];
 check((float) $selected['lat'] === (float) $first['lat'] && (int) $selected['recorded_ms'] === $start,
     'Map keeps the coordinate and capture time of the accurate fix');
 $underLock = $repo->currentForWrite(2, 1, true, true);
-$fallback = LocationQuality::visible($underLock, $start + 91000);
+check(LocationQuality::visible($underLock, $start + 19000)['accuracy_m'] == 15
+    && LocationQuality::pending($underLock)['first_ms'] === $coarse['recorded_at_ms'],
+    'A moving pin holds a disagreeing rough fix back for 20 seconds, and the fix kept aside records when it began');
+$fallback = LocationQuality::visible($underLock, $start + 21000);
 check((float) $fallback['accuracy_m'] === 700.0 && (int) $fallback['recorded_ms'] === $coarse['recorded_at_ms'],
     'When the reliable fix ages out, the next approximate area retains its real capture time');
+
+// A pin standing still. Rough fixes that agree with it keep it for as long as they come. One that
+// disagrees waits 15 minutes when nothing repeats it, and three minutes from the first when the
+// phone keeps saying so.
+$hour = 3600000;
+$pin = ['lat' => -26.2, 'lng' => 28.0, 'accuracy_m' => 15.0, 'speed_mps' => 0.0, 'motion_state' => 'idle',
+    'device_id' => $deviceId, 'platform' => 'android', 'recorded_ms' => $start, 'consent_scope' => null,
+    'pending_fix_json' => null];
+$rough = static fn(int $at, float $lat, float $accuracy): array => ['lat' => $lat, 'lng' => 28.0, 'accuracy_m' => $accuracy,
+    'speed_mps' => null, 'device_id' => $deviceId, 'platform' => 'android', 'recorded_ms' => $at, 'consent_scope' => null];
+$later = $start + $hour;
+check(LocationQuality::selection($rough($later, -26.205, 640.0), $pin, $policy, $later) === 'confirm',
+    'An hour-old good pin survives a cell-tower fix whose circle covers it');
+check(LocationQuality::selection($rough($later, -26.2, 20.0), $pin, $policy, $later) === 'advance',
+    'A new accurate fix always becomes the pin');
+$away = $rough($later, -26.21, 90.0);
+check(LocationQuality::selection($away, $pin, $policy, $later) === 'hold_coarse',
+    'A confident rough fix a kilometre off does not move a good still pin');
+$kept = LocationQuality::held($away, $pin, 'hold_coarse', $later);
+check($kept['visible_after_ms'] === $later + 900000 && $kept['first_ms'] === $later,
+    'A single disagreeing rough fix waits 15 minutes');
+$pin['pending_fix_json'] = json_encode($kept, JSON_THROW_ON_ERROR);
+check((float) LocationQuality::visible($pin, $later + 899000)['accuracy_m'] === 15.0
+    && (float) LocationQuality::visible($pin, $later + 900000)['accuracy_m'] === 90.0,
+    'The map shows a single disagreeing fix only after its 15 minutes');
+check(LocationQuality::selection($rough($later + 600000, -26.2003, 300.0), $pin, $policy, $later + 600000) === 'confirm',
+    'The next rough fix back at the pin confirms it, so one stray fix is never shown');
+$again = $rough($later + 60000, -26.2101, 90.0);
+$repeated = LocationQuality::held($again, $pin, 'hold_coarse', $later + 60000);
+check(LocationQuality::selection($again, $pin, $policy, $later + 60000) === 'hold_coarse'
+    && $repeated['visible_after_ms'] === $later + 180000 && $repeated['first_ms'] === $later,
+    'A repeated disagreement waits three minutes from its first report');
+$elsewhere = $rough($later + 170000, -26.19, 90.0);
+$restarted = LocationQuality::held($elsewhere, $pin, 'hold_coarse', $later + 170000);
+check(LocationQuality::selection($elsewhere, $pin, $policy, $later + 170000) === 'hold_coarse'
+    && $restarted['visible_after_ms'] === $later + 170000 + 900000 && $restarted['first_ms'] === $later + 170000,
+    'A rough fix somewhere else starts the wait again');
+check(LocationQuality::selection($rough($later + 179000, -26.2101, 90.0), $pin, $policy, $later + 179000) === 'hold_coarse'
+    && LocationQuality::selection($rough($later + 180000, -26.2101, 90.0), $pin, $policy, $later + 180000) === 'advance'
+    && LocationQuality::selection($rough($later + 600000, -26.2101, 90.0), $pin, $policy, $later + 600000) === 'advance',
+    'A disagreement kept up for three minutes moves the pin, also at the next ten-minute pulse');
+$driven = ['speed_mps' => 15.0, 'motion_state' => 'moving', 'pending_fix_json' => null] + $pin;
+check(LocationQuality::selection($rough($start + 61000, -26.2005, 300.0), $driven, $policy, $start + 61000) === 'confirm'
+    && LocationQuality::settles($driven, $rough($start + 61000, -26.2005, 300.0))
+    && !LocationQuality::settles($driven, $rough($start + 5000, -26.2005, 300.0))
+    && !LocationQuality::settles($pin, $rough($start + 61000, -26.2005, 300.0)),
+    'A rough fix that agrees with a moving pin a minute later brings it to rest');
 $result = $ingest->process($otherSession, [['client_event_id' => 'spare-phone', 'recorded_at_ms' => $start + 2000,
     'device_id' => $secondDevice, 'lat' => -26.004, 'platform' => 'ios'] + $fix]);
 check($result['results'][0]['selection'] === 'secondary_device', 'A spare phone cannot steal a moving member pin');
@@ -373,6 +443,13 @@ check(NotificationManager::getInstance($db)->getUnreadCount(1, 'tracking') === 0
 (new PushOutbox($db))->dispatch(1500);
 check((int) $db->query("SELECT COUNT(*) FROM push_deliveries WHERE state = 'skipped' AND reason = 'location_unavailable'")->fetchColumn() === 4,
     'The outbox suppresses queued crossing details after sharing is revoked');
+$db->exec("UPDATE tracking_current SET motion_state = 'moving', speed_mps = 12, pending_fix_json = '{}' WHERE user_id = 2");
+$repo->confirmCurrent(2, 1, Time::nowMs(), true);
+$rested = $db->query('SELECT motion_state, speed_mps, pending_fix_json, seen_ms FROM tracking_current WHERE user_id = 2')
+    ->fetch(PDO::FETCH_ASSOC);
+check($rested && $rested['motion_state'] === 'idle' && (float) $rested['speed_mps'] === 0.0
+    && $rested['pending_fix_json'] === null && (int) $rested['seen_ms'] > 0,
+    'A confirmed pin that was moving comes to rest and drops the fix kept aside');
 echo "Location quality, silent Wake and geofence delivery checks passed.\n";
 
 $db->exec('UPDATE users SET location_sharing = 1 WHERE id = 2');

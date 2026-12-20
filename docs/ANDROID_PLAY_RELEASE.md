@@ -1,6 +1,6 @@
 # Relatives Android release checks
 
-The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.9, version code 19, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
+The Android project lives in `App Files`. This release uses package `za.co.relatives.app`, target SDK 36, version 1.9.10, version code 20, and Google Play Billing 8.3.0. Compare the version code against the highest code already uploaded in Play Console before signing.
 
 ## Build and deploy
 

@@ -39,6 +39,33 @@
         open_required: 'The phone answered but could not start sharing by itself.'
     };
 
+    // Some makes of phone close background apps with a setting of their own, which Android's
+    // "Unrestricted" battery setting does not cover and the app cannot read. Menu names differ a
+    // little between models, so each tip also says what to search for.
+    var MAKER_TIPS = [
+        [/^(honor|huawei)\b/i, 'Honor and Huawei phones close background apps unless told not to. On that phone open Settings, '
+            + 'search for “launch”, open App launch (Launch manager on newer phones), find Relatives, switch off '
+            + '“Manage automatically” and leave Auto-launch, Secondary launch and Run in background switched on.'],
+        [/^samsung\b/i, 'On a Samsung phone open Settings → Battery → Background usage limits → Never sleeping apps and add '
+            + 'Relatives. When Samsung offers to put Relatives to sleep because it runs in the background, choose not to.'],
+        [/^(xiaomi|redmi|poco)\b/i, 'On a Xiaomi, Redmi or POCO phone open Settings → Apps → Manage apps → Relatives, switch '
+            + 'Autostart on and set Battery saver to “No restrictions”.'],
+        [/^(oppo|realme|oneplus)\b/i, 'On an OPPO, realme or OnePlus phone open Settings → Apps → Relatives → Battery usage and '
+            + 'allow background activity and auto-launch.'],
+        [/^(vivo|iqoo)\b/i, 'On a vivo phone open Settings → Battery → Background power consumption and allow Relatives, and '
+            + 'allow it under Autostart.']
+    ];
+    // These makes stop apps even when Android reports that everything is allowed.
+    var STRICT_MAKERS = /^(honor|huawei|xiaomi|redmi|poco|oppo|realme|vivo|iqoo)\b/i;
+
+    function makerTip(phone) {
+        var maker = phone && typeof phone.maker === 'string' ? phone.maker.trim() : '';
+        for (var i = 0; i < MAKER_TIPS.length; i++) {
+            if (MAKER_TIPS[i][0].test(maker)) return MAKER_TIPS[i][1];
+        }
+        return '';
+    }
+
     function serverNow() {
         return Date.now() + clockOffset;
     }
@@ -85,8 +112,8 @@
         if (asked) {
             return ['warn', 'Not reachable right now',
                 'Asked to start again ' + (phone.revives === 1 ? 'once' : phone.revives + ' times') + ', last ' + ago(phone.revive_ms)
-                + ', with no reply. It may be switched off, out of signal, or asleep '
-                + '(on Samsung, check Sleeping apps). Opening Relatives on that phone brings it back.'];
+                + ', with no reply. It may be switched off, out of signal, or held asleep by its battery settings. '
+                + 'Opening Relatives on that phone brings it back.'];
         }
         // Nothing has been asked of it yet (the watchdog is off, or its turn has not come).
         // Android's Doze can delay one check-in, so wait for a second before saying anything.
@@ -111,12 +138,20 @@
         item.appendChild(head);
         if (verdict[2]) item.appendChild(element('p', 'phone-health-fix', verdict[2]));
         if (!phone || !member.location_sharing) return item;
+        // The maker's own setting: always for makes that stop apps silently, otherwise once the
+        // phone shows the symptom (gone quiet, or its pushes arrive late).
+        var tip = makerTip(phone);
+        if (tip && (verdict[0] === 'warn' || phone.push_priority === 'normal' || STRICT_MAKERS.test(phone.maker.trim()))) {
+            item.appendChild(element('p', 'phone-health-fix', tip));
+        }
 
         var facts = element('ul', 'phone-health-facts');
         facts.appendChild(element('li', '', 'Last heard from ' + ago(phone.heard_ms)));
         var push = pushLine(phone);
         if (push) facts.appendChild(element('li', '', push));
         var about = [];
+        if (phone.maker) about.push(phone.maker);
+        if (phone.os_version) about.push(phone.os_version);
         if (phone.app_version) about.push('App ' + phone.app_version);
         if (phone.phones > 1) about.push(phone.phones + ' phones signed in');
         if (about.length) facts.appendChild(element('li', '', about.join(' · ')));
@@ -178,7 +213,7 @@
             finishTest('Answered in ' + seconds + ' s. ' + (RESULTS[phone.push_result] || '') + late);
         } else if (Date.now() >= test.deadline) {
             finishTest('No answer in ' + TEST_WAIT_MS / 1000 + ' seconds. The push did not reach the phone: it may be off, '
-                + 'without data, or held asleep by its battery settings.');
+                + 'without data, or held asleep by its battery settings.' + (makerTip(phone) ? ' See the note above for this make of phone.' : ''));
         }
     }
 

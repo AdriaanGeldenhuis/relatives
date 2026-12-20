@@ -160,23 +160,30 @@ require_once __DIR__ . '/../../shared/components/header.php';
 
             <div class="form-group">
                 <label class="form-label">Mode
-                    <span class="form-label-desc">Normal and Active share while moving, including when the map is closed</span>
+                    <span class="form-label-desc">Normal is real time while someone has the map open, and one position about every 10 minutes otherwise. Active also follows walking and driving with the map closed, which uses more battery.</span>
                 </label>
                 <select class="form-select" name="mode" id="settingMode" <?php echo $isAdmin ? '' : 'disabled'; ?>>
                     <option value="0" <?php echo $settings['mode'] == 0 ? 'selected' : ''; ?>>Off - No tracking</option>
-                    <option value="1" <?php echo $settings['mode'] == 1 ? 'selected' : ''; ?>>Normal - Balanced battery/accuracy</option>
-                    <option value="2" <?php echo $settings['mode'] == 2 ? 'selected' : ''; ?>>Active - Higher frequency updates</option>
+                    <option value="1" <?php echo $settings['mode'] == 1 ? 'selected' : ''; ?>>Normal - Live on the map, saves battery</option>
+                    <option value="2" <?php echo $settings['mode'] == 2 ? 'selected' : ''; ?>>Active - Follows movement all day</option>
                 </select>
             </div>
         </div>
 
         <?php $nativePolicy = TrackingPolicy::native($settings, true); ?>
         <?php if ($nativePolicy['allowed']): ?>
+        <?php if ((int) $nativePolicy['mode'] === 2): ?>
         <p class="form-label-desc"><?= $iosApp ? 'Base app intervals:' : 'Base Android intervals:' ?>
             <?= $nativePolicy['moving_interval'] ?> seconds moving,
             <?= $nativePolicy['idle_interval'] ?> seconds stationary.
-            Confirmed driving and geofence checks can sample faster. Battery Saver can extend the intervals.
+            Confirmed driving and geofence checks can sample faster. A battery below 20% extends the intervals.
         </p>
+        <?php else: ?>
+        <p class="form-label-desc">With the map closed, each phone sends one position every
+            <?= (int) round($nativePolicy['idle_interval'] / 60) ?> minutes and does not follow movement.
+            Opening the map starts real-time sharing on every phone; it stops again shortly after the last person leaves the map.
+        </p>
+        <?php endif; ?>
         <?php endif; ?>
 
         <!-- Intervals & Thresholds -->
@@ -188,8 +195,8 @@ require_once __DIR__ . '/../../shared/components/header.php';
 
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label">Normal moving interval (sec)
-                        <span class="form-label-desc">Active uses half this interval, with a 15-second minimum</span>
+                    <label class="form-label">Moving interval (sec)
+                        <span class="form-label-desc">Active mode only: it uses half this interval, with a 15-second minimum</span>
                     </label>
                     <input type="number" class="form-input" name="moving_interval_seconds"
                            value="<?php echo (int)$settings['moving_interval_seconds']; ?>"

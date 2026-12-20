@@ -829,6 +829,9 @@ require_once __DIR__ . '/../../shared/components/footer.php';
             if (Number.isInteger(phone.phones) && Number.isInteger(phone.live_phones) && phone.phones > 1) {
                 status += ' (' + phone.live_phones + ' of ' + phone.phones + ' phones)';
             }
+            // A live phone is asked for GPS. Fresh positions that stay rough mean it is not getting one:
+            // indoors away from a window, Precise location switched off, or GPS turned off on the phone.
+            if (member.approximate) status += ' · no GPS fix on this phone yet';
             return status + update;
         }
         // Invited, and its tracking has not reported yet.
@@ -2088,18 +2091,20 @@ require_once __DIR__ . '/../../shared/components/footer.php';
         }, liveLeaseActive() ? 2000 : (recentMovement ? 5000 : 15000));
     }
 
-    // A map left open and untouched would keep every family phone on GPS. After 30 minutes
-    // without input the live view pauses; positions keep refreshing at the normal rate.
-    var LIVE_IDLE_MS = 30 * 60 * 1000;
+    // A map left open and untouched would keep every family phone on GPS: a tab on a second
+    // screen, or a phone put down with the map showing. After 5 minutes without input the live
+    // view pauses and the phones go back to their slow pulse; positions keep refreshing at the
+    // normal rate. A mouse crossing the page keeps a live view going but does not restart one.
+    var LIVE_IDLE_MS = 5 * 60 * 1000;
     var lastInput = performance.now();
     var livePaused = false;
     var livePause = document.getElementById('livePause');
 
-    function noteInput() {
+    function noteInput(event) {
         lastInput = performance.now();
-        if (livePaused && !document.hidden) resumeLiveViewing();
+        if (livePaused && !document.hidden && event.type !== 'mousemove') resumeLiveViewing();
     }
-    ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function(type) {
+    ['pointerdown', 'keydown', 'touchstart', 'wheel', 'mousemove'].forEach(function(type) {
         document.addEventListener(type, noteInput, { passive: true, capture: true });
     });
 

@@ -43,6 +43,7 @@ final class LocationIngest
         $commitStart = Time::nowMs();
         $wakeFixes = 0;
         $held = 0;
+        $confirmed = 0;
         $wakeDevice = null;
         $approximate = 0;
         $oldestMs = 0;
@@ -111,6 +112,16 @@ final class LocationIngest
                         if ($wake !== null && TrackingWake::isId($fix['device_id'])) {
                             $wakeFixes += $wake->confirmObservation($ctx, $fix, $cutoff);
                         }
+                    } elseif ($selection === 'confirm') {
+                        $settled = LocationQuality::settles($current, $fix);
+                        $repo->confirmCurrent($ctx->userId, $ctx->familyId, $fixNow, $settled);
+                        $current['pending_fix_json'] = null;
+                        $current['seen_ms'] = $fixNow;
+                        if ($settled) {
+                            $current['motion_state'] = 'idle';
+                            $current['speed_mps'] = 0;
+                        }
+                        $confirmed++;
                     } elseif ($selection === 'hold_coarse' || $selection === 'hold_jump') {
                         $current['pending_fix_json'] = $repo->holdCandidate($ctx->userId, $ctx->familyId,
                             LocationQuality::held($fix, $current, $selection, $fixNow));
@@ -152,7 +163,7 @@ final class LocationIngest
         }
         TrackingPolicy::metric('location_batch', [
             'duration_ms' => Time::nowMs() - $commitStart, 'processed' => count($inputs), 'stored' => $stored,
-            'wake_fixes' => $wakeFixes, 'held_fixes' => $held, 'approximate_fixes' => $approximate, 'oldest_capture_age_ms' => $oldestMs,
+            'wake_fixes' => $wakeFixes, 'held_fixes' => $held, 'confirming_fixes' => $confirmed, 'approximate_fixes' => $approximate, 'oldest_capture_age_ms' => $oldestMs,
         ]);
         $reply = [
             'processed' => count($inputs), 'stored' => $stored,

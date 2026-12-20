@@ -319,7 +319,9 @@ curl -fsS -b "$smoke_root/recipient.cookie" "$base/tracking/api/wake_pending.php
     php -r '$r=json_decode(stream_get_contents(STDIN), true); exit(($r["data"]["request_id"] ?? null) === $argv[1] ? 0 : 1);' "$wave"
 [[ $(curl -sS -b "$smoke_root/other.cookie" -o /dev/null -w '%{http_code}' "$base/tracking/api/wake_status.php?request_id=$wave") == 404 ]]
 
-track -26.2050 700 coarse | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["data"]["selection"] === "hold_coarse" ? 0 : 1);'
+# A rough fix whose circle covers the good pin only confirms it; one two kilometres off is kept aside.
+track -26.2050 700 coarse | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["data"]["selection"] === "confirm" ? 0 : 1);'
+track -26.2200 700 coarse-far | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["data"]["selection"] === "hold_coarse" ? 0 : 1);'
 curl -fsS -b "$smoke_root/sender.cookie" "$base/tracking/api/current.php" |
     php -r '$r=json_decode(stream_get_contents(STDIN), true); foreach ($r["data"] as $m) if ($m["user_id"]===2) exit(abs($m["lat"] + 26.2) < 0.00001 && $m["accuracy_m"]===10 ? 0 : 1); exit(1);'
 track -26.2006 10 entered | php -r '$r=json_decode(stream_get_contents(STDIN), true); exit($r["data"]["advanced_current"] ? 0 : 1);'

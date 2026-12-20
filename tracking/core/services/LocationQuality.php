@@ -32,9 +32,52 @@ final class LocationQuality
             || (float) ($fix['speed_mps'] ?? 0) >= 3.0;
     }
 
-    private static function holdUntil(array $current): int
+    /** A moving pin goes stale within seconds. */
+    private const MOVING_HOLD_MS = 20000;
+    /** A good pin standing still gives way to a rough fix that disagrees once the phone has repeated it for this long. */
+    private const REPEATED_HOLD_MS = 180000;
+    /** One rough fix nothing followed up (the phone went quiet) is shown after this long. */
+    private const SINGLE_HOLD_MS = 900000;
+
+    /**
+     * The fix's uncertainty circle reaches the pin, so the fix says nothing against it. A fix without
+     * a stated accuracy has to fall inside the pin's own circle.
+     */
+    public static function agrees(array $pin, array $fix): bool
     {
-        return self::capture($current) + (self::moving($current) ? 20000 : 90000);
+        $distance = geo_haversineDistance((float) $pin['lat'], (float) $pin['lng'], (float) $fix['lat'], (float) $fix['lng']);
+        return $distance <= (float) ($pin['accuracy_m'] ?? 0) + (float) ($fix['accuracy_m'] ?? 0);
+    }
+
+    /**
+     * When a rough fix that disagrees with a good pin may replace it, and when that disagreement began.
+     * A pin on the move: 20 seconds from its own capture. A pin standing still: a stray cell-tower or
+     * Wi-Fi position must not move it, so one rough fix alone waits 15 minutes; when a later rough fix
+     * in the same area repeats it, the wait is three minutes from the first of them. A rough fix
+     * somewhere else starts again.
+     *
+     * @return array{0: int, 1: int} deadline and first report, both in capture milliseconds
+     */
+    private static function coarseHold(array $current, array $fix): array
+    {
+        $captured = self::capture($fix);
+        if (self::moving($current)) {
+            return [self::capture($current) + self::MOVING_HOLD_MS, $captured];
+        }
+        $pending = self::pending($current);
+        if (isset($pending['visible_after_ms'], $pending['first_ms']) && self::agrees($pending, $fix)) {
+            return [(int) $pending['first_ms'] + self::REPEATED_HOLD_MS, (int) $pending['first_ms']];
+        }
+        return [$captured + self::SINGLE_HOLD_MS, $captured];
+    }
+
+    /**
+     * A rough fix that agrees with a pin last seen on the move, a minute or more later: the phone has
+     * stopped there, so the pin stops showing a speed.
+     */
+    public static function settles(array $current, array $fix): bool
+    {
+        return self::moving($current) && self::capture($fix) - self::capture($current) >= 60000;
     }
 
     public static function visible(array $current, int $now): array
@@ -59,6 +102,9 @@ final class LocationQuality
     /**
      * Keep the current installation while it is reporting. A fresh precise
      * Android reading can also take over from a web or legacy browser tab.
+     *
+     * Returns advance (the fix becomes the pin), confirm (a rough fix that agrees with a good pin:
+     * contact only), hold_coarse or hold_jump (kept aside), secondary_device or out_of_order.
      */
     public static function selection(array $fix, ?array $current, array $policy, int $now): string
     {
@@ -91,8 +137,19 @@ final class LocationQuality
                 return 'secondary_device';
             }
         }
-        if (!$reliable && self::reliable($current, $policy) && $now < self::holdUntil($current)) {
-            return $sameSource ? 'hold_coarse' : 'secondary_device';
+        if (!$reliable && self::reliable($current, $policy)) {
+            if (!$sameSource) {
+                // The owning phone went quiet; its good pin still outranks another phone's rough fix for a moment.
+                if ($now < self::capture($current) + (self::moving($current) ? self::MOVING_HOLD_MS : 90000)) {
+                    return 'secondary_device';
+                }
+            } elseif (self::agrees($current, $fix)) {
+                // A rough fix (a cell tower, Wi-Fi) whose circle covers the good pin adds nothing to it:
+                // the pin stays where it is and the phone counts as heard from.
+                return 'confirm';
+            } elseif ($captured < self::coarseHold($current, $fix)[0]) {
+                return 'hold_coarse';
+            }
         }
         if ($sameSource && $reliable && self::reliable($current, $policy) && self::implausibleJump($current, $fix)
             && (!$pending || !empty($pending['visible_after_ms']) || self::implausibleJump($pending, $fix))) {
@@ -135,7 +192,10 @@ final class LocationQuality
         // The lower-confidence pin has its own timestamp and accuracy.
         $fix['received_at_unix'] = intdiv($now, 1000);
         $fix['updated_at'] = Time::format($fix['received_at_unix']);
-        $fix['visible_after_ms'] = $reason === 'hold_coarse' ? self::holdUntil($current) : null;
+        $fix['visible_after_ms'] = null;
+        if ($reason === 'hold_coarse') {
+            [$fix['visible_after_ms'], $fix['first_ms']] = self::coarseHold($current, $fix);
+        }
         return $fix;
     }
 

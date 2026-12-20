@@ -195,6 +195,8 @@ test('a live phone that is standing still reads as live, not as a stale position
     assert.equal(joining.phone, 'Connected · position 27s ago');
     assert.equal(joining.age, 'Location 27s ago');
     assert.equal(phoneStatus({ live_phone: still, recorded_at_ms: now - 3000 }).phone, 'Live');
+    assert.equal(phoneStatus({ live_phone: still, recorded_at_ms: now - 3000, approximate: true }).phone,
+        'Live · no GPS fix on this phone yet');
     assert.equal(phoneStatus({ live_phone: { ...still, last_seen_ms: now - 90_000 } }).phone, 'Delayed · Phone checked in 1m ago');
     assert.equal(phoneStatus({ live_phone: { state: 'starting', last_seen_ms: null } }).age, 'Location 420m ago');
 });
@@ -226,7 +228,7 @@ async function phonePanel(phones) {
     return { now, rows: list.children.map(row => ({
         badge: row.children[0].children[1].textContent,
         kind: row.children[0].children[1].className.split(' ').pop(),
-        fix: row.children[1]?.className === 'phone-health-fix' ? row.children[1].textContent : '',
+        fix: row.children.filter(child => child.className === 'phone-health-fix').map(child => child.textContent).join(' '),
     })) };
 }
 
@@ -254,8 +256,33 @@ test('the Family phones panel does not call a silent phone healthy', async () =>
         ['warn', 'May start late'],
     ]);
     assert.match(rows[1].fix, /^Asked to start again 3 times, last 1 h ago, with no reply\./);
-    assert.match(rows[1].fix, /check Sleeping apps/);
+    assert.match(rows[1].fix, /held asleep by its battery settings/);
     assert.equal(rows[0].fix, '');
+});
+
+test('the Family phones panel names the setting of the phone\'s own maker', async () => {
+    const now = 1_700_000_000_000;
+    const phone = extra => ({ user_id: 1, name: 'Member', location_sharing: true, phone: {
+        sharing: true, capability: 'silent_ready', reports: true, can_test: true, auto_start: 'ready',
+        health_ms: now - 60_000, heard_ms: now - 60_000, push_ms: null, push_result: null,
+        revive_ms: null, revives: 0, phones: 1, ...extra } });
+    const { rows } = await phonePanel([
+        // These makes close background apps even when Android reports everything as allowed.
+        phone({ maker: 'HONOR CRT-LX1' }),
+        phone({ maker: 'samsung SM-A546E' }),
+        phone({ maker: 'samsung SM-A546E', heard_ms: now - 86_400_000, revive_ms: now - 3_600_000, revives: 2 }),
+        phone({ maker: 'samsung SM-A546E', push_ms: now - 30_000, push_result: 'alive', push_priority: 'normal' }),
+        phone({ maker: 'Google Pixel 8', heard_ms: now - 86_400_000, revive_ms: now - 3_600_000, revives: 2 }),
+        phone({ maker: null }),
+    ]);
+    assert.deepEqual(rows.map(row => row.badge), ['Starts by itself', 'Starts by itself', 'Not reachable right now',
+        'Starts by itself', 'Not reachable right now', 'Starts by itself']);
+    assert.match(rows[0].fix, /App launch .*Manage automatically/);
+    assert.equal(rows[1].fix, '');
+    assert.match(rows[2].fix, /with no reply\..*Never sleeping apps/);
+    assert.match(rows[3].fix, /Never sleeping apps/);
+    assert.doesNotMatch(rows[4].fix, /Samsung|Honor/);
+    assert.equal(rows[5].fix, '');
 });
 
 // The sharing button of the map page as it runs inside an app whose bridge is `bridge`.

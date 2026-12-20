@@ -78,15 +78,20 @@ final class TrackingPolicy
         $mode = (int) $settings['mode'];
         $adaptive = ($_ENV['TRACKING_ADAPTIVE_CADENCE'] ?? '0') === '1';
         $moving = min(600, max(5, (int) $settings['moving_interval_seconds']));
-        $idle = min(3600, max(300, (int) $settings['idle_interval_seconds']));
+        $idle = $adaptive ? min(3600, max(300, (int) $settings['idle_interval_seconds'])) : 600;
+        // Normal is real time while a family member has the map open (a family live session) and one
+        // position per idle interval otherwise. Only Active follows walking and driving with the map
+        // closed: that is what keeps GPS and the radio busy all day. A phone told to move at the idle
+        // interval, without driving accuracy, samples like a phone at rest.
+        $follows = $mode === 2;
         return [
             'mode' => $mode,
             'allowed' => $sharing && $mode !== 0,
             'location_sharing' => $sharing,
-            'moving_interval' => $adaptive ? ($mode === 2 ? max(15, intdiv($moving + 1, 2)) : max(30, $moving)) : 30,
-            'idle_interval' => $adaptive ? $idle : 600,
+            'moving_interval' => !$follows ? min(600, $idle) : ($adaptive ? max(15, intdiv($moving + 1, 2)) : 30),
+            'idle_interval' => $idle,
             'min_accuracy_m' => min(500, max(10, (int) $settings['min_accuracy_m'])),
-            'driving_accuracy' => ($_ENV['TRACKING_DRIVING_ACCURACY'] ?? '1') === '1',
+            'driving_accuracy' => $follows && ($_ENV['TRACKING_DRIVING_ACCURACY'] ?? '1') === '1',
             // Read by app 1.9.6 and newer: fix interval while driving.
             'driving_interval' => min(30, max(3, (int) ($_ENV['TRACKING_DRIVING_INTERVAL'] ?? 5) ?: 5)),
             'server_time_ms' => Time::nowMs(),

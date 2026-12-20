@@ -22,6 +22,25 @@ internal object TrackingMotion {
     fun coarseAgrees(distanceM: Float, goodAccuracyM: Float, fixAccuracyM: Float): Boolean =
         distanceM <= goodAccuracyM + fixAccuracyM
 
+    /** A pulse that could not be confirmed gets one GPS attempt of this length. */
+    const val PRECISE_PULSE_BUDGET_MS = 25_000L
+    /** GPS attempts for unconfirmed pulses are at least this far apart, */
+    const val PRECISE_PULSE_SPACING_MS = 8 * 60_000L
+    /** and this far apart after an attempt that found no good fix (indoors, GPS off). */
+    const val PRECISE_PULSE_RETRY_MS = 30 * 60_000L
+
+    /**
+     * A phone nobody is watching is about to report a rough fix (cell tower, Wi-Fi) that does not agree
+     * with its last good position, or it has no good position at all. It may have moved, or the network
+     * position may simply be wrong. One short GPS attempt settles which. A rough fix that agrees with the
+     * last good position never costs a GPS attempt, and neither does a nearly empty battery.
+     */
+    fun wantsPrecisePulse(
+        good: Boolean, agreesWithLastGood: Boolean, live: Boolean, preciseAllowed: Boolean, batteryCritical: Boolean,
+        sinceLastAttemptMs: Long, lastAttemptFailed: Boolean,
+    ): Boolean = !good && !agreesWithLastGood && !live && preciseAllowed && !batteryCritical &&
+        sinceLastAttemptMs >= (if (lastAttemptFailed) PRECISE_PULSE_RETRY_MS else PRECISE_PULSE_SPACING_MS)
+
     /** The last fix accurate enough to show as a position, kept across service restarts. */
     data class GoodFix(val lat: Double, val lng: Double, val accuracyM: Float, val capturedAtMs: Long)
 
