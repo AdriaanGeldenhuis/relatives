@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Relatives</string>
+    <string name="channel_chat">Family Chat</string>
+    <string name="channel_chat_sound">Family Chat with sound</string>
+    <string name="channel_chat_vibration">Family Chat with vibration</string>
+    <string name="channel_chat_quiet">Silent Family Chat</string>
+    <string name="chat_mark_as_read">Mark as read</string>
+    <string name="chat_attachment_saved">Attachment saved</string>
+    <string name="chat_attachment_failed">Could not save the attachment</string>
+
+    <string name="offline_home_title">Relatives Home</string>
+    <string name="offline_home_message">You’re offline. Reconnect to see family activity and open apps.</string>
+    <string name="offline_home_try_again">Try again</string>
+    <string name="offline_home_play_rumblejack">Play Rumblejack</string>
+    <string name="offline_rumblejack_not_saved">Open Rumblejack once while online to save it on this phone.</string>
+
+    <!-- Trial dialog -->
+    <string name="trial_dialog_title">Free Trial</string>
+    <string name="trial_dialog_message">You\'re currently on a free trial. Subscribe to unlock all features and keep your family connected.</string>
+    <string name="trial_dialog_subscribe">Subscribe</string>
+    <string name="trial_dialog_close">Close</string>
+
+    <!-- Permission dialogs -->
+    <string name="location_dialog_title">Location Sharing</string>
+    <string name="location_dialog_message">Relatives collects your location to show your position and available history to members of your family group, even when the app is closed or not in use. While sharing is active, your family can request a fresh position. Relatives uses a visible notification so you can stop sharing at any time.</string>
+    <string name="location_dialog_enable">Allow location sharing</string>
+    <string name="background_dialog_title">Keep family location sharing available</string>
+    <string name="background_dialog_message">Choose Allow all the time on the next screen. This phone then joins the family map by itself when someone opens it, starts sharing again after Android stops it, and reports arriving at and leaving your saved places while Relatives is closed. Without it, sharing stops whenever Android closes Relatives and only starts again when you open the app.</string>
+    <string name="background_dialog_without">Skip for now</string>
+    <string name="tracking_notification_required">Enable Relatives’ Location Tracking notification to share your location. It shows when sharing is active and provides a Stop button.</string>
+    <string name="notification_settings">Open notification settings</string>
+    <string name="notification_dialog_title">Enable Notifications</string>
+    <string name="notification_dialog_message">Stay connected with your family! Enable notifications to receive alerts and important updates.</string>
+    <string name="dialog_enable">Enable</string>
+    <string name="dialog_continue">Continue</string>
+    <string name="dialog_skip">Skip</string>
+    <string name="dialog_not_now">Not Now</string>
+
+    <!-- Tracking notification -->
+    <string name="tracking_notif_idle">Sharing your location with family</string>
+    <string name="tracking_notif_stop">Stop sharing</string>
+
+    <string name="channel_location_alerts">Location alert</string>
+
+    <!-- Notification channels -->
+    <string name="channel_tracking_name">Location Tracking</string>
+    <string name="channel_tracking_desc">Keeps location tracking running in the background</string>
+    <string name="tracking_live_notification">Family tracking is live</string>
+    <string name="tracking_live_join">Open Relatives to join.</string>
+    <string name="tracking_live_join_location_off">Turn on Location, then open Relatives to share with your family.</string>
+    <string name="tracking_live_join_background">Open Relatives to join. Choose Allow all the time for location so this phone joins by itself.</string>
+    <string name="tracking_live_join_battery">Open Relatives to join. Allow Relatives to run in the background so this phone joins by itself.</string>
+    <string name="channel_sharing_requests_name">Family map requests</string>
+    <string name="channel_sharing_requests_desc">When location sharing stopped on this phone, or family open the map and it needs you to open Relatives or sign in</string>
+    <string name="tracking_signed_out_title">Location sharing stopped</string>
+    <string name="tracking_signed_out_body">You were signed out. Sign in to Relatives and turn sharing back on so your family can see you.</string>
+    <string name="battery_dialog_title">Let your family find you</string>
+    <string name="battery_dialog_message">So this phone can share its location when your family opens the map, even while Relatives is closed, let Relatives run in the background: tap Allow on the next screen. Relatives only uses GPS often while someone is looking at the map.</string>
+    <string name="battery_dialog_open">Continue</string>
+    <string name="tracking_paused_title">Location sharing stopped</string>
+    <string name="tracking_paused_body">Your family cannot see this phone. Tap to resume sharing.</string>
+    <string name="tracking_paused_background">Your family cannot see this phone. Tap to resume, then set Location to Allow all the time so sharing restarts by itself.</string>
+    <string name="tracking_paused_battery">Your family cannot see this phone. Tap to resume, then allow Relatives to run in the background so sharing restarts by itself.</string>
+    <string name="tracking_paused_location_off">Your family cannot see this phone. Turn on Location, then tap to resume sharing.</string>
+    <string name="channel_alerts_name">Alerts &amp; Messages</string>
+    <string name="channel_alerts_sound">Alerts with sound</string>
+    <string name="channel_alerts_vibration">Alerts with vibration</string>
+    <string name="channel_alerts_quiet">Silent alerts</string>
+    <string name="channel_alerts_desc">Family messages, shopping lists, calendar events, and more</string>
+
+    <!-- Notification helper -->
+    <string name="notif_tracking_active">Sharing your location with family</string>
+    <string name="notif_tracking_paused">Location tracking paused</string>
+    <string name="notif_action_pause">Pause</string>
+    <string name="notif_action_resume">Resume</string>
+
+    <!-- FCM notification titles -->
+    <string name="notif_title_message">New Message</string>
+    <string name="notif_title_shopping">Shopping List</string>
+    <string name="notif_title_calendar">Calendar Event</string>
+    <string name="notif_title_schedule">Schedule Update</string>
+    <string name="notif_title_tracking">Location Update</string>
+    <string name="notif_title_weather">Weather Alert</string>
+    <string name="notif_title_note">New Note</string>
+    <string name="notif_title_system">Relatives</string>
+</resources>
